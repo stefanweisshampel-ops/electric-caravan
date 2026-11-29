@@ -18,6 +18,7 @@
   const COLORS = { ja: '#1f8f4e', eng: '#d48806', nein: '#cf3d3d', ungeeignet: '#24292f', open: '#3a6ea5', truck: '#9aa1a9' };
   const STATUS_TXT = { ja: 'Durchfahrt möglich', eng: 'Nur wenn wenig los', nein: 'Abkoppeln nötig', ungeeignet: 'Ungeeignet für Gespanne' };
   let toastT = null;
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/sw.js').catch(() => {}); } catch (e) { /* egal */ } }
   function toast(msg, ms) {
     const t = $('#toast'); t.textContent = msg; t.style.display = 'block';
     clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = 'none'; }, ms || 2800);
@@ -103,6 +104,7 @@
     });
   }
   const isTruckOnly = (s) => s.truck && !s.pkwOk;
+  const hereBtn = '<button class="here" id="here"><b>Ich bin an einem Lader</b><span>Standort bestimmen und direkt bewerten – mit oder ohne Gespann</span></button>';
   // Zeichenreihenfolge: Bei überlappenden Punkten liegt die günstigste Farbe oben.
   const DRAW_ORDER = { ja: 6, eng: 5, nein: 4, open: 3, ungeeignet: 2, truck: 1 };
   let AFIR_STAND = '';
@@ -546,7 +548,9 @@
   function bindRows() {
     $('#body').querySelectorAll('.row').forEach((b) => b.addEventListener('click', () => openDetail(sites[+b.dataset.i], true)));
   }
+  let nearPick = null;  // Auswahl „Welcher Lader?“ nach „Ich bin an einem Lader“
   function renderList() {
+    if (nearPick) return renderNearPick();
     if (route) return renderRoute();
     const head = $('#sheethead'), body = $('#body');
     if (!mapReady) { head.innerHTML = '<h2>Schnelllader</h2>'; body.innerHTML = '<div class="empty">Karte wird geladen …</div>'; return; }
@@ -554,7 +558,7 @@
     const inView = sites.filter((s) => passes(s) && b.contains([s.lon, s.lat]));
     head.innerHTML = '<h2>Schnelllader</h2><span class="sub">' + inView.length.toLocaleString('de-DE') + ' im Ausschnitt' + (backend === 'demo' ? ' · Demo-Modus' : '') + '</span>';
     if (z < 8 && inView.length > 150) {
-      body.innerHTML = '<div class="empty">Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
+      body.innerHTML = hereBtn + '<div class="empty">Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
         'Tippe einen Standort an, prüfe ihn per Luftbild und bewerte ihn: <b>Durchfahrt</b>, <b>nur wenn wenig los</b>, <b>abkoppeln</b> oder <b>ungeeignet</b>. ' +
         'Bisher bewertet: <b>' + ratedSites.size.toLocaleString('de-DE') + '</b> Standort' + (ratedSites.size === 1 ? '' : 'e') + (mineSites.size ? ', davon <b>' + mineSites.size + '</b> von dir' : '') + '.</div>' + legalHtml;
       return;
@@ -562,10 +566,43 @@
     inView.forEach((s) => { s._d = dist(c.lat, c.lng, s.lat, s.lon); });
     inView.sort((a, b2) => a._d - b2._d);
     const shown = inView.slice(0, 120);
-    body.innerHTML = (shown.length ? shown.map((s) => rowHtml(s)).join('') +
+    body.innerHTML = hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
       (inView.length > shown.length ? '<div class="empty">Die ' + shown.length + ' nächsten zur Kartenmitte. Zoome hinein für mehr.</div>' : '')
       : '<div class="empty">Keine Schnelllader mit diesen Filtern im Ausschnitt.</div>') + legalHtml;
     bindRows();
+  }
+  // ---------- Schnell-Bewerten vor Ort ----------
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#here')) iAmHere(); });
+  function renderNearPick() {
+    $('#sheethead').innerHTML = '<button class="backbtn" id="back">‹ Liste</button><h2>Welcher Lader?</h2>';
+    $('#back').addEventListener('click', () => { nearPick = null; renderList(); });
+    $('#body').innerHTML = nearPick.map(([x, d]) => rowHtml(x, Math.round(d * 1000) + ' m entfernt')).join('');
+    $('#body').querySelectorAll('.row').forEach((b) => b.addEventListener('click', () => openForRating(sites[+b.dataset.i])));
+  }
+  function openForRating(s) {
+    nearPick = null;
+    openDetail(s, true);
+    setSheet('big');
+    setTimeout(() => { const f = $('.rbtns') || $('#body .login'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 150);
+  }
+  function iAmHere() {
+    if (!navigator.geolocation) { toast('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.'); return; }
+    toast('Standort wird bestimmt …', 15000);
+    navigator.geolocation.getCurrentPosition((p) => {
+      // Der Standort bleibt auf dem Gerät: Er wird nur hier verwendet, nicht gespeichert und nicht übertragen.
+      const la = p.coords.latitude, lo = p.coords.longitude;
+      const r = Math.min(1, Math.max(0.3, (p.coords.accuracy || 0) / 1000 + 0.15));
+      const near = sites.filter((x) => !isTruckOnly(x)).map((x) => [x, dist(la, lo, x.lat, x.lon)])
+        .filter((x) => x[1] <= r).sort((a, b) => a[1] - b[1]).slice(0, 8);
+      if (mapReady) map.easeTo({ center: [lo, la], zoom: Math.max(map.getZoom(), 15) });
+      if (!near.length) { toast('Im Umkreis von ' + Math.round(r * 1000) + ' m ist kein Schnelllader bekannt.'); return; }
+      toast(near.length === 1 ? 'Gefunden: ' + (near[0][0].name || near[0][0].op) : near.length + ' Lader in der Nähe – welcher ist es?', 3000);
+      if (near.length === 1) { openForRating(near[0][0]); return; }
+      detail = null; nearPick = near; if (sheetSize() === 'small') setSheet('mid');
+      renderNearPick();
+    }, (err) => {
+      toast(err.code === 1 ? 'Ohne Standortfreigabe geht es nicht automatisch – tippe den Lader einfach auf der Karte an.' : 'Der Standort ließ sich gerade nicht bestimmen. Versuch es gleich noch einmal.', 6000);
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
   function dirLabel(a, dir) {
     const o = axes[a] || 'ns';
@@ -612,6 +649,7 @@
 
   // ---------- detail ----------
   function openDetail(s, fly) {
+    nearPick = null;
     detail = s; pending = s.mine ? s.mine.status : null;
     if (sheetSize() === 'small') setSheet('mid');
     redrawMarkers();
@@ -635,6 +673,7 @@
     if (!h || /access_token|error/.test(h)) return;
     const am = /^a\s*(\d{1,3})$/i.exec(h);
     if (am && AS.has('A' + am[1])) { q.value = 'A' + am[1]; startRoute('A' + am[1]); return; }
+    if (h === 'hier') { setTimeout(iAmHere, 300); return; }
     const om = /^op=(.{2,40})$/.exec(h);  // z. B. #op=Tesla von den Betreiberseiten
     if (om) { F.op = om[1].trim(); $('#fop').value = F.op; filterChanged(); toast('Filter: Betreiber enthält „' + F.op + '“'); return; }
     const sm = /^s=([A-Z]{2}-[-0-9.]+_[-0-9.]+)$/.exec(h);

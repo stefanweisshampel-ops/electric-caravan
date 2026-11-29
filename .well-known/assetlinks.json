@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "de.gespannlader.app",
+    "sha256_cert_fingerprints": ["8B:B2:9F:3B:41:B1:B0:5B:06:44:D6:B2:DC:FA:44:30:7B:91:2E:1E:D7:20:22:DB:89:C6:73:FB:74:7D:1A:6C"]
+  }
+}]

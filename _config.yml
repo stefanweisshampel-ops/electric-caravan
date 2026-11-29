@@ -1,0 +1,3 @@
+# GitHub Pages (Jekyll): .well-known mitveröffentlichen (für die Android-App), Android-Quellcode nicht.
+include: [".well-known"]
+exclude: ["android"]

@@ -372,7 +372,7 @@ def build():
         for a in s['A']:
             by_a.setdefault(a, []).append(s)
     axes = d.get('axes', {})
-    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8')]
+    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8'), ('/app/', '0.6')]
     overview = []
 
     for a in sorted(by_a, key=lambda x: int(re.sub(r'\D', '', x) or 0)):
