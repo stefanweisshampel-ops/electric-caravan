@@ -161,6 +161,6 @@ textarea.n{width:100%;margin-top:10px;border:1.5px solid var(--line);border-radi
 button[data-resend]:disabled{opacity:.55;cursor:default}
 .nofuss{margin-top:6px;font-size:12px;color:var(--ink3)}
 .nofuss i{font-style:normal;color:#cf3d3d}
-.here{display:block;width:calc(100% - 24px);margin:10px 12px 4px;padding:12px 14px;border:0;border-radius:14px;background:var(--accent);color:#fff;text-align:left;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.here{display:block;width:calc(100% - 24px);margin:10px 12px 4px;padding:12px 14px;border:0;border-radius:14px;background:var(--accent);color:#fff;text-align:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .here b{display:block;font-size:16px}.here span{display:block;font-size:13px;opacity:.9;margin-top:2px}
 .here b::before{content:"📍 "}
