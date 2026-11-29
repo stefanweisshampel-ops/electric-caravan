@@ -104,7 +104,7 @@
     });
   }
   const isTruckOnly = (s) => s.truck && !s.pkwOk;
-  const hereBtn = '<button class="here" id="here"><b>Ich bin an einem Lader</b><span>Standort bestimmen und direkt bewerten – mit oder ohne Gespann</span></button>';
+  const hereBtn = '<button class="here" id="here"><b>Ich bin an einem Lader</b><span>Standort bestimmen und direkt bewerten</span></button>';
   // Zeichenreihenfolge: Bei überlappenden Punkten liegt die günstigste Farbe oben.
   const DRAW_ORDER = { ja: 6, eng: 5, nein: 4, open: 3, ungeeignet: 2, truck: 1 };
   let AFIR_STAND = '';
