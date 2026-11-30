@@ -1,0 +1,24 @@
+# Einmalige Probe: holt alle Ladestationen in Österreich aus OpenStreetMap (Overpass)
+# und stellt die Rohdaten als Artefakt bereit.
+name: OSM Österreich Probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Overpass
+        run: |
+          Q='[out:json][timeout:300];area["ISO3166-1"="AT"][admin_level=2]->.a;nwr["amenity"="charging_station"](area.a);out center tags meta;'
+          for u in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter https://maps.mail.ru/osm/tools/overpass/api/interpreter; do
+            curl -sS --fail --max-time 400 --data-urlencode "data=$Q" "$u" -o osm_at.json && break
+          done
+          ls -la osm_at.json
+          python3 -c "import json;d=json.load(open('osm_at.json'));print(len(d['elements']))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osm_at
+          path: osm_at.json
