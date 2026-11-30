@@ -381,7 +381,7 @@
     '<div><b>Datenquelle: E-Control</b> (Ladestellenverzeichnis, live abgefragt).<br>„' + AT_DISCLAIMER + '“</div></div>';
   const WD = { MONDAY: 'Mo', TUESDAY: 'Di', WEDNESDAY: 'Mi', THURSDAY: 'Do', FRIDAY: 'Fr', SATURDAY: 'Sa', SUNDAY: 'So' };
   const atQueries = [], atById = new Map();
-  let atBusy = false, atLog = [], atErr = false;
+  let atBusy = false, atLog = [], atErr = false, atHinted = false, atZoomHint = false;
   const inAT = (lat, lon) => lat >= AT_BOX.s && lat <= AT_BOX.n && lon >= AT_BOX.w && lon <= AT_BOX.e;
   function atCovered(lat, lon, cap) {
     return atQueries.some((q) => q.cap <= cap && dist(lat, lon, q.lat, q.lon) <= q.r * 0.7);
@@ -442,6 +442,13 @@
       list.forEach((st) => { if (addAtStation(st)) added++; });
       if (added) { applyStats(lastStats); if (lastMine) applyMine(lastMine); }
       else if (detail && detail.at) renderDetail();
+      const mine = [...atById.values()];
+      const shown = mine.filter(passes).length;
+      console.info('[Gespann-Lader] Österreich:', list.length, 'Stationen abgefragt,', added, 'neu,', mine.length, 'gesamt,', shown, 'sichtbar');
+      if (!atHinted && mine.length && shown < mine.length / 2) {
+        atHinted = true;
+        toast('Österreich: ' + (mine.length - shown) + ' von ' + mine.length + ' Ladern sind durch deine Filter ausgeblendet' + (F.maxPrice != null ? ' – meist durch den Preisfilter (bis ' + String(F.maxPrice.toFixed(2)).replace('.', ',') + ' €).' : '.'), 6000);
+      }
       return true;
     } catch (e) {
       if (!atErr) { atErr = true; toast('Österreich: Das Ladestellenverzeichnis der E-Control ist gerade nicht erreichbar.', 5000); }
@@ -449,8 +456,12 @@
     } finally { atBusy = false; }
   }
   function atLoad() {
-    if (!AT_KEY || !mapReady || map.getZoom() < 8) return;
+    if (!AT_KEY || !mapReady) return;
     const c = map.getCenter();
+    if (map.getZoom() < 7) {
+      if (!atZoomHint && inAT(c.lat, c.lng) && map.getZoom() >= 5.5) { atZoomHint = true; toast('Österreich: Zoome etwas hinein, dann werden die Schnelllader geladen.', 5000); }
+      return;
+    }
     if (!inAT(c.lat, c.lng)) {
       // Kartenmitte knapp außerhalb (z. B. Grenzgebiet): nächster Punkt in Österreich, falls im Ausschnitt
       const b = map.getBounds();
@@ -569,6 +580,7 @@
     map.on('mouseleave', 'sites-c', () => { map.getCanvas().style.cursor = ''; });
     map.on('moveend', debounce(() => { if (!detail && !route) renderList(); }, 120));
     map.on('moveend', debounce(atLoad, 600));
+    map.once('idle', atLoad);  // Startansicht liegt evtl. schon in Österreich
     mapReady = true;
     fitBox([[5.9, 47.3], [15.0, 55.0]], false);
   }
@@ -1094,7 +1106,7 @@
     const nCar = sites.filter((s) => !isTruckOnly(s)).length;
     $('#istand').innerHTML = '<b>Datenstand:</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
       ' · ' + nCar.toLocaleString('de-DE') + ' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ' + esc(PSTAND) +
-      (AFIR_STAND ? ', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ' + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? ' Österreich: live aus dem Ladestellenverzeichnis der E-Control (ab Zoomstufe Region).' : '');
+      (AFIR_STAND ? ', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ' + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? ' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).' : '');
     $('#loading').style.display = 'none';
     if (AT_KEY && $('#ecinfo')) $('#ecinfo').hidden = false;
     renderList();
