@@ -382,11 +382,28 @@
   const WD = { MONDAY: 'Mo', TUESDAY: 'Di', WEDNESDAY: 'Mi', THURSDAY: 'Do', FRIDAY: 'Fr', SATURDAY: 'Sa', SUNDAY: 'So' };
   const atQueries = [], atById = new Map();
   let atBusy = false, atLog = [], atErr = false, atHinted = false, atZoomHint = false;
+  // Autobahnen/Schnellstraßen in Österreich (Natural Earth, Europastraßen) für Entfernung und Autobahn-Filter
+  let atMw = null;
+  const atMwLoad = () => atMw || (atMw = fetch('data/AT/autobahn.json?v=' + (window.GL_VERSION || '')).then((r) => r.json()).then((d) => d.linien).catch(() => []));
+  function atMwDist(lines, lat, lon) {
+    const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;
+    let best = Infinity, lab = '';
+    lines.forEach(([l, c]) => {
+      for (let i = 1; i < c.length; i++) {
+        const ax = (c[i - 1][0] - lon) * kx, ay = (c[i - 1][1] - lat) * ky, bx = (c[i][0] - lon) * kx, by = (c[i][1] - lat) * ky;
+        const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+        const d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (d < best) { best = d; lab = l; }
+      }
+    });
+    return best < 50 ? [Math.round(best * 10) / 10, lab] : [null, ''];
+  }
   const inAT = (lat, lon) => lat >= AT_BOX.s && lat <= AT_BOX.n && lon >= AT_BOX.w && lon <= AT_BOX.e;
   function atCovered(lat, lon, cap) {
     return atQueries.some((q) => q.cap <= cap && dist(lat, lon, q.lat, q.lon) <= q.r * 0.7);
   }
-  function addAtStation(st) {
+  function addAtStation(st, mwLines) {
     if (!st || !st.location || st.stationStatus && st.stationStatus !== 'ACTIVE') return false;
     const id = [st.countryId, st.operatorId, st.stationId].join('*');
     const old = atById.get(id);
@@ -411,6 +428,7 @@
       since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
       at: { id, raw: st, pmin: pr.length ? Math.min.apply(null, pr) / 100 : null },
     };
+    [s.mw, s.atE] = atMwDist(mwLines || [], s.lat, s.lon);
     s.key = keyOf('AT', s.lat, s.lon);
     if (siteByKey.has(s.key)) return false;
     s.city = st.city || '';
@@ -436,10 +454,11 @@
       const r = await fetch(url, { headers: { Apikey: AT_KEY } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const list = await r.json();
+      const mwLines = await atMwLoad();
       const maxd = list.reduce((m, x) => Math.max(m, x.distance || 0), 0);
       atQueries.push({ lat, lon, cap, r: list.length < 100 ? Math.max(maxd, 80) : maxd });
       let added = 0;
-      list.forEach((st) => { if (addAtStation(st)) added++; });
+      list.forEach((st) => { if (addAtStation(st, mwLines)) added++; });
       if (added) { applyStats(lastStats); if (lastMine) applyMine(lastMine); }
       else if (detail && detail.at) renderDetail();
       const mine = [...atById.values()];
@@ -913,7 +932,7 @@
     if (s.term) chips.push('<span class="chip">Kartenterminal</span>');
     chips.push('<span class="chip">' + (s.h24 ? '24/7' : esc(s.hours || 'Öffnungszeiten unbekannt')) + '</span>');
     Object.keys(s.A).sort((a, b) => +a.slice(1) - +b.slice(1)).forEach((a) => chips.push('<span class="chip mwc">' + esc(a) + '</span>'));
-    if (s.mw != null) chips.push('<span class="chip mwc">' + fmtKm(s.mw) + ' zur Autobahn</span>');
+    if (s.mw != null) chips.push('<span class="chip mwc">' + fmtKm(s.mw) + ' zur Autobahn' + (s.atE && s.mw <= 3 ? ' (' + esc(s.atE) + ')' : '') + '</span>');
     if (s.rest) chips.push('<span class="chip hint">Autohof / Rastanlage</span>');
     if (s.tnear) chips.push('<span class="chip hint">Lkw-Ladepark nebenan</span>');
     if (s.at) atLimits((s.at.raw.points || []).filter((p) => (p.electricityType || []).includes('DC'))).forEach((t) => chips.push('<span class="chip hint">' + esc(t) + '</span>'));
