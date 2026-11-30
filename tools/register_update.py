@@ -20,10 +20,12 @@ import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 PIN_KM = 0.15
+CC = 'DE'  # wird aus der neuen Datei übernommen (Feld "country")
+MAX_UP = float(os.environ.get('MAX_UP', '1.25'))  # OSM wächst schneller als das Register
 
 
 def key(r):
-    return 'DE-%.4f_%.4f' % (r[0], r[1])
+    return '%s-%.4f_%.4f' % (CC, r[0], r[1])
 
 
 def km(a, b):
@@ -44,15 +46,20 @@ def rated_keys():
 
 
 def main(old_p, new_p, rep_p):
+    if not os.path.exists(old_p):  # erster Lauf für ein Land
+        open(rep_p, 'w', encoding='utf-8').write('Erster Datenstand, nichts zu vergleichen.\n')
+        return 0
     old = json.load(open(old_p, encoding='utf-8'))
     new = json.load(open(new_p, encoding='utf-8'))
+    global CC
+    CC = new.get('country', 'DE')
     rep = []
     if new.get('stand') == old.get('stand'):
         print('Registerstand unverändert:', new.get('stand'))
         return 1
     n_old, n_new = len(old['sites']), len(new['sites'])
     rep.append(f"Registerstand {old.get('stand')} → {new.get('stand')}, Standorte {n_old} → {n_new}.")
-    if n_new < 0.9 * n_old or n_new > 1.25 * n_old:
+    if n_new < 0.9 * n_old or n_new > MAX_UP * n_old:
         rep.append('**Abgebrochen:** Die Zahl der Standorte ändert sich ungewöhnlich stark. '
                    'Bitte prüfen, ob die Quelle (ratopi/ladesaeule) vollständig ist.')
         open(rep_p, 'w', encoding='utf-8').write('\n\n'.join(rep) + '\n')
