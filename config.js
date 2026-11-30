@@ -14,4 +14,7 @@ window.GL_CONFIG = {
   supabaseAnonKey: 'sb_publishable_3z16j3nbWT8E1QLX4CmRYw__HfmREgu',
   mapStyle: 'https://tiles.openfreemap.org/styles/liberty',
   appName: 'Gespann-Lader',
+  // Österreich: API-Schlüssel des E-Control-Ladestellenverzeichnisses (admin.ladestellen.at → Startseite).
+  // Er gilt nur für Abfragen von gespann-lader.de (Referer). Leer = Österreich wird nicht angezeigt.
+  econtrolKey: '',
 };

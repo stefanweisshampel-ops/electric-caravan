@@ -152,7 +152,9 @@
     });
   }
   function effStatus(s) { return statusOf(s) || (opTrailer(s) ? 'ja' : null); }
+  let lastStats = null, lastMine = null;  // für nachgeladene Standorte (Österreich) erneut anwenden
   function applyStats(rows) {
+    lastStats = rows;
     ratedSites.forEach((s) => { s.st = null; s.statKey = null; });
     ratedSites = new Set();
     (rows || []).forEach((r) => {
@@ -165,6 +167,7 @@
     refreshAll();
   }
   function applyMine(rows) {
+    lastMine = rows;
     mineSites.forEach((s) => { s.mine = null; });
     mineSites = new Set();
     (rows || []).forEach((r) => {
@@ -353,6 +356,7 @@
 
   // ---------- prices ----------
   function bestPrice(s) {
+    if (s.at) return s.at.pmin;  // Österreich: Preis laut E-Control-Verzeichnis (Euro je kWh)
     const p = s.price, c = [];
     if (s.afir && s.afir.tag != null) c.push(s.afir.tag); else if (p && p.adhoc) c.push(p.adhoc[0]);
     if (!p) return c.length ? c[0] : null;
@@ -363,6 +367,123 @@
     return c.length ? Math.min.apply(null, c) : null;
   }
   const priceShort = (s) => { const b = bestPrice(s); return b == null ? 'Preis ?' : 'ab ' + fmtEur(b); };
+
+
+  // ---------- Österreich: live aus dem Ladestellenverzeichnis der E-Control ----------
+  // Nutzungsbedingungen der E-Control-API (admin.ladestellen.at/#/api/terms-of-use):
+  // nur live im Browser abfragen (keine Datei, keine Weitergabe), Werte unverändert anzeigen,
+  // „Datenquelle: E-Control“ + Logo-Link + Haftungsausschluss direkt bei den Daten,
+  // insgesamt höchstens 2.500 Abfragen pro Stunde. Die Daten bleiben nur im Speicher dieser Seite.
+  const AT_KEY = CFG.econtrolKey || store('gl-ec-key-test') || '';
+  const AT_BOX = { w: 9.53, s: 46.37, e: 17.17, n: 49.03 };
+  const AT_DISCLAIMER = 'Die Dateneingaben der angegebenen Standorte und Informationen werden ausschließlich durch die Betreiber der Ladepunkte direkt und selbst vorgenommen. Diese Betreiber haben die Möglichkeit, die Informationen tagesaktuell zu halten. Für die Richtigkeit, Vollständigkeit und Aktualität der von den Betreibern selbst vorgenommenen Angaben kann keine Haftung übernommen werden. Für Schäden, die sich aus fehlerhaften Inhalten oder Handlungen ergeben, welche im Vertrauen auf die Richtigkeit des Inhaltes gemacht wurden, übernimmt die E-Control keine Haftung';
+  const AT_SRC = '<div class="ecsrc"><a href="https://www.e-control.at" target="_blank" rel="noopener"><img src="icons/e-control.jpg" alt="E-Control" width="120" height="44"></a>' +
+    '<div><b>Datenquelle: E-Control</b> (Ladestellenverzeichnis, live abgefragt).<br>„' + AT_DISCLAIMER + '“</div></div>';
+  const WD = { MONDAY: 'Mo', TUESDAY: 'Di', WEDNESDAY: 'Mi', THURSDAY: 'Do', FRIDAY: 'Fr', SATURDAY: 'Sa', SUNDAY: 'So' };
+  const atQueries = [], atById = new Map();
+  let atBusy = false, atLog = [], atErr = false;
+  const inAT = (lat, lon) => lat >= AT_BOX.s && lat <= AT_BOX.n && lon >= AT_BOX.w && lon <= AT_BOX.e;
+  function atCovered(lat, lon, cap) {
+    return atQueries.some((q) => q.cap <= cap && dist(lat, lon, q.lat, q.lon) <= q.r * 0.7);
+  }
+  function addAtStation(st) {
+    if (!st || !st.location || st.stationStatus && st.stationStatus !== 'ACTIVE') return false;
+    const id = [st.countryId, st.operatorId, st.stationId].join('*');
+    const old = atById.get(id);
+    if (old) { old.at.raw = st; return false; }  // Live-Status aktualisieren
+    const dc = (st.points || []).filter((p) => (p.electricityType || []).includes('DC'));
+    if (!dc.length) return false;
+    const kw = Math.max.apply(null, dc.map((p) => p.capacityKw || 0));
+    if (kw < 50) return false;
+    const cons = new Set(), veh = new Set();
+    dc.forEach((p) => { (p.connectorType || []).forEach((c) => cons.add(c.consumerName || c.key)); (p.vehicleType || []).forEach((v) => veh.add(v)); });
+    const oh = st.openingHours || [];
+    const h24 = oh.some((o) => o.fromWeekday === 'MONDAY' && o.toWeekday === 'SUNDAY' && o.fromTime === '00:00' && o.toTime === '24:00');
+    const pr = dc.map((p) => p.priceCentKwh).filter((x) => typeof x === 'number' && x > 0);
+    const s = {
+      i: sites.length, cc: 'AT', lat: st.location.lat, lon: st.location.lon,
+      op: st.operatorName || st.owner || st.operatorId || '', name: st.label || '',
+      addr: [st.street, [st.postCode, st.city].filter(Boolean).join(' ')].filter(Boolean).join(', '), extra: st.description || '',
+      kw: Math.round(kw), n: dc.length, ccs: cons.has('COMBO2_CCS_DC'), cha: cons.has('CHADEMO_DC'), mcs: [...cons].some((c) => /MCS/i.test(c)),
+      term: dc.some((p) => (p.authenticationMode || []).some((m) => /CREDIT|DEBIT|CONTACTLESS/i.test(m))),
+      h24, truck: veh.size > 0 && !veh.has('CAR'), rest: false, tnear: false,
+      hours: h24 ? '' : oh.map((o) => (WD[o.fromWeekday] || '') + '–' + (WD[o.toWeekday] || '') + ' ' + o.fromTime + '–' + o.toTime).join('; '),
+      since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
+      at: { id, raw: st, pmin: pr.length ? Math.min.apply(null, pr) / 100 : null },
+    };
+    s.key = keyOf('AT', s.lat, s.lon);
+    if (siteByKey.has(s.key)) return false;
+    s.city = st.city || '';
+    s.search = norm(s.op + ' ' + s.name);
+    siteByKey.set(s.key, s);
+    const c = cellOf(s.lat, s.lon);
+    if (!grid.has(c)) grid.set(c, []);
+    grid.get(c).push(s);
+    sites.push(s);
+    atById.set(id, s);
+    return true;
+  }
+  // Lädt die bis zu 100 nächsten Schnelllader um einen Punkt (ab der eingestellten Mindestleistung).
+  async function atFetch(lat, lon) {
+    const cap = Math.max(50, F.minKw);
+    if (!AT_KEY || atBusy || atCovered(lat, lon, cap)) return false;
+    const now = Date.now();
+    atLog = atLog.filter((t) => now - t < 600000);
+    if (atLog.length >= 30) return false;  // höchstens 30 Abfragen je 10 Minuten und Browser
+    atBusy = true; atLog.push(now);
+    try {
+      const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) + '&capacity=' + cap;
+      const r = await fetch(url, { headers: { Apikey: AT_KEY } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const list = await r.json();
+      const maxd = list.reduce((m, x) => Math.max(m, x.distance || 0), 0);
+      atQueries.push({ lat, lon, cap, r: list.length < 100 ? Math.max(maxd, 80) : maxd });
+      let added = 0;
+      list.forEach((st) => { if (addAtStation(st)) added++; });
+      if (added) { applyStats(lastStats); if (lastMine) applyMine(lastMine); }
+      else if (detail && detail.at) renderDetail();
+      return true;
+    } catch (e) {
+      if (!atErr) { atErr = true; toast('Österreich: Das Ladestellenverzeichnis der E-Control ist gerade nicht erreichbar.', 5000); }
+      return false;
+    } finally { atBusy = false; }
+  }
+  function atLoad() {
+    if (!AT_KEY || !mapReady || map.getZoom() < 8) return;
+    const c = map.getCenter();
+    if (!inAT(c.lat, c.lng)) {
+      // Kartenmitte knapp außerhalb (z. B. Grenzgebiet): nächster Punkt in Österreich, falls im Ausschnitt
+      const b = map.getBounds();
+      const lat = Math.min(Math.max(c.lat, AT_BOX.s), AT_BOX.n), lon = Math.min(Math.max(c.lng, AT_BOX.w), AT_BOX.e);
+      if (!b.contains([lon, lat])) return;
+      atFetch(lat, lon);
+      return;
+    }
+    atFetch(c.lat, c.lng);
+  }
+  function atPoints(s) {
+    const st = s.at.raw;
+    const dc = (st.points || []).filter((p) => (p.electricityType || []).includes('DC'));
+    const STAT = { AVAILABLE: 'frei', CHARGING: 'belegt', OCCUPIED: 'belegt', RESERVED: 'reserviert', OUT_OF_ORDER: 'außer Betrieb', INOPERATIVE: 'außer Betrieb', BLOCKED: 'blockiert', PLANNED: 'geplant', REMOVED: 'entfernt', UNKNOWN: 'unbekannt' };
+    const ct = (x) => (x == null ? '–' : String(x).replace('.', ',') + ' ct');
+    const rows = dc.map((p) => '<tr><td>' + esc(p.evseId || '') + '<br><small>' + esc((p.connectorType || []).map((c) => c.description || c.key).join(', ')) + '</small></td>' +
+      '<td>' + esc(String(p.capacityKw).replace('.', ',')) + ' kW</td>' +
+      '<td>' + (p.freeOfCharge ? 'kostenlos' : ct(p.priceCentKwh) + '/kWh' + (p.priceCentMin ? '<br>' + ct(p.priceCentMin) + '/min' : '') + (p.startFeeCent ? '<br>Start ' + ct(p.startFeeCent) : '') +
+        (p.blockingFeeCentMin ? '<br><small>Blockiergebühr ' + ct(p.blockingFeeCentMin) + '/min ab Min. ' + esc(String(p.blockingFeeFromMinute == null ? '?' : p.blockingFeeFromMinute)) + '</small>' : '')) + '</td>' +
+      '<td>' + esc(STAT[p.status] || p.status || '–') + '</td></tr>').join('');
+    const lim = [];
+    dc.forEach((p) => {
+      [['maxVehicleLength', 'Länge'], ['maxVehicleWidth', 'Breite'], ['maxVehicleHeight', 'Höhe'], ['maxVehicleWeight', 'Gewicht']].forEach(([k, l]) => {
+        if (p[k] != null) lim.push(l + ' ' + String(p[k]).replace('.', ',') + (k === 'maxVehicleWeight' ? '' : ' m') + ' (' + (p.evseId || '') + ')');
+      });
+    });
+    const free = dc.filter((p) => p.status === 'AVAILABLE').length;
+    return '<div class="sec price"><h4>Ladepunkte und Preise <span class="pbest">' + free + ' von ' + dc.length + ' frei</span></h4>' +
+      '<table class="attab"><tr><th>Ladepunkt</th><th>Leistung</th><th>Preis</th><th>Status</th></tr>' + rows + '</table>' +
+      (lim.length ? '<div class="note"><b>Fahrzeugbeschränkung laut Betreiber:</b> ' + esc(lim.join(' · ')) + '</div>' : '') +
+      (st.priceUrl ? '<div class="note"><a href="' + esc(st.priceUrl) + '" target="_blank" rel="noopener">Preise beim Betreiber</a></div>' : '') +
+      '<div class="note">Status und Preise kommen live aus dem Verzeichnis. Verbindlich ist der Preis, der vor dem Start an der Säule oder in der App angezeigt wird.</div></div>';
+  }
 
   // ---------- filtering ----------
   function passes(s) {
@@ -442,6 +563,7 @@
     map.on('mousemove', 'sites-c', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'sites-c', () => { map.getCanvas().style.cursor = ''; });
     map.on('moveend', debounce(() => { if (!detail && !route) renderList(); }, 120));
+    map.on('moveend', debounce(atLoad, 600));
     mapReady = true;
     fitBox([[5.9, 47.3], [15.0, 55.0]], false);
   }
@@ -588,9 +710,11 @@
   function iAmHere() {
     if (!navigator.geolocation) { toast('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.'); return; }
     toast('Standort wird bestimmt …', 15000);
-    navigator.geolocation.getCurrentPosition((p) => {
+    navigator.geolocation.getCurrentPosition(async (p) => {
       // Der Standort bleibt auf dem Gerät: Er wird nur hier verwendet, nicht gespeichert und nicht übertragen.
+      // (In Österreich geht er auf etwa 1 km gerundet als Suchpunkt an das Ladestellenverzeichnis der E-Control.)
       const la = p.coords.latitude, lo = p.coords.longitude;
+      if (inAT(la, lo)) await atFetch(Math.round(la * 100) / 100, Math.round(lo * 100) / 100);
       const r = Math.min(1, Math.max(0.3, (p.coords.accuracy || 0) / 1000 + 0.15));
       const near = sites.filter((x) => !isTruckOnly(x)).map((x) => [x, dist(la, lo, x.lat, x.lon)])
         .filter((x) => x[1] <= r).sort((a, b) => a[1] - b[1]).slice(0, 8);
@@ -801,9 +925,9 @@
         (s.afir.len ? ' (Stellplatzlänge ' + String(s.afir.len).replace('.', ',') + ' m)' : '') +
         '. Angabe des Betreibers aus den AFIR-Daten – ' + (statusOf(s) ? 'die Farbe richtet sich nach den Bewertungen.' : 'noch von niemandem bestätigt.') + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? 'Deine Bewertung' : 'Selbst bewerten') + '</h4>' + rateFormHtml(s) + '</div>' +
-      priceHtml(s) +
-      '<div class="note">Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ' + esc((STAND[s.cc] || '').split('-').reverse().join('.')) +
-      '. Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.</div></div>' + legalHtml;
+      (s.at ? atPoints(s) : priceHtml(s)) +
+      (s.at ? AT_SRC + '<div class="note">' : '<div class="note">Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ' + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      'Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;
     if (noteDraft != null && $('#note')) $('#note').value = noteDraft;
@@ -913,7 +1037,7 @@
     filterChanged();
     toast(h.size === ST_KEYS.length ? 'Alle Farben ausgeblendet. Antippen blendet sie wieder ein.' : ST_LABEL[k] + (off ? ': ausgeblendet' : ': wieder sichtbar'));
   }
-  function filterChanged() { store('gl-filter-v4', F); syncFilterUi(); refreshAll(); }
+  function filterChanged() { store('gl-filter-v4', F); syncFilterUi(); refreshAll(); atLoad(); }
   $('#fkw').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { F.minKw = +b.dataset.v; filterChanged(); } });
   $('#fstat').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) toggleStat(b.dataset.k); });
   $('#legend').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) toggleStat(b.dataset.k); });
@@ -964,8 +1088,9 @@
     const nCar = sites.filter((s) => !isTruckOnly(s)).length;
     $('#istand').innerHTML = '<b>Datenstand:</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
       ' · ' + nCar.toLocaleString('de-DE') + ' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ' + esc(PSTAND) +
-      (AFIR_STAND ? ', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ' + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.';
+      (AFIR_STAND ? ', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ' + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? ' Österreich: live aus dem Ladestellenverzeichnis der E-Control (ab Zoomstufe Region).' : '');
     $('#loading').style.display = 'none';
+    if (AT_KEY && $('#ecinfo')) $('#ecinfo').hidden = false;
     renderList();
     initBackend();
     try { await initMap(); } catch (e) { toast('Die Karte konnte nicht gestartet werden.', 5000); }

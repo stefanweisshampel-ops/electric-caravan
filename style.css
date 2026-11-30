@@ -164,3 +164,12 @@ button[data-resend]:disabled{opacity:.55;cursor:default}
 .here{display:block;width:calc(100% - 24px);margin:10px 12px 4px;padding:12px 14px;border:0;border-radius:14px;background:var(--accent);color:#fff;text-align:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .here b{display:block;font-size:16px}.here span{display:block;font-size:13px;opacity:.9;margin-top:2px}
 .here b::before{content:"📍 "}
+
+/* Österreich: Quelle E-Control (Pflichtangaben laut Nutzungsbedingungen) */
+.ecsrc{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-size:12px;line-height:1.4;color:var(--muted,#57606a)}
+.ecsrc img{flex:none;width:120px;height:auto;border-radius:4px;background:#fff}
+.attab{width:100%;border-collapse:collapse;font-size:12.5px}
+.attab th{text-align:left;font-weight:600;padding:4px 6px 4px 0;border-bottom:1px solid #d0d7de}
+.attab td{vertical-align:top;padding:5px 6px 5px 0;border-bottom:1px solid #eaeef2}
+.attab small{color:#57606a}
+.ecsrc[hidden]{display:none}
