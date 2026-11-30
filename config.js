@@ -16,5 +16,5 @@ window.GL_CONFIG = {
   appName: 'Gespann-Lader',
   // Österreich: API-Schlüssel des E-Control-Ladestellenverzeichnisses (admin.ladestellen.at → Startseite).
   // Er gilt nur für Abfragen von gespann-lader.de (Referer). Leer = Österreich wird nicht angezeigt.
-  econtrolKey: '',
+  econtrolKey: '6c2e88d8-bb3d-40f2-8097-9f4e87639e56',
 };
