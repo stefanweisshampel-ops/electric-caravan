@@ -749,7 +749,7 @@
   }
   const IS_APP = /[?&]app=1/.test(location.search) || document.referrer.startsWith('android-app://');
   const LOC_HELP = IS_APP
-    ? 'Der Standort ist gesperrt. Gib ihn frei unter Android-Einstellungen → Apps → Gespann-Lader → Berechtigungen → Standort (bei älteren App-Versionen: Chrome → Website-Einstellungen → Standort).'
+    ? 'Der Standort ist gesperrt. Die App nutzt dafür Chrome: Gib ihn frei unter Chrome → Einstellungen → Website-Einstellungen → Standort (gespann-lader.de erlauben) und prüfe, ob Chrome in den Android-Einstellungen den Standort nutzen darf.'
     : 'Der Standort ist für diese Seite gesperrt. Gib ihn in den Website-Einstellungen deines Browsers frei (meist über das Schloss-Symbol neben der Adresse).';
   function iAmHere() {
     if (!navigator.geolocation) { toast('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.'); return; }
