@@ -398,14 +398,14 @@
     const cons = new Set(), veh = new Set();
     dc.forEach((p) => { (p.connectorType || []).forEach((c) => cons.add(c.consumerName || c.key)); (p.vehicleType || []).forEach((v) => veh.add(v)); });
     const oh = st.openingHours || [];
-    const h24 = oh.some((o) => o.fromWeekday === 'MONDAY' && o.toWeekday === 'SUNDAY' && o.fromTime === '00:00' && o.toTime === '24:00');
+    const h24 = oh.some((o) => o.fromWeekday === 'MONDAY' && o.toWeekday === 'SUNDAY' && o.fromTime === '00:00' && (o.toTime === '24:00' || o.toTime === '23:59'));
     const pr = dc.map((p) => p.priceCentKwh).filter((x) => typeof x === 'number' && x > 0);
     const s = {
       i: sites.length, cc: 'AT', lat: st.location.lat, lon: st.location.lon,
       op: st.operatorName || st.owner || st.operatorId || '', name: st.label || '',
       addr: [st.street, [st.postCode, st.city].filter(Boolean).join(' ')].filter(Boolean).join(', '), extra: st.description || '',
       kw: Math.round(kw), n: dc.length, ccs: cons.has('COMBO2_CCS_DC'), cha: cons.has('CHADEMO_DC'), mcs: [...cons].some((c) => /MCS/i.test(c)),
-      term: dc.some((p) => (p.authenticationMode || []).some((m) => /CREDIT|DEBIT|CONTACTLESS/i.test(m))),
+      term: dc.some((p) => (p.authenticationMode || []).some((m) => /CREDIT|DEBIT|CONTACTLESS/i.test(m)) || (p.electronicPaymentProvider || []).length > 0),
       h24, truck: veh.size > 0 && !veh.has('CAR'), rest: false, tnear: false,
       hours: h24 ? '' : oh.map((o) => (WD[o.fromWeekday] || '') + '–' + (WD[o.toWeekday] || '') + ' ' + o.fromTime + '–' + o.toTime).join('; '),
       since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
@@ -461,6 +461,16 @@
     }
     atFetch(c.lat, c.lng);
   }
+  // Fahrzeugbeschränkungen (Länge/Breite/Höhe/Gewicht) laut Betreiber, gleiche Angaben zusammengefasst
+  function atLimits(dc) {
+    const m = new Map();
+    dc.forEach((p) => {
+      const t = [['maxVehicleLength', 'Länge', ' m'], ['maxVehicleWidth', 'Breite', ' m'], ['maxVehicleHeight', 'Höhe', ' m'], ['maxVehicleWeight', 'Gewicht', ' t']]
+        .filter(([k]) => p[k] != null).map(([k, l, u]) => 'max. ' + l + ' ' + String(p[k]).replace('.', ',') + u).join(', ');
+      if (t) m.set(t, (m.get(t) || 0) + 1);
+    });
+    return [...m].map(([t, n]) => t + (m.size > 1 || n < dc.length ? ' (' + n + ' von ' + dc.length + ' Ladepunkten)' : ''));
+  }
   function atPoints(s) {
     const st = s.at.raw;
     const dc = (st.points || []).filter((p) => (p.electricityType || []).includes('DC'));
@@ -471,12 +481,7 @@
       '<td>' + (p.freeOfCharge ? 'kostenlos' : ct(p.priceCentKwh) + '/kWh' + (p.priceCentMin ? '<br>' + ct(p.priceCentMin) + '/min' : '') + (p.startFeeCent ? '<br>Start ' + ct(p.startFeeCent) : '') +
         (p.blockingFeeCentMin ? '<br><small>Blockiergebühr ' + ct(p.blockingFeeCentMin) + '/min ab Min. ' + esc(String(p.blockingFeeFromMinute == null ? '?' : p.blockingFeeFromMinute)) + '</small>' : '')) + '</td>' +
       '<td>' + esc(STAT[p.status] || p.status || '–') + '</td></tr>').join('');
-    const lim = [];
-    dc.forEach((p) => {
-      [['maxVehicleLength', 'Länge'], ['maxVehicleWidth', 'Breite'], ['maxVehicleHeight', 'Höhe'], ['maxVehicleWeight', 'Gewicht']].forEach(([k, l]) => {
-        if (p[k] != null) lim.push(l + ' ' + String(p[k]).replace('.', ',') + (k === 'maxVehicleWeight' ? '' : ' m') + ' (' + (p.evseId || '') + ')');
-      });
-    });
+    const lim = atLimits(dc);
     const free = dc.filter((p) => p.status === 'AVAILABLE').length;
     return '<div class="sec price"><h4>Ladepunkte und Preise <span class="pbest">' + free + ' von ' + dc.length + ' frei</span></h4>' +
       '<table class="attab"><tr><th>Ladepunkt</th><th>Leistung</th><th>Preis</th><th>Status</th></tr>' + rows + '</table>' +
@@ -899,6 +904,7 @@
     if (s.mw != null) chips.push('<span class="chip mwc">' + fmtKm(s.mw) + ' zur Autobahn</span>');
     if (s.rest) chips.push('<span class="chip hint">Autohof / Rastanlage</span>');
     if (s.tnear) chips.push('<span class="chip hint">Lkw-Ladepark nebenan</span>');
+    if (s.at) atLimits((s.at.raw.points || []).filter((p) => (p.electricityType || []).includes('DC'))).forEach((t) => chips.push('<span class="chip hint">' + esc(t) + '</span>'));
     if (s.since) chips.push('<span class="chip">seit ' + esc(s.since.slice(0, 7).split('-').reverse().join('/')) + '</span>');
     const ll = s.lat + ',' + s.lon;
     const links = [
