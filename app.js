@@ -563,6 +563,10 @@
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showAccuracyCircle: false }), 'top-right');
+    // Ist der Standort gesperrt, graut MapLibre den Knopf nur aus – dann erklären wir, wo man ihn freigibt.
+    const geoHelp = () => toast(LOC_HELP, 9000);
+    document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.maplibregl-ctrl-geolocate'); if (b && b.disabled) geoHelp(); }, true);
+    try { navigator.permissions.query({ name: 'geolocation' }).then((p) => { if (p.state === 'denied' && !sessionStorage.getItem('gl-geo-hint')) { sessionStorage.setItem('gl-geo-hint', '1'); geoHelp(); } }); } catch (e) { /* ältere Browser */ }
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
     await new Promise((res) => { if (map.loaded()) res(); else map.once('load', res); });
     map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -743,6 +747,10 @@
     setSheet('big');
     setTimeout(() => { const f = $('.rbtns') || $('#body .login'); if (f) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 150);
   }
+  const IS_APP = /[?&]app=1/.test(location.search) || document.referrer.startsWith('android-app://');
+  const LOC_HELP = IS_APP
+    ? 'Der Standort ist gesperrt. Gib ihn frei unter Android-Einstellungen → Apps → Gespann-Lader → Berechtigungen → Standort (bei älteren App-Versionen: Chrome → Website-Einstellungen → Standort).'
+    : 'Der Standort ist für diese Seite gesperrt. Gib ihn in den Website-Einstellungen deines Browsers frei (meist über das Schloss-Symbol neben der Adresse).';
   function iAmHere() {
     if (!navigator.geolocation) { toast('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.'); return; }
     toast('Standort wird bestimmt …', 15000);
@@ -761,7 +769,7 @@
       detail = null; nearPick = near; if (sheetSize() === 'small') setSheet('mid');
       renderNearPick();
     }, (err) => {
-      toast(err.code === 1 ? 'Ohne Standortfreigabe geht es nicht automatisch – tippe den Lader einfach auf der Karte an.' : 'Der Standort ließ sich gerade nicht bestimmen. Versuch es gleich noch einmal.', 6000);
+      toast(err.code === 1 ? LOC_HELP + ' Oder tippe den Lader einfach auf der Karte an.' : 'Der Standort ließ sich gerade nicht bestimmen. Versuch es gleich noch einmal.', 6000);
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
   function dirLabel(a, dir) {
