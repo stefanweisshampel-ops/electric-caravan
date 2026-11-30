@@ -562,7 +562,7 @@
     });
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showAccuracyCircle: false }), 'top-right');
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }, trackUserLocation: false, showAccuracyCircle: false }), 'top-right');
     // Ist der Standort gesperrt, graut MapLibre den Knopf nur aus – dann erklären wir, wo man ihn freigibt.
     const geoHelp = () => toast(LOC_HELP, 9000);
     document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.maplibregl-ctrl-geolocate'); if (b && b.disabled) geoHelp(); }, true);
@@ -753,8 +753,8 @@
     : 'Der Standort ist für diese Seite gesperrt. Gib ihn in den Website-Einstellungen deines Browsers frei (meist über das Schloss-Symbol neben der Adresse).';
   function iAmHere() {
     if (!navigator.geolocation) { toast('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.'); return; }
-    toast('Standort wird bestimmt …', 15000);
-    navigator.geolocation.getCurrentPosition(async (p) => {
+    toast('Standort wird bestimmt …', 22000);
+    getPos(async (p) => {
       // Der Standort bleibt auf dem Gerät: Er wird nur hier verwendet, nicht gespeichert und nicht übertragen.
       // (In Österreich geht er auf etwa 1 km gerundet als Suchpunkt an das Ladestellenverzeichnis der E-Control.)
       const la = p.coords.latitude, lo = p.coords.longitude;
@@ -769,8 +769,16 @@
       detail = null; nearPick = near; if (sheetSize() === 'small') setSheet('mid');
       renderNearPick();
     }, (err) => {
-      toast(err.code === 1 ? LOC_HELP + ' Oder tippe den Lader einfach auf der Karte an.' : 'Der Standort ließ sich gerade nicht bestimmen. Versuch es gleich noch einmal.', 6000);
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+      toast(err.code === 1 ? LOC_HELP + ' Oder tippe den Lader einfach auf der Karte an.' : 'Der Standort ließ sich gerade nicht bestimmen. Ist die Standortermittlung (GPS) am Gerät eingeschaltet? Versuch es gleich noch einmal.', 7000);
+    });
+  }
+  // Erst kurz genau (GPS) versuchen, dann ungefähr (WLAN/Mobilfunk) – GPS braucht drinnen oft zu lange.
+  // Wichtig für die Android-App, die den Standort selbst holt statt über Chrome.
+  function getPos(ok, fail) {
+    navigator.geolocation.getCurrentPosition(ok, (e1) => {
+      if (e1.code === 1) { fail(e1); return; }
+      navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 });
+    }, { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 });
   }
   function dirLabel(a, dir) {
     const o = axes[a] || 'ns';
