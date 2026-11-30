@@ -4,7 +4,7 @@ name: OSM Österreich Probe
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -18,7 +18,8 @@ jobs:
           done
           ls -la osm_at.json
           python3 -c "import json;d=json.load(open('osm_at.json'));print(len(d['elements']))"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: osm_at
-          path: osm_at.json
+      - name: Rohdaten auf Zweig osm-probe ablegen
+        run: |
+          mkdir pub && cd pub && git init -q -b osm-probe && cp ../osm_at.json . && gzip -9 osm_at.json
+          git -c user.name=bot -c user.email=bot@localhost add . && git -c user.name=bot -c user.email=bot@localhost commit -qm probe
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" osm-probe
