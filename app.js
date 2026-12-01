@@ -155,6 +155,7 @@
   let lastStats = null, lastMine = null;  // für nachgeladene Standorte (Österreich) erneut anwenden
   function applyStats(rows) {
     lastStats = rows;
+    (rows || []).forEach((r) => { if (/^AT-/.test(r.site_key) && !siteFor(r.site_key, r.lat, r.lon)) atPlaceholder(r); });
     ratedSites.forEach((s) => { s.st = null; s.statKey = null; });
     ratedSites = new Set();
     (rows || []).forEach((r) => {
@@ -195,8 +196,12 @@
   }
   async function loadStats() {
     if (backend !== 'supabase') return;
-    const { data, error } = await sb.rpc('site_stats');
+    const [{ data, error }, names] = await Promise.all([
+      sb.rpc('site_stats'),
+      AT_KEY ? sb.rpc('site_names', { p_country: 'AT' }).then((r) => r.data || [], () => []) : Promise.resolve([]),
+    ]);
     if (error) { toast('Bewertungen konnten nicht geladen werden.', 4000); return; }
+    names.forEach((r) => atNames.set(r.site_key, r.site_name));
     applyStats(data);
   }
   async function loadMine() {
@@ -380,7 +385,26 @@
   const AT_SRC = '<div class="ecsrc"><a href="https://www.e-control.at" target="_blank" rel="noopener"><img src="icons/e-control.jpg" alt="E-Control" width="120" height="44"></a>' +
     '<div><b>Datenquelle: E-Control</b> (Ladestellenverzeichnis, live abgefragt).<br>„' + AT_DISCLAIMER + '“</div></div>';
   const WD = { MONDAY: 'Mo', TUESDAY: 'Di', WEDNESDAY: 'Mi', THURSDAY: 'Do', FRIDAY: 'Fr', SATURDAY: 'Sa', SUNDAY: 'So' };
-  const atQueries = [], atById = new Map();
+  const atQueries = [], atById = new Map(), atNames = new Map();
+  // Bewertete Stationen in Österreich sind immer sichtbar: Punkt aus unseren eigenen Daten
+  // (Ort und Name aus der Bewertung). Die Stationsdaten der E-Control kommen erst beim Antippen
+  // oder Hineinzoomen dazu und ersetzen dann den Platzhalter.
+  function atPlaceholder(r) {
+    if (!AT_KEY || typeof r.lat !== 'number' || typeof r.lon !== 'number') return null;
+    const s = {
+      i: sites.length, cc: 'AT', lat: r.lat, lon: r.lon, op: '', name: atNames.get(r.site_key) || 'Bewertete Station',
+      addr: '', extra: '', kw: 0, n: 0, ccs: false, cha: false, mcs: false, term: false, h24: false, truck: false, rest: false, tnear: false,
+      hours: '', since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
+      atPh: true, key: r.site_key, city: 'Österreich',
+    };
+    s.search = norm(s.name);
+    siteByKey.set(s.key, s);
+    const c = cellOf(s.lat, s.lon);
+    if (!grid.has(c)) grid.set(c, []);
+    grid.get(c).push(s);
+    sites.push(s);
+    return s;
+  }
   let atBusy = false, atLog = [], atErr = false, atHinted = false, atZoomHint = false;
   // Autobahnen/Schnellstraßen in Österreich (Natural Earth, Europastraßen) für Entfernung und Autobahn-Filter
   let atMw = null;
@@ -430,6 +454,14 @@
     };
     [s.mw, s.atE] = atMwDist(mwLines || [], s.lat, s.lon);
     s.key = keyOf('AT', s.lat, s.lon);
+    const ph = siteByKey.get(s.key);
+    if (ph && ph.atPh) {  // Platzhalter einer bewerteten Station durch die echten Daten ersetzen
+      const keep = { i: ph.i, st: ph.st, statKey: ph.statKey, mine: ph.mine, lat: ph.lat, lon: ph.lon };
+      Object.keys(ph).forEach((k) => delete ph[k]);
+      Object.assign(ph, s, keep, { city: st.city || '', search: norm(s.op + ' ' + s.name) });
+      atById.set(id, ph);
+      return true;
+    }
     if (siteByKey.has(s.key)) return false;
     s.city = st.city || '';
     s.search = norm(s.op + ' ' + s.name);
@@ -442,9 +474,9 @@
     return true;
   }
   // Lädt die bis zu 100 nächsten Schnelllader um einen Punkt (ab der eingestellten Mindestleistung).
-  async function atFetch(lat, lon) {
-    const cap = Math.max(50, F.minKw);
-    if (!AT_KEY || atBusy || atCovered(lat, lon, cap)) return false;
+  async function atFetch(lat, lon, force) {
+    const cap = force ? 50 : Math.max(50, F.minKw);
+    if (!AT_KEY || atBusy || (!force && atCovered(lat, lon, cap))) return false;
     const now = Date.now();
     atLog = atLog.filter((t) => now - t < 600000);
     if (atLog.length >= 30) return false;  // höchstens 30 Abfragen je 10 Minuten und Browser
@@ -460,7 +492,7 @@
       let added = 0;
       list.forEach((st) => { if (addAtStation(st, mwLines)) added++; });
       if (added) { applyStats(lastStats); if (lastMine) applyMine(lastMine); }
-      else if (detail && detail.at) renderDetail();
+      if (detail && detail.cc === 'AT') renderDetail();
       const mine = [...atById.values()];
       const shown = mine.filter(passes).length;
       console.info('[Gespann-Lader] Österreich:', list.length, 'Stationen abgefragt,', added, 'neu,', mine.length, 'gesamt,', shown, 'sichtbar');
@@ -522,6 +554,7 @@
 
   // ---------- filtering ----------
   function passes(s) {
+    if (s.atPh) return !hidden().has(effStatus(s) || 'open') && !route;  // bewertet, Daten folgen beim Antippen
     if (isTruckOnly(s) && F.hideTruck) return false;
     if (s.kw < F.minKw) return false;
     if (F.mw && !(s.mw != null && s.mw <= 3)) return false;
@@ -705,7 +738,7 @@
       '<span style="min-width:0"><div class="t">' + esc(s.name || s.op) + '</div>' +
       '<div class="m">' + esc((s.name ? s.op + ' · ' : '') + s.city) + '</div>' +
       (sub.length || extra ? '<div class="m">' + (extra ? extra + (sub.length ? ' · ' : '') : '') + esc(sub.join(' · ')) + '</div>' : '') +
-      '</span><span class="kw"><b>' + s.kw + ' kW</b>' + esc(priceShort(s)) + '</span></button>';
+      '</span><span class="kw">' + (s.atPh ? '<b>AT</b>' : '<b>' + s.kw + ' kW</b>' + esc(priceShort(s))) + '</span></button>';
   }
   function bindRows() {
     $('#body').querySelectorAll('.row').forEach((b) => b.addEventListener('click', () => openDetail(sites[+b.dataset.i], true)));
@@ -941,12 +974,13 @@
     head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + '-Liste' : 'Liste') + '</button>';
     $('#back').addEventListener('click', closeDetail);
     const chips = [];
-    chips.push('<span class="chip">bis ' + s.kw + ' kW</span>');
-    chips.push('<span class="chip">' + s.n + ' Ladepunkt' + (s.n === 1 ? '' : 'e') + '</span>');
+    if (s.atPh && !s.atTried) { s.atTried = true; atFetch(s.lat, s.lon, true).then((ok) => { if (detail === s && s.atPh) { s.atNoData = true; renderDetail(); } }); }
+    if (!s.atPh) chips.push('<span class="chip">bis ' + s.kw + ' kW</span>');
+    if (!s.atPh) chips.push('<span class="chip">' + s.n + ' Ladepunkt' + (s.n === 1 ? '' : 'e') + '</span>');
     const plugs = [s.ccs && 'CCS', s.cha && 'CHAdeMO', s.mcs && 'MCS'].filter(Boolean).join(' · ');
     if (plugs) chips.push('<span class="chip">' + plugs + '</span>');
     if (s.term) chips.push('<span class="chip">Kartenterminal</span>');
-    chips.push('<span class="chip">' + (s.h24 ? '24/7' : esc(s.hours || 'Öffnungszeiten unbekannt')) + '</span>');
+    if (!s.atPh) chips.push('<span class="chip">' + (s.h24 ? '24/7' : esc(s.hours || 'Öffnungszeiten unbekannt')) + '</span>');
     Object.keys(s.A).sort((a, b) => +a.slice(1) - +b.slice(1)).forEach((a) => chips.push('<span class="chip mwc">' + esc(a) + '</span>'));
     if (s.mw != null) chips.push('<span class="chip mwc">' + fmtKm(s.mw) + ' zur Autobahn' + (s.atE && s.mw <= 3 ? ' (' + esc(s.atE) + ')' : '') + '</span>');
     if (s.rest) chips.push('<span class="chip hint">Autohof / Rastanlage</span>');
@@ -978,8 +1012,8 @@
         (s.afir.len ? ' (Stellplatzlänge ' + String(s.afir.len).replace('.', ',') + ' m)' : '') +
         '. Angabe des Betreibers aus den AFIR-Daten – ' + (statusOf(s) ? 'die Farbe richtet sich nach den Bewertungen.' : 'noch von niemandem bestätigt.') + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? 'Deine Bewertung' : 'Selbst bewerten') + '</h4>' + rateFormHtml(s) + '</div>' +
-      (s.at ? atPoints(s) : priceHtml(s)) +
-      (s.at ? AT_SRC + '<div class="note">' : '<div class="note">Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ' + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      (s.atPh ? '<div class="note">' + (s.atNoData ? 'Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.' : 'Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …') + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
+      (s.cc === 'AT' ? AT_SRC + '<div class="note">' : '<div class="note">Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ' + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
       'Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;
