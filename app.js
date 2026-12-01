@@ -880,6 +880,13 @@
       history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
     } catch (e) { /* egal */ }
   }
+  // Station teilen (z. B. in WhatsApp-Gruppen): Link öffnet die Karte direkt bei dieser Station
+  const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
+  function shareText(s) {
+    const st = statusOf(s);
+    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + ' Bewertungen)' : '') : opTrailer(s) ? 'Durchfahrt laut Betreiber' : 'noch nicht bewertet – warst du schon da?';
+    return 'Mit Anhänger laden: ' + (s.name || s.op) + (s.city && !s.atPh ? ', ' + s.city : '') + ' – ' + what;
+  }
   function applyHash() {
     let h = '';
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
@@ -892,11 +899,15 @@
     const sm = /^s=([A-Z]{2}-[-0-9.]+_[-0-9.]+)$/.exec(h);
     if (sm && siteByKey.has(sm[1])) {
       openDetail(siteByKey.get(sm[1]), true);
+    } else if (sm && /^AT-/.test(sm[1])) {  // geteilte Station in Österreich: erst bei der E-Control nachladen
+      const [la, lo] = sm[1].slice(3).split('_').map(Number);
+      atFetch(la, lo, true).then(() => { const x = siteByKey.get(sm[1]); if (x) openDetail(x, true); else if (mapReady) map.easeTo({ center: [lo, la], zoom: 14 }); });
     }
   }
   window.addEventListener('hashchange', applyHash);
 
   const ICON = {
+    share: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
     sat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>',
     sv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="6" r="3"/><path d="M8 21l1-8h6l1 8M6 17c-2 .5-3 1.2-3 2 0 1.7 4 3 9 3s9-1.3 9-3c0-.8-1-1.5-3-2"/></svg>',
     nav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>',
@@ -977,6 +988,11 @@
     const noteDraft = $('#note') && body.dataset.site === String(s.i) ? $('#note').value : null;
     head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + '-Liste' : 'Liste') + '</button>';
     $('#back').addEventListener('click', closeDetail);
+    setTimeout(() => {
+      const b1 = $('#share'), b2 = $('#sharecopy');
+      if (b1) b1.onclick = () => navigator.share({ title: 'Gespann-Lader', text: shareText(s), url: shareUrl(s) }).catch(() => {});
+      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareText(s) + ' ' + shareUrl(s)).then(() => toast('Link kopiert – einfach in die Gruppe einfügen.')); } catch (e) { prompt('Link kopieren:', shareUrl(s)); } };
+    }, 0);
     const chips = [];
     if (s.atPh && !s.atTried) { s.atTried = true; atFetch(s.lat, s.lon, true).then((ok) => { if (detail === s && s.atPh) { s.atNoData = true; renderDetail(); } }); }
     if (!s.atPh) chips.push('<span class="chip">bis ' + s.kw + ' kW</span>');
@@ -1009,6 +1025,8 @@
         : s.truck ? '<div class="warn"><b>Lkw-Ladepark.</b> Pkw-Ladekarten funktionieren hier meist nicht.</div>' : '') +
       '<div class="chips">' + chips.join('') + '</div>' +
       '<div class="links">' + links + '</div>' +
+      '<div class="sharebar">' + (navigator.share ? '<button type="button" class="sharebtn" id="share">' + ICON.share + ' Station teilen</button>'
+        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText(s) + '\n' + shareUrl(s)) + '">' + ICON.share + ' Per WhatsApp teilen</a><button type="button" class="sharebtn alt" id="sharecopy">Link kopieren</button>') + '</div>' +
       '<div class="sec"><h4>Mit Gespann – Bewertungen</h4>' + communityHtml(s) +
       (s.opInfo ? '<div class="note opok"><b>Durchfahrt laut Betreiber.</b> ' + esc(s.opInfo.hinweis || '') + ' Quelle: ' + srcLink(s.opInfo) + '. ' +
         (statusOf(s) ? 'Die Farbe richtet sich nach den Bewertungen.' : 'Noch von niemandem aus der Community bestätigt.') + '</div>'

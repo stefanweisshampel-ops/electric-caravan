@@ -173,3 +173,8 @@ button[data-resend]:disabled{opacity:.55;cursor:default}
 .attab td{vertical-align:top;padding:5px 6px 5px 0;border-bottom:1px solid #eaeef2}
 .attab small{color:#57606a}
 .ecsrc[hidden]{display:none}
+
+/* Station teilen */
+.sharebar{display:flex;gap:8px;margin:10px 0 4px}
+.sharebtn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:10px;border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.sharebtn.alt{flex:0 0 auto;background:#eaeef2;color:#24292f;font-weight:500}
