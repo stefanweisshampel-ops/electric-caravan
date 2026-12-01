@@ -481,6 +481,8 @@
     atLog = atLog.filter((t) => now - t < 600000);
     if (atLog.length >= 30) return false;  // höchstens 30 Abfragen je 10 Minuten und Browser
     atBusy = true; atLog.push(now);
+    // Anonymer Zähler (Meldepflicht an die E-Control): nur Tag + Anzahl, nichts Personenbezogenes
+    if (sb) sb.rpc('count_api_call', { p_kind: 'ecat_search' }).then(() => {}, () => {});
     try {
       const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) + '&capacity=' + cap;
       // Die E-Control prüft den Schlüssel gegen den Referer (Domain gespann-lader.de). Deshalb die Policy
