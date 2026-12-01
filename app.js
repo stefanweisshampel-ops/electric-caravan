@@ -483,7 +483,9 @@
     atBusy = true; atLog.push(now);
     try {
       const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) + '&capacity=' + cap;
-      const r = await fetch(url, { headers: { Apikey: AT_KEY } });
+      // Die E-Control prüft den Schlüssel gegen den Referer (Domain gespann-lader.de). Deshalb die Policy
+      // hier ausdrücklich setzen – sie gilt auch dann, wenn die Seite irgendwann 'no-referrer' bekäme.
+      const r = await fetch(url, { headers: { Apikey: AT_KEY }, referrerPolicy: 'strict-origin-when-cross-origin' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const list = await r.json();
       const mwLines = await atMwLoad();
