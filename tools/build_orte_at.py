@@ -20,6 +20,9 @@ for line in open(src, encoding='utf-8'):
     if key not in best or w > best[key][4]:
         best[key] = [name, BL.get(adm1, ''), round(lat, 4), round(lon, 4), w]
 out = sorted(best.values(), key=lambda p: -p[4])
+# GeoNames führt die Hauptstadt unter dem englischen Namen; deutsch zusätzlich aufnehmen
+for p in list(out):
+    if p[0] == 'Vienna': out.insert(0, ['Wien', p[1], p[2], p[3], p[4] + 1])
 os.makedirs(os.path.join(os.path.dirname(__file__), '..', 'data', 'AT'), exist_ok=True)
 p = os.path.join(os.path.dirname(__file__), '..', 'data', 'AT', 'orte.json')
 json.dump({'quelle': 'GeoNames (geonames.org), CC BY 4.0', 'orte': out}, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
