@@ -178,3 +178,6 @@ button[data-resend]:disabled{opacity:.55;cursor:default}
 .sharebar{display:flex;gap:8px;margin:10px 0 4px}
 .sharebtn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px;border-radius:10px;border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
 .sharebtn.alt{flex:0 0 auto;background:#eaeef2;color:#24292f;font-weight:500}
+
+/* Sprachknopf: klein, schwebt rechts unten über der Karte */
+#langbtn{position:fixed;right:12px;bottom:24px;z-index:1000;min-width:38px;height:30px;padding:0 9px;border:0;border-radius:15px;background:var(--accent);color:#fff;font:600 12.5px/30px system-ui,-apple-system,sans-serif;letter-spacing:.04em;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;transition:bottom .22s ease}

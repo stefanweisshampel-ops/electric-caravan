@@ -21,7 +21,23 @@
       sw.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); try { localStorage.setItem('gl-lang', JSON.stringify(e.target.dataset.lang)); } catch (x) { /* egal */ } location.reload(); });
     }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyLang); else applyLang();
+  // Schwebender Sprachknopf rechts unten über der Karte (auf dem Handy oberhalb der Liste)
+  function setupLangBtn() {
+    const b = document.getElementById('langbtn'), sh = document.getElementById('sheet');
+    if (!b) return;
+    b.textContent = LANG === 'en' ? 'DE' : 'EN';
+    b.title = LANG === 'en' ? 'Auf Deutsch anzeigen' : 'Show in English';
+    b.addEventListener('click', () => { try { localStorage.setItem('gl-lang', JSON.stringify(LANG === 'en' ? 'de' : 'en')); } catch (x) { /* egal */ } location.reload(); });
+    const place = () => {
+      const wide = window.innerWidth >= 900;
+      b.style.bottom = (wide || !sh ? 24 : Math.round(sh.getBoundingClientRect().height) + 12) + 'px';
+    };
+    place();
+    window.addEventListener('resize', place);
+    if (sh && window.ResizeObserver) new ResizeObserver(place).observe(sh);
+  }
+  const langInit = () => { applyLang(); setupLangBtn(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', langInit); else langInit();
 
   // ---------- helpers ----------
   const $ = (s) => document.querySelector(s);
