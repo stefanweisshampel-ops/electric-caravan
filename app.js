@@ -1231,6 +1231,8 @@
       applyAfir(afir);
       MW = mw;
       places.sort((a, b) => b[4] - a[4]);
+      // Österreich: Ortsverzeichnis (GeoNames) für die Suche nachladen, ohne den Start aufzuhalten
+      if (AT_KEY) fetchJson('data/AT/orte.json' + V).then((d) => { (d.orte || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], 'AT'])); places.sort((a, b) => b[4] - a[4]); }, () => {});
     } catch (e) {
       $('#loading').textContent = L('Die Ladesäulendaten konnten nicht geladen werden.', 'The charging station data could not be loaded.');
       return;
