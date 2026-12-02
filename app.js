@@ -4,19 +4,38 @@
 (function () {
   'use strict';
   const CFG = window.GL_CONFIG || {};
+  // Sprache: Deutsch für deutschsprachige Browser (de, de-AT, de-CH), sonst Englisch; umschaltbar im Info-Fenster
+  const LANG = (() => { let l = null; try { l = JSON.parse(localStorage.getItem('gl-lang')); } catch (e) { /* egal */ } return l === 'de' || l === 'en' ? l : (/^de\b/i.test(navigator.language || 'de') ? 'de' : 'en'); })();
+  const L = (de, en) => (LANG === 'en' ? en : de);
+  document.documentElement.lang = LANG;
+  // Feste Texte in index.html: Elemente mit data-en (Inhalt), data-en-ph (Platzhalter), data-en-al (aria-label)
+  function applyLang() {
+    if (LANG === 'en') {
+      document.querySelectorAll('[data-en]').forEach((el) => { el.innerHTML = el.getAttribute('data-en'); });
+      document.querySelectorAll('[data-en-ph]').forEach((el) => { el.placeholder = el.getAttribute('data-en-ph'); });
+      document.querySelectorAll('[data-en-al]').forEach((el) => { el.setAttribute('aria-label', el.getAttribute('data-en-al')); });
+    }
+    const sw = document.getElementById('langsw');
+    if (sw) {
+      sw.innerHTML = LANG === 'en' ? 'Language: <b>English</b> · <a href="#" data-lang="de">Deutsch</a>' : 'Sprache: <b>Deutsch</b> · <a href="#" data-lang="en">English</a>';
+      sw.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); try { localStorage.setItem('gl-lang', JSON.stringify(e.target.dataset.lang)); } catch (x) { /* egal */ } location.reload(); });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyLang); else applyLang();
 
   // ---------- helpers ----------
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/ß/g, 'ss').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
-  const fmtKm = (v) => (v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)) + ' km';
-  const fmtEur = (v) => v.toFixed(2).replace('.', ',') + ' €';
-  const fmtDate = (t) => { try { return new Date(t).toLocaleDateString('de-DE'); } catch (e) { return ''; } };
+  const DEC = (x) => (LANG === 'en' ? String(x) : String(x).replace('.', ','));
+  const fmtKm = (v) => (v < 10 ? DEC(v.toFixed(1)) : Math.round(v)) + ' km';
+  const fmtEur = (v) => (LANG === 'en' ? '€' + v.toFixed(2) : v.toFixed(2).replace('.', ',') + ' €');
+  const fmtDate = (t) => { try { return new Date(t).toLocaleDateString(L('de-DE', 'en-GB')); } catch (e) { return ''; } };
   const KX = 111.32 * Math.cos(51 * Math.PI / 180), KY = 110.57;
   const dist = (a, b, c, d) => Math.hypot((a - c) * KY, (b - d) * KX);
   const COLORS = { ja: '#1f8f4e', eng: '#d48806', nein: '#cf3d3d', ungeeignet: '#24292f', open: '#3a6ea5', truck: '#9aa1a9' };
-  const STATUS_TXT = { ja: 'Durchfahrt möglich', eng: 'Nur wenn wenig los', nein: 'Abkoppeln nötig', ungeeignet: 'Ungeeignet für Gespanne' };
+  const STATUS_TXT = { ja: L('Durchfahrt möglich', 'Drive-through possible'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln nötig', 'Unhitching needed'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers') };
   let toastT = null;
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/sw.js').catch(() => {}); } catch (e) { /* egal */ } }
   function toast(msg, ms) {
@@ -46,7 +65,7 @@
   const F = Object.assign({}, DEFAULTS, store('gl-filter-v4') || {});
   // Bewertungsfilter: früher ein Auswahlknopf (stat), jetzt einzeln ausblendbare Farben (hide)
   const ST_KEYS = ['ja', 'eng', 'nein', 'ungeeignet', 'open'];
-  const ST_LABEL = { ja: 'Durchfahrt', eng: 'Nur wenn wenig los', nein: 'Abkoppeln', ungeeignet: 'Ungeeignet für Gespanne', open: 'Noch nicht bewertet' };
+  const ST_LABEL = { ja: L('Durchfahrt', 'Drive-through'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln', 'Unhitch'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers'), open: L('Noch nicht bewertet', 'Not rated yet') };
   if ('stat' in F) { F.hide = ({ ja: 'eng,nein,ungeeignet,open', offen: 'ja,eng,nein,ungeeignet', 'ohne-nein': 'nein,ungeeignet' })[F.stat] || ''; delete F.stat; }
   let HIDs = null, HID = new Set();
   function hidden() { if (HIDs !== F.hide) { HIDs = F.hide; HID = new Set(F.hide ? F.hide.split(',') : []); } return HID; }
@@ -104,7 +123,7 @@
     });
   }
   const isTruckOnly = (s) => s.truck && !s.pkwOk;
-  const hereBtn = '<button class="here" id="here"><b>Ich bin an einem Lader</b><span>Standort bestimmen und direkt bewerten</span></button>';
+  const hereBtn = '<button class="here" id="here"><b>' + L('Ich bin an einem Lader', 'I’m at a charger') + '</b><span>' + L('Standort bestimmen und direkt bewerten', 'Find my location and rate it right away') + '</span></button>';
   // Zeichenreihenfolge: Bei überlappenden Punkten liegt die günstigste Farbe oben.
   const DRAW_ORDER = { ja: 6, eng: 5, nein: 4, open: 3, ungeeignet: 2, truck: 1 };
   let AFIR_STAND = '';
@@ -200,7 +219,7 @@
       sb.rpc('site_stats'),
       AT_KEY ? sb.rpc('site_names', { p_country: 'AT' }).then((r) => r.data || [], () => []) : Promise.resolve([]),
     ]);
-    if (error) { toast('Bewertungen konnten nicht geladen werden.', 4000); return; }
+    if (error) { toast(L('Bewertungen konnten nicht geladen werden.', 'Ratings could not be loaded.'), 4000); return; }
     names.forEach((r) => atNames.set(r.site_key, r.site_name));
     applyStats(data);
   }
@@ -225,21 +244,21 @@
   let loginSent = null, loginBusy = false;
   async function sendLogin(email) {
     email = (email || '').trim();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Bitte eine gültige E-Mail-Adresse eingeben.'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast(L('Bitte eine gültige E-Mail-Adresse eingeben.', 'Please enter a valid email address.')); return; }
     if (loginBusy) return;
     loginBusy = true;
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
     loginBusy = false;
     if (error) {
       const m = /(\d+)\s*second/i.exec(error.message || '');
-      toast(m ? 'Bitte warte noch ' + m[1] + ' Sekunden, dann kannst du eine neue Mail anfordern.'
-        : 'Anmelde-Mail konnte nicht verschickt werden: ' + error.message, 6000);
+      toast(m ? L('Bitte warte noch ' + m[1] + ' Sekunden, dann kannst du eine neue Mail anfordern.', 'Please wait ' + m[1] + ' seconds before requesting a new email.')
+        : L('Anmelde-Mail konnte nicht verschickt werden: ', 'Sign-in email could not be sent: ') + error.message, 6000);
       return;
     }
     const again = !!(loginSent && loginSent.email === email);
     loginSent = { email, at: Date.now() };
     rerenderLogin();
-    if (again) toast('Neue Mail ist unterwegs – ab jetzt gilt nur noch deren Code.', 5000);
+    if (again) toast(L('Neue Mail ist unterwegs – ab jetzt gilt nur noch deren Code.', 'A new email is on its way – from now on only its code is valid.'), 5000);
   }
   // „Erneut senden“ erst nach einer Minute freigeben (Supabase lässt pro Adresse nur eine Mail je Minute zu)
   const RESEND_WAIT = 60000;
@@ -247,7 +266,7 @@
     document.querySelectorAll('[data-resend]').forEach((b) => {
       const left = loginSent ? Math.ceil((loginSent.at + RESEND_WAIT - Date.now()) / 1000) : 0;
       b.disabled = left > 0;
-      b.textContent = left > 0 ? 'Erneut senden (in ' + left + ' s)' : 'Erneut senden';
+      b.textContent = left > 0 ? L('Erneut senden (in ', 'Send again (in ') + left + ' s)' : L('Erneut senden', 'Send again');
     });
   }
   setInterval(updateResend, 1000);
@@ -256,27 +275,26 @@
   async function verifyLogin(code) {
     code = (code || '').replace(/\D/g, '');
     if (!loginSent) return;
-    if (!/^\d{6,10}$/.test(code)) { toast('Bitte den Code aus der E-Mail eingeben (nur Ziffern).'); return; }
+    if (!/^\d{6,10}$/.test(code)) { toast(L('Bitte den Code aus der E-Mail eingeben (nur Ziffern).', 'Please enter the code from the email (digits only).')); return; }
     if (loginBusy) return;
     loginBusy = true;
     const { error } = await sb.auth.verifyOtp({ email: loginSent.email, token: code, type: 'email' });
     loginBusy = false;
-    if (error) { toast('Der Code passt nicht oder ist abgelaufen. Nimm den Code aus der neuesten Mail – oder fordere eine neue an.', 7000); return; }
-    toast('Angemeldet');
+    if (error) { toast(L('Der Code passt nicht oder ist abgelaufen. Nimm den Code aus der neuesten Mail – oder fordere eine neue an.', 'The code is wrong or has expired. Use the code from the most recent email – or request a new one.'), 7000); return; }
+    toast(L('Angemeldet', 'Signed in'));
   }
   function loginHtml(p, intro) {
     if (loginSent) {
-      return '<div class="sent"><b>Mail verschickt an ' + esc(loginSent.email) + '.</b><br>' +
-        'Tippe auf den Link in der Mail – oder gib hier den Code aus der Mail ein:' +
-        '<div class="login"><input id="' + p + 'code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="Code aus der Mail"><button class="btn" id="' + p + 'verify">Anmelden</button></div>' +
-        '<div class="loginhint">Die Mail kann <b>ein paar Minuten</b> brauchen. Bitte nicht mehrfach anfordern: Mit jeder neuen Mail wird der Code der vorherigen ungültig – es gilt immer nur der Code aus der <b>neuesten</b> Mail.</div>' +
-        '<div style="margin-top:8px">Nichts angekommen? Schau bitte auch im <b>Spam- oder Werbung-Ordner</b> nach. ' +
-        'Falls sie dort liegt, markiere sie als „kein Spam“, dann kommen die nächsten Mails sicher an.' +
-        '</div><div class="act"><button class="btn ghost" data-resend id="' + p + 'resend">Erneut senden</button><button class="btn link" id="' + p + 'other">Andere Adresse</button></div></div>';
+      return '<div class="sent"><b>' + L('Mail verschickt an ', 'Email sent to ') + esc(loginSent.email) + '.</b><br>' +
+        L('Tippe auf den Link in der Mail – oder gib hier den Code aus der Mail ein:', 'Tap the link in the email – or enter the code from the email here:') +
+        '<div class="login"><input id="' + p + 'code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="' + L('Code aus der Mail', 'Code from the email') + '"><button class="btn" id="' + p + 'verify">' + L('Anmelden', 'Sign in') + '</button></div>' +
+        '<div class="loginhint">' + L('Die Mail kann <b>ein paar Minuten</b> brauchen. Bitte nicht mehrfach anfordern: Mit jeder neuen Mail wird der Code der vorherigen ungültig – es gilt immer nur der Code aus der <b>neuesten</b> Mail.', 'The email can take <b>a few minutes</b>. Please don’t request it several times: each new email makes the previous code invalid – only the code from the <b>most recent</b> email works.') + '</div>' +
+        '<div style="margin-top:8px">' + L('Nichts angekommen? Schau bitte auch im <b>Spam- oder Werbung-Ordner</b> nach. Falls sie dort liegt, markiere sie als „kein Spam“, dann kommen die nächsten Mails sicher an.', 'Nothing arrived? Please also check your <b>spam or promotions folder</b>. If it’s there, mark it as “not spam” so future emails arrive reliably.') +
+        '</div><div class="act"><button class="btn ghost" data-resend id="' + p + 'resend">' + L('Erneut senden', 'Send again') + '</button><button class="btn link" id="' + p + 'other">' + L('Andere Adresse', 'Different address') + '</button></div></div>';
     }
     return (intro ? '<div class="note" style="margin-top:0">' + intro + '</div>' : '') +
-      '<div class="login"><input id="' + p + 'email" type="email" autocomplete="email" placeholder="E-Mail-Adresse"><button class="btn" id="' + p + 'send">Anmelde-Mail senden</button></div>' +
-      '<div class="note">Die Anmelde-Mail landet manchmal im Spam-Ordner – schau dort nach, falls sie nicht im Posteingang ist.</div>';
+      '<div class="login"><input id="' + p + 'email" type="email" autocomplete="email" placeholder="' + L('E-Mail-Adresse', 'Email address') + '"><button class="btn" id="' + p + 'send">' + L('Anmelde-Mail senden', 'Send sign-in email') + '</button></div>' +
+      '<div class="note">' + L('Die Anmelde-Mail landet manchmal im Spam-Ordner – schau dort nach, falls sie nicht im Posteingang ist.', 'The sign-in email sometimes ends up in the spam folder – check there if it’s not in your inbox.') + '</div>';
   }
   function bindLogin(p) {
     const el = (id) => document.getElementById(p + id);
@@ -289,7 +307,7 @@
     if (el('email')) el('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendLogin(el('email').value); } });
   }
   function rerenderLogin() { renderAcct(); if (detail) renderDetail(); updateResend(); }
-  async function logout() { if (sb) await sb.auth.signOut(); toast('Abgemeldet'); }
+  async function logout() { if (sb) await sb.auth.signOut(); toast(L('Abgemeldet', 'Signed out')); }
 
   // backend: demo (nur dieser Browser)
   function demoStore(v) { return v === undefined ? (store('gl-demo-ratings') || {}) : store('gl-demo-ratings', v); }
@@ -312,9 +330,9 @@
   async function saveRating() {
     const s = detail; if (!s || saving) return;
     const note = ($('#note') ? $('#note').value : '').trim().slice(0, 300);
-    if (!pending) { toast('Wähle zuerst eine Bewertung.'); return; }
+    if (!pending) { toast(L('Wähle zuerst eine Bewertung.', 'Choose a rating first.')); return; }
     const key = s.mine ? s.mine.key : s.key;
-    if (s.mine && s.mine.status === pending && s.mine.note === note) { toast('Keine Änderung.'); return; }
+    if (s.mine && s.mine.status === pending && s.mine.note === note) { toast(L('Keine Änderung.', 'No change.')); return; }
     saving = true; renderDetail();
     try {
       if (backend === 'supabase') {
@@ -330,9 +348,9 @@
         all[key] = { lat: s.lat, lon: s.lon, status: pending, note, updated_at: new Date().toISOString() };
         demoStore(all); loadDemo();
       }
-      toast('Gespeichert – danke!');
+      toast(L('Gespeichert – danke!', 'Saved – thank you!'));
     } catch (e) {
-      toast('Speichern fehlgeschlagen: ' + (e && e.message ? e.message : 'unbekannter Fehler'), 5000);
+      toast(L('Speichern fehlgeschlagen: ', 'Saving failed: ') + (e && e.message ? e.message : L('unbekannter Fehler', 'unknown error')), 5000);
     }
     saving = false; if (detail === s) renderDetail();
   }
@@ -349,14 +367,14 @@
       } else {
         const all = demoStore(); delete all[s.mine.key]; demoStore(all); loadDemo();
       }
-      pending = null; toast('Bewertung gelöscht');
-    } catch (e) { toast('Löschen fehlgeschlagen.'); }
+      pending = null; toast(L('Bewertung gelöscht', 'Rating deleted'));
+    } catch (e) { toast(L('Löschen fehlgeschlagen.', 'Deleting failed.')); }
     saving = false; if (detail === s) renderDetail();
   }
   async function sendReport(reason) {
     const s = detail; if (!s || backend !== 'supabase' || !user) return;
     const { error } = await sb.from('reports').insert({ site_key: s.statKey || s.key, reason: (reason || '').slice(0, 500) });
-    toast(error ? 'Meldung konnte nicht gesendet werden.' : 'Danke, die Meldung ist eingegangen.');
+    toast(error ? L('Meldung konnte nicht gesendet werden.', 'The report could not be sent.') : L('Danke, die Meldung ist eingegangen.', 'Thanks, your report has been received.'));
   }
 
   // ---------- prices ----------
@@ -371,7 +389,7 @@
     if (F.enbwm && s.enbwm != null) c.push(s.enbwm);
     return c.length ? Math.min.apply(null, c) : null;
   }
-  const priceShort = (s) => { const b = bestPrice(s); return b == null ? 'Preis ?' : 'ab ' + fmtEur(b); };
+  const priceShort = (s) => { const b = bestPrice(s); return b == null ? L('Preis ?', 'Price ?') : L('ab ', 'from ') + fmtEur(b); };
 
 
   // ---------- Österreich: live aus dem Ladestellenverzeichnis der E-Control ----------
@@ -392,10 +410,10 @@
   function atPlaceholder(r) {
     if (!AT_KEY || typeof r.lat !== 'number' || typeof r.lon !== 'number') return null;
     const s = {
-      i: sites.length, cc: 'AT', lat: r.lat, lon: r.lon, op: '', name: atNames.get(r.site_key) || 'Bewertete Station',
+      i: sites.length, cc: 'AT', lat: r.lat, lon: r.lon, op: '', name: atNames.get(r.site_key) || L('Bewertete Station', 'Rated station'),
       addr: '', extra: '', kw: 0, n: 0, ccs: false, cha: false, mcs: false, term: false, h24: false, truck: false, rest: false, tnear: false,
       hours: '', since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
-      atPh: true, key: r.site_key, city: 'Österreich',
+      atPh: true, key: r.site_key, city: L('Österreich', 'Austria'),
     };
     s.search = norm(s.name);
     siteByKey.set(s.key, s);
@@ -502,11 +520,11 @@
       console.info('[Gespann-Lader] Österreich:', list.length, 'Stationen abgefragt,', added, 'neu,', mine.length, 'gesamt,', shown, 'sichtbar');
       if (!atHinted && mine.length && shown < mine.length / 2) {
         atHinted = true;
-        toast('Österreich: ' + (mine.length - shown) + ' von ' + mine.length + ' Ladern sind durch deine Filter ausgeblendet' + (F.maxPrice != null ? ' – meist durch den Preisfilter (bis ' + String(F.maxPrice.toFixed(2)).replace('.', ',') + ' €).' : '.'), 6000);
+        toast(L('Österreich: ', 'Austria: ') + (mine.length - shown) + L(' von ', ' of ') + mine.length + L(' Ladern sind durch deine Filter ausgeblendet', ' chargers are hidden by your filters') + (F.maxPrice != null ? L(' – meist durch den Preisfilter (bis ', ' – mostly by the price filter (up to ') + fmtEur(F.maxPrice) + ').' : '.'), 6000);
       }
       return true;
     } catch (e) {
-      if (!atErr) { atErr = true; toast('Österreich: Das Ladestellenverzeichnis der E-Control ist gerade nicht erreichbar.', 5000); }
+      if (!atErr) { atErr = true; toast(L('Österreich: Das Ladestellenverzeichnis der E-Control ist gerade nicht erreichbar.', 'Austria: the E-Control charging point register is currently unavailable.'), 5000); }
       return false;
     } finally { atBusy = false; }
   }
@@ -514,7 +532,7 @@
     if (!AT_KEY || !mapReady) return;
     const c = map.getCenter();
     if (map.getZoom() < 7) {
-      if (!atZoomHint && inAT(c.lat, c.lng) && map.getZoom() >= 5.5) { atZoomHint = true; toast('Österreich: Zoome etwas hinein, dann werden die Schnelllader geladen.', 5000); }
+      if (!atZoomHint && inAT(c.lat, c.lng) && map.getZoom() >= 5.5) { atZoomHint = true; toast(L('Österreich: Zoome etwas hinein, dann werden die Schnelllader geladen.', 'Austria: zoom in a little to load the fast chargers.'), 5000); }
       return;
     }
     if (!inAT(c.lat, c.lng)) {
@@ -531,29 +549,29 @@
   function atLimits(dc) {
     const m = new Map();
     dc.forEach((p) => {
-      const t = [['maxVehicleLength', 'Länge', ' m'], ['maxVehicleWidth', 'Breite', ' m'], ['maxVehicleHeight', 'Höhe', ' m'], ['maxVehicleWeight', 'Gewicht', ' t']]
-        .filter(([k]) => p[k] != null).map(([k, l, u]) => 'max. ' + l + ' ' + String(p[k]).replace('.', ',') + u).join(', ');
+      const t = [['maxVehicleLength', L('Länge', 'length'), ' m'], ['maxVehicleWidth', L('Breite', 'width'), ' m'], ['maxVehicleHeight', L('Höhe', 'height'), ' m'], ['maxVehicleWeight', L('Gewicht', 'weight'), ' t']]
+        .filter(([k]) => p[k] != null).map(([k, l, u]) => 'max. ' + l + ' ' + DEC(p[k]) + u).join(', ');
       if (t) m.set(t, (m.get(t) || 0) + 1);
     });
-    return [...m].map(([t, n]) => t + (m.size > 1 || n < dc.length ? ' (' + n + ' von ' + dc.length + ' Ladepunkten)' : ''));
+    return [...m].map(([t, n]) => t + (m.size > 1 || n < dc.length ? ' (' + n + L(' von ', ' of ') + dc.length + L(' Ladepunkten)', ' charging points)') : ''));
   }
   function atPoints(s) {
     const st = s.at.raw;
     const dc = (st.points || []).filter((p) => (p.electricityType || []).includes('DC'));
-    const STAT = { AVAILABLE: 'frei', CHARGING: 'belegt', OCCUPIED: 'belegt', RESERVED: 'reserviert', OUT_OF_ORDER: 'außer Betrieb', INOPERATIVE: 'außer Betrieb', BLOCKED: 'blockiert', PLANNED: 'geplant', REMOVED: 'entfernt', UNKNOWN: 'unbekannt' };
-    const ct = (x) => (x == null ? '–' : String(x).replace('.', ',') + ' ct');
+    const STAT = LANG === 'en' ? { AVAILABLE: 'available', CHARGING: 'in use', OCCUPIED: 'in use', RESERVED: 'reserved', OUT_OF_ORDER: 'out of order', INOPERATIVE: 'out of order', BLOCKED: 'blocked', PLANNED: 'planned', REMOVED: 'removed', UNKNOWN: 'unknown' } : { AVAILABLE: 'frei', CHARGING: 'belegt', OCCUPIED: 'belegt', RESERVED: 'reserviert', OUT_OF_ORDER: 'außer Betrieb', INOPERATIVE: 'außer Betrieb', BLOCKED: 'blockiert', PLANNED: 'geplant', REMOVED: 'entfernt', UNKNOWN: 'unbekannt' };
+    const ct = (x) => (x == null ? '–' : DEC(x) + ' ct');
     const rows = dc.map((p) => '<tr><td>' + esc(p.evseId || '') + '<br><small>' + esc((p.connectorType || []).map((c) => c.description || c.key).join(', ')) + '</small></td>' +
-      '<td>' + esc(String(p.capacityKw).replace('.', ',')) + ' kW</td>' +
-      '<td>' + (p.freeOfCharge ? 'kostenlos' : ct(p.priceCentKwh) + '/kWh' + (p.priceCentMin ? '<br>' + ct(p.priceCentMin) + '/min' : '') + (p.startFeeCent ? '<br>Start ' + ct(p.startFeeCent) : '') +
-        (p.blockingFeeCentMin ? '<br><small>Blockiergebühr ' + ct(p.blockingFeeCentMin) + '/min ab Min. ' + esc(String(p.blockingFeeFromMinute == null ? '?' : p.blockingFeeFromMinute)) + '</small>' : '')) + '</td>' +
+      '<td>' + esc(DEC(p.capacityKw)) + ' kW</td>' +
+      '<td>' + (p.freeOfCharge ? L('kostenlos', 'free') : ct(p.priceCentKwh) + '/kWh' + (p.priceCentMin ? '<br>' + ct(p.priceCentMin) + '/min' : '') + (p.startFeeCent ? '<br>Start ' + ct(p.startFeeCent) : '') +
+        (p.blockingFeeCentMin ? '<br><small>' + L('Blockiergebühr ', 'Idle fee ') + ct(p.blockingFeeCentMin) + L('/min ab Min. ', '/min from minute ') + esc(String(p.blockingFeeFromMinute == null ? '?' : p.blockingFeeFromMinute)) + '</small>' : '')) + '</td>' +
       '<td>' + esc(STAT[p.status] || p.status || '–') + '</td></tr>').join('');
     const lim = atLimits(dc);
     const free = dc.filter((p) => p.status === 'AVAILABLE').length;
-    return '<div class="sec price"><h4>Ladepunkte und Preise <span class="pbest">' + free + ' von ' + dc.length + ' frei</span></h4>' +
-      '<table class="attab"><tr><th>Ladepunkt</th><th>Leistung</th><th>Preis</th><th>Status</th></tr>' + rows + '</table>' +
-      (lim.length ? '<div class="note"><b>Fahrzeugbeschränkung laut Betreiber:</b> ' + esc(lim.join(' · ')) + '</div>' : '') +
-      (st.priceUrl ? '<div class="note"><a href="' + esc(st.priceUrl) + '" target="_blank" rel="noopener">Preise beim Betreiber</a></div>' : '') +
-      '<div class="note">Status und Preise kommen live aus dem Verzeichnis. Verbindlich ist der Preis, der vor dem Start an der Säule oder in der App angezeigt wird.</div></div>';
+    return '<div class="sec price"><h4>' + L('Ladepunkte und Preise', 'Charging points and prices') + ' <span class="pbest">' + free + L(' von ', ' of ') + dc.length + L(' frei', ' available') + '</span></h4>' +
+      '<table class="attab"><tr><th>' + L('Ladepunkt', 'Charging point') + '</th><th>' + L('Leistung', 'Power') + '</th><th>' + L('Preis', 'Price') + '</th><th>Status</th></tr>' + rows + '</table>' +
+      (lim.length ? '<div class="note"><b>' + L('Fahrzeugbeschränkung laut Betreiber:', 'Vehicle restrictions according to the operator:') + '</b> ' + esc(lim.join(' · ')) + '</div>' : '') +
+      (st.priceUrl ? '<div class="note"><a href="' + esc(st.priceUrl) + '" target="_blank" rel="noopener">' + L('Preise beim Betreiber', 'Prices on the operator’s website') + '</a></div>' : '') +
+      '<div class="note">' + L('Status und Preise kommen live aus dem Verzeichnis. Verbindlich ist der Preis, der vor dem Start an der Säule oder in der App angezeigt wird.', 'Status and prices come live from the register. The binding price is the one shown at the charger or in the app before you start.') + '</div></div>';
   }
 
   // ---------- filtering ----------
@@ -592,7 +610,7 @@
 
   async function initMap() {
     let style = await loadStyle();
-    if (!style) { hasGlyphs = false; style = FALLBACK_STYLE; toast('Die Hintergrundkarte konnte nicht geladen werden – die Ladestationen werden trotzdem angezeigt.', 5000); }
+    if (!style) { hasGlyphs = false; style = FALLBACK_STYLE; toast(L('Die Hintergrundkarte konnte nicht geladen werden – die Ladestationen werden trotzdem angezeigt.', 'The background map could not be loaded – the charging stations are shown anyway.'), 5000); }
     map = new maplibregl.Map({
       container: 'map', style, center: [10.4, 51.2], zoom: 5, minZoom: 3, maxZoom: 18,
       attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
@@ -726,17 +744,17 @@
     const s = sheetSize(); setSheet(s === 'mid' ? 'big' : s === 'big' ? 'small' : 'mid');
   });
 
-  const srcLink = (x) => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.quelle || 'Quelle') + '</a>' : esc(x.quelle || '');
-  const legalHtml = '<div class="legal"><a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a><div class="nofuss"><i>♥</i> Kein Tracking, keine Werbung, kein Cookie-Banner <i>♥</i></div></div>';
+  const srcLink = (x) => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.quelle || L('Quelle', 'Source')) + '</a>' : esc(x.quelle || '');
+  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/autobahn/">Motorways</a> · <a href="/betreiber/">Operators</a> · <a href="/ratgeber/">Guide (German)</a> · <a href="impressum.html">Legal notice</a> · <a href="datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
   function rowHtml(s, extra) {
     const st = statusOf(s);
     const sub = [];
-    if (!route && s.mw != null && s.mw <= 3) sub.push(fmtKm(s.mw) + ' zur Autobahn');
-    if (st) { const n = nRatings(s.st); sub.push(STATUS_TXT[st] + (n > 1 ? ' (' + n + ' Bewertungen)' : '')); }
-    else if (opTrailer(s)) sub.push('Durchfahrt laut Betreiber');
-    if (s.truck) sub.push(s.pkwOk ? 'Lkw-Ladepark, auch für Pkw mit Anhänger' : 'Lkw-Ladepark');
-    if (s.term) sub.push('Kartenterminal');
-    if (s.rest) sub.push('Autohof/Rastanlage');
+    if (!route && s.mw != null && s.mw <= 3) sub.push(fmtKm(s.mw) + L(' zur Autobahn', ' to motorway'));
+    if (st) { const n = nRatings(s.st); sub.push(STATUS_TXT[st] + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); }
+    else if (opTrailer(s)) sub.push(L('Durchfahrt laut Betreiber', 'Drive-through according to operator'));
+    if (s.truck) sub.push(s.pkwOk ? L('Lkw-Ladepark, auch für Pkw mit Anhänger', 'Truck charging park, also for cars with trailers') : L('Lkw-Ladepark', 'Truck charging park'));
+    if (s.term) sub.push(L('Kartenterminal', 'Card terminal'));
+    if (s.rest) sub.push(L('Autohof/Rastanlage', 'Truck stop / service area'));
     return '<button class="row" data-i="' + s.i + '">' +
       '<span class="dot" style="background:' + colorOf(s) + '"></span>' +
       '<span style="min-width:0"><div class="t">' + esc(s.name || s.op) + '</div>' +
@@ -752,30 +770,33 @@
     if (nearPick) return renderNearPick();
     if (route) return renderRoute();
     const head = $('#sheethead'), body = $('#body');
-    if (!mapReady) { head.innerHTML = '<h2>Schnelllader</h2>'; body.innerHTML = '<div class="empty">Karte wird geladen …</div>'; return; }
+    if (!mapReady) { head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2>'; body.innerHTML = '<div class="empty">' + L('Karte wird geladen …', 'Loading map …') + '</div>'; return; }
     const z = map.getZoom(), b = map.getBounds(), c = map.getCenter();
     const inView = sites.filter((s) => passes(s) && b.contains([s.lon, s.lat]));
-    head.innerHTML = '<h2>Schnelllader</h2><span class="sub">' + inView.length.toLocaleString('de-DE') + ' im Ausschnitt' + (backend === 'demo' ? ' · Demo-Modus' : '') + '</span>';
+    head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2><span class="sub">' + inView.length.toLocaleString(L('de-DE', 'en-GB')) + L(' im Ausschnitt', ' in view') + (backend === 'demo' ? ' · Demo' : '') + '</span>';
     if (z < 8 && inView.length > 150) {
-      body.innerHTML = hereBtn + '<div class="empty">Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
+      body.innerHTML = hereBtn + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
         'Tippe einen Standort an, prüfe ihn per Luftbild und bewerte ihn: <b>Durchfahrt</b>, <b>nur wenn wenig los</b>, <b>abkoppeln</b> oder <b>ungeeignet</b>. ' +
-        'Bisher bewertet: <b>' + ratedSites.size.toLocaleString('de-DE') + '</b> Standort' + (ratedSites.size === 1 ? '' : 'e') + (mineSites.size ? ', davon <b>' + mineSites.size + '</b> von dir' : '') + '.</div>' + legalHtml;
+        'Bisher bewertet: <b>' + ratedSites.size.toLocaleString('de-DE') + '</b> Standort' + (ratedSites.size === 1 ? '' : 'e') + (mineSites.size ? ', davon <b>' + mineSites.size + '</b> von dir' : '') + '.',
+        'Search above for a <b>place</b> or a <b>German motorway</b> (e.g. “A9”), use the location button or zoom into the map.<br><br>' +
+        'Tap a site, check it on the aerial view and rate it: <b>drive-through</b>, <b>only when quiet</b>, <b>unhitch</b> or <b>unsuitable</b>. ' +
+        'Rated so far: <b>' + ratedSites.size.toLocaleString('en-GB') + '</b> site' + (ratedSites.size === 1 ? '' : 's') + (mineSites.size ? ', <b>' + mineSites.size + '</b> of them by you' : '') + '.') + '</div>' + legalHtml;
       return;
     }
     inView.forEach((s) => { s._d = dist(c.lat, c.lng, s.lat, s.lon); });
     inView.sort((a, b2) => a._d - b2._d);
     const shown = inView.slice(0, 120);
     body.innerHTML = hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
-      (inView.length > shown.length ? '<div class="empty">Die ' + shown.length + ' nächsten zur Kartenmitte. Zoome hinein für mehr.</div>' : '')
-      : '<div class="empty">Keine Schnelllader mit diesen Filtern im Ausschnitt.</div>') + legalHtml;
+      (inView.length > shown.length ? '<div class="empty">' + L('Die ' + shown.length + ' nächsten zur Kartenmitte. Zoome hinein für mehr.', 'The ' + shown.length + ' closest to the map centre. Zoom in for more.') + '</div>' : '')
+      : '<div class="empty">' + L('Keine Schnelllader mit diesen Filtern im Ausschnitt.', 'No fast chargers with these filters in view.') + '</div>') + legalHtml;
     bindRows();
   }
   // ---------- Schnell-Bewerten vor Ort ----------
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#here')) iAmHere(); });
   function renderNearPick() {
-    $('#sheethead').innerHTML = '<button class="backbtn" id="back">‹ Liste</button><h2>Welcher Lader?</h2>';
+    $('#sheethead').innerHTML = '<button class="backbtn" id="back">‹ ' + L('Liste', 'List') + '</button><h2>' + L('Welcher Lader?', 'Which charger?') + '</h2>';
     $('#back').addEventListener('click', () => { nearPick = null; renderList(); });
-    $('#body').innerHTML = nearPick.map(([x, d]) => rowHtml(x, Math.round(d * 1000) + ' m entfernt')).join('');
+    $('#body').innerHTML = nearPick.map(([x, d]) => rowHtml(x, Math.round(d * 1000) + L(' m entfernt', ' m away'))).join('');
     $('#body').querySelectorAll('.row').forEach((b) => b.addEventListener('click', () => openForRating(sites[+b.dataset.i])));
   }
   function openForRating(s) {
@@ -786,11 +807,11 @@
   }
   const IS_APP = /[?&]app=1/.test(location.search) || document.referrer.startsWith('android-app://');
   const LOC_HELP = IS_APP
-    ? 'Der Standort ist gesperrt. Die App nutzt dafür Chrome: Gib ihn frei unter Chrome → Einstellungen → Website-Einstellungen → Standort (gespann-lader.de erlauben) und prüfe, ob Chrome in den Android-Einstellungen den Standort nutzen darf.'
-    : 'Der Standort ist für diese Seite gesperrt. Gib ihn in den Website-Einstellungen deines Browsers frei (meist über das Schloss-Symbol neben der Adresse).';
+    ? L('Der Standort ist gesperrt. Die App nutzt dafür Chrome: Gib ihn frei unter Chrome → Einstellungen → Website-Einstellungen → Standort (gespann-lader.de erlauben) und prüfe, ob Chrome in den Android-Einstellungen den Standort nutzen darf.', 'Location is blocked. The app uses Chrome for this: allow it under Chrome → Settings → Site settings → Location (allow gespann-lader.de) and check that Chrome may use your location in the Android settings.')
+    : L('Der Standort ist für diese Seite gesperrt. Gib ihn in den Website-Einstellungen deines Browsers frei (meist über das Schloss-Symbol neben der Adresse).', 'Location is blocked for this site. Allow it in your browser’s site settings (usually via the padlock icon next to the address).');
   function iAmHere() {
-    if (!navigator.geolocation) { toast('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.'); return; }
-    toast('Standort wird bestimmt …', 22000);
+    if (!navigator.geolocation) { toast(L('Der Standort ist auf diesem Gerät nicht verfügbar. Tippe den Lader einfach auf der Karte an.', 'Location is not available on this device. Just tap the charger on the map.')); return; }
+    toast(L('Standort wird bestimmt …', 'Finding your location …'), 22000);
     getPos(async (p) => {
       // Der Standort bleibt auf dem Gerät: Er wird nur hier verwendet, nicht gespeichert und nicht übertragen.
       // (In Österreich geht er auf etwa 1 km gerundet als Suchpunkt an das Ladestellenverzeichnis der E-Control.)
@@ -800,13 +821,13 @@
       const near = sites.filter((x) => !isTruckOnly(x)).map((x) => [x, dist(la, lo, x.lat, x.lon)])
         .filter((x) => x[1] <= r).sort((a, b) => a[1] - b[1]).slice(0, 8);
       if (mapReady) map.easeTo({ center: [lo, la], zoom: Math.max(map.getZoom(), 15) });
-      if (!near.length) { toast('Im Umkreis von ' + Math.round(r * 1000) + ' m ist kein Schnelllader bekannt.'); return; }
-      toast(near.length === 1 ? 'Gefunden: ' + (near[0][0].name || near[0][0].op) : near.length + ' Lader in der Nähe – welcher ist es?', 3000);
+      if (!near.length) { toast(L('Im Umkreis von ' + Math.round(r * 1000) + ' m ist kein Schnelllader bekannt.', 'No known fast charger within ' + Math.round(r * 1000) + ' m.')); return; }
+      toast(near.length === 1 ? L('Gefunden: ', 'Found: ') + (near[0][0].name || near[0][0].op) : near.length + L(' Lader in der Nähe – welcher ist es?', ' chargers nearby – which one is it?'), 3000);
       if (near.length === 1) { openForRating(near[0][0]); return; }
       detail = null; nearPick = near; if (sheetSize() === 'small') setSheet('mid');
       renderNearPick();
     }, (err) => {
-      toast(err.code === 1 ? LOC_HELP + ' Oder tippe den Lader einfach auf der Karte an.' : 'Der Standort ließ sich gerade nicht bestimmen. Ist die Standortermittlung (GPS) am Gerät eingeschaltet? Versuch es gleich noch einmal.', 7000);
+      toast(err.code === 1 ? LOC_HELP + L(' Oder tippe den Lader einfach auf der Karte an.', ' Or just tap the charger on the map.') : L('Der Standort ließ sich gerade nicht bestimmen. Ist die Standortermittlung (GPS) am Gerät eingeschaltet? Versuch es gleich noch einmal.', 'Your location could not be determined right now. Is location (GPS) switched on? Please try again in a moment.'), 7000);
     });
   }
   // Erst kurz genau (GPS) versuchen, dann ungefähr (WLAN/Mobilfunk) – GPS braucht drinnen oft zu lange.
@@ -819,22 +840,22 @@
   }
   function dirLabel(a, dir) {
     const o = axes[a] || 'ns';
-    if (o === 'ns') return dir > 0 ? 'Süd → Nord' : 'Nord → Süd';
-    return dir > 0 ? 'West → Ost' : 'Ost → West';
+    if (o === 'ns') return dir > 0 ? L('Süd → Nord', 'South → North') : L('Nord → Süd', 'North → South');
+    return dir > 0 ? L('West → Ost', 'West → East') : L('Ost → West', 'East → West');
   }
   function renderRoute() {
     const head = $('#sheethead'), body = $('#body');
     const list = sites.filter(passes).sort((a, b) => (a.A[route.a] - b.A[route.a]) * route.dir);
-    head.innerHTML = '<h2><span class="shield">' + esc(route.a) + '</span></h2><span class="sub">' + list.length + ' Schnelllader ≤ 3 km · ' + dirLabel(route.a, route.dir) + '</span>';
+    head.innerHTML = '<h2><span class="shield">' + esc(route.a) + '</span></h2><span class="sub">' + list.length + L(' Schnelllader ≤ 3 km · ', ' fast chargers ≤ 3 km · ') + dirLabel(route.a, route.dir) + '</span>';
     $('#rcdir').textContent = dirLabel(route.a, route.dir);
-    if (!list.length) { body.innerHTML = '<div class="empty">Keine Schnelllader mit diesen Filtern entlang der ' + esc(route.a) + '.</div>' + legalHtml; return; }
+    if (!list.length) { body.innerHTML = '<div class="empty">' + L('Keine Schnelllader mit diesen Filtern entlang der ', 'No fast chargers with these filters along the ') + esc(route.a) + '.</div>' + legalHtml; return; }
     let prev = null;
     body.innerHTML = list.map((s) => {
       const gk = prev == null ? 0 : Math.round(Math.abs(s.A[route.a] - prev));
       prev = s.A[route.a];
-      const off = s.mw != null ? fmtKm(s.mw) + ' von der Autobahn' : '';
+      const off = s.mw != null ? fmtKm(s.mw) + L(' von der Autobahn', ' off the motorway') : '';
       return rowHtml(s, esc([gk >= 1 ? '+' + gk + ' km' : '', off].filter(Boolean).join(' · ')));
-    }).join('') + '<div class="empty">Abstände ungefähr, entlang der Autobahnachse gemessen.</div>' + legalHtml;
+    }).join('') + '<div class="empty">' + L('Abstände ungefähr, entlang der Autobahnachse gemessen.', 'Distances are approximate, measured along the motorway.') + '</div>' + legalHtml;
     bindRows();
   }
   function startRoute(a) {
@@ -884,8 +905,8 @@
   const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
   function shareText(s) {
     const st = statusOf(s);
-    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + ' Bewertungen)' : '') : opTrailer(s) ? 'Durchfahrt laut Betreiber' : 'noch nicht bewertet – warst du schon da?';
-    return 'Mit Anhänger laden: ' + (s.name || s.op) + (s.city && !s.atPh ? ', ' + s.city : '') + ' – ' + what;
+    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
+    return L('Mit Anhänger laden: ', 'Charging with a trailer: ') + (s.name || s.op) + (s.city && !s.atPh ? ', ' + s.city : '') + ' – ' + what;
   }
   function applyHash() {
     let h = '';
@@ -895,7 +916,7 @@
     if (am && AS.has('A' + am[1])) { q.value = 'A' + am[1]; startRoute('A' + am[1]); return; }
     if (h === 'hier') { setTimeout(iAmHere, 300); return; }
     const om = /^op=(.{2,40})$/.exec(h);  // z. B. #op=Tesla von den Betreiberseiten
-    if (om) { F.op = om[1].trim(); $('#fop').value = F.op; filterChanged(); toast('Filter: Betreiber enthält „' + F.op + '“'); return; }
+    if (om) { F.op = om[1].trim(); $('#fop').value = F.op; filterChanged(); toast(L('Filter: Betreiber enthält „' + F.op + '“', 'Filter: operator contains “' + F.op + '”')); return; }
     const sm = /^s=([A-Z]{2}-[-0-9.]+_[-0-9.]+)$/.exec(h);
     if (sm && siteByKey.has(sm[1])) {
       openDetail(siteByKey.get(sm[1]), true);
@@ -915,128 +936,132 @@
   function priceHtml(s) {
     const p = s.price, a = s.afir && s.afir.tag != null ? s.afir : null;
     if (!p && a) {
-      return '<div class="sec price"><h4>Preise <span class="pbest">ab ' + fmtEur(a.tag) + '</span></h4><table>' +
+      return '<div class="sec price"><h4>' + L('Preise', 'Prices') + ' <span class="pbest">' + L('ab ', 'from ') + fmtEur(a.tag) + '</span></h4><table>' +
         afirRows(a).map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' + afirNote(a) + '</div>';
     }
-    if (!p) return '<div class="sec price"><h4>Preis ohne Abo</h4><div class="note" style="margin-top:0">Für diesen Betreiber ist kein Preis hinterlegt. Verbindlich ist der Preis, der vor dem Start an der Säule oder in der App angezeigt wird.</div></div>';
+    if (!p) return '<div class="sec price"><h4>' + L('Preis ohne Abo', 'Price without subscription') + '</h4><div class="note" style="margin-top:0">' + L('Für diesen Betreiber ist kein Preis hinterlegt. Verbindlich ist der Preis, der vor dem Start an der Säule oder in der App angezeigt wird.', 'No price is stored for this operator. The binding price is the one shown at the charger or in the app before you start.') + '</div></div>';
     const rng = (r) => r[0] === r[1] ? fmtEur(r[0]) : fmtEur(r[0]) + ' – ' + fmtEur(r[1]);
-    const rows = a ? afirRows(a) : [['Ad hoc (Karte/QR)', p.adhoc ? rng(p.adhoc) : 'unbekannt']];
-    if (p.app) rows.push(['App ohne Grundgebühr' + (p.appName ? ' (' + p.appName + ')' : ''), rng(p.app)]);
-    if (s.adac != null) rows.push(['ADAC e-Charge (Mitglieder)', fmtEur(s.adac) + (F.adac ? '' : ' – im Filter ausgeschaltet')]);
-    if (s.motion != null) rows.push(['IONITY Motion (Abo 5,99 €/Monat)', 'ab ' + fmtEur(s.motion) + (F.motion ? '' : ' – im Filter ausgeschaltet')]);
-    if (s.enbwm != null) rows.push(['EnBW Ladetarif M (Abo 5,99 €/Monat, ACV 3,99 €)', fmtEur(s.enbwm) + (F.enbwm ? '' : ' – im Filter ausgeschaltet')]);
+    const rows = a ? afirRows(a) : [[L('Ad hoc (Karte/QR)', 'Ad hoc (card/QR)'), p.adhoc ? rng(p.adhoc) : L('unbekannt', 'unknown')]];
+    if (p.app) rows.push([L('App ohne Grundgebühr', 'App without monthly fee') + (p.appName ? ' (' + p.appName + ')' : ''), rng(p.app)]);
+    if (s.adac != null) rows.push([L('ADAC e-Charge (Mitglieder)', 'ADAC e-Charge (members)'), fmtEur(s.adac) + (F.adac ? '' : L(' – im Filter ausgeschaltet', ' – switched off in the filter'))]);
+    if (s.motion != null) rows.push([L('IONITY Motion (Abo 5,99 €/Monat)', 'IONITY Motion (subscription €5.99/month)'), L('ab ', 'from ') + fmtEur(s.motion) + (F.motion ? '' : L(' – im Filter ausgeschaltet', ' – switched off in the filter'))]);
+    if (s.enbwm != null) rows.push([L('EnBW Ladetarif M (Abo 5,99 €/Monat, ACV 3,99 €)', 'EnBW tariff M (subscription €5.99/month, ACV €3.99)'), fmtEur(s.enbwm) + (F.enbwm ? '' : L(' – im Filter ausgeschaltet', ' – switched off in the filter'))]);
     const b = bestPrice(s);
-    return '<div class="sec price"><h4>Preise <span class="pbest' + (b != null && F.maxPrice != null && b > F.maxPrice ? ' over' : '') + '">' + (b != null ? 'ab ' + fmtEur(b) : '') + '</span></h4>' +
+    return '<div class="sec price"><h4>' + L('Preise', 'Prices') + ' <span class="pbest' + (b != null && F.maxPrice != null && b > F.maxPrice ? ' over' : '') + '">' + (b != null ? L('ab ', 'from ') + fmtEur(b) : '') + '</span></h4>' +
       '<table>' + rows.map(([k, v]) => '<tr><td>' + esc(k) + '</td><td>' + esc(v) + '</td></tr>').join('') + '</table>' +
       (p.note ? '<div class="note" style="margin-top:6px">' + esc(p.note) + '</div>' : '') +
       (a ? afirNote(a) : '') +
-      '<div class="note" style="margin-top:6px">' + (a ? 'Weitere Preise für ' : 'Betreiberpreis für ') + esc(p.label) + ', Schnellladen (DC). Quelle: ' + esc(p.src) + '. Verbindlich ist der Preis vor dem Ladestart.</div></div>';
+      '<div class="note" style="margin-top:6px">' + (a ? L('Weitere Preise für ', 'More prices for ') : L('Betreiberpreis für ', 'Operator price for ')) + esc(p.label) + L(', Schnellladen (DC). Quelle: ', ', fast charging (DC). Source: ') + esc(p.src) + L('. Verbindlich ist der Preis vor dem Ladestart.', '. The price shown before charging starts is binding.') + '</div></div>';
   }
   function afirRows(a) {
-    const rows = [['Ad hoc laut Betreiber', fmtEur(a.tag) + (a.nacht != null ? ' (nachts ab ' + fmtEur(a.nacht) + ')' : '')]];
-    if (a.fee != null) rows.push(['Startgebühr je Ladevorgang', fmtEur(a.fee)]);
-    if (a.block) rows.push(['Blockiergebühr', 'ab Minute ' + a.block[0] + ': ' + fmtEur(a.block[1]) + ' pro Minute']);
+    const rows = [[L('Ad hoc laut Betreiber', 'Ad hoc according to operator'), fmtEur(a.tag) + (a.nacht != null ? L(' (nachts ab ', ' (at night from ') + fmtEur(a.nacht) + ')' : '')]];
+    if (a.fee != null) rows.push([L('Startgebühr je Ladevorgang', 'Start fee per session'), fmtEur(a.fee)]);
+    if (a.block) rows.push([L('Blockiergebühr', 'Idle fee'), L('ab Minute ', 'from minute ') + a.block[0] + ': ' + fmtEur(a.block[1]) + L(' pro Minute', ' per minute')]);
     return rows;
   }
   function afirNote(a) {
-    return '<div class="note" style="margin-top:6px">Ad-hoc-Preis aus den AFIR-Daten von ' + esc(a.src.label) + ' (Mobilithek, ' + esc(a.src.lic) +
-      '), Stand ' + esc(String(AFIR_STAND).split('-').reverse().join('.')) + '.</div>';
+    return '<div class="note" style="margin-top:6px">' + L('Ad-hoc-Preis aus den AFIR-Daten von ', 'Ad hoc price from the AFIR data of ') + esc(a.src.label) + ' (Mobilithek, ' + esc(a.src.lic) +
+      L('), Stand ', '), as of ') + esc(String(AFIR_STAND).split('-').reverse().join('.')) + '.</div>';
   }
   function communityHtml(s) {
     const st = s.st;
-    if (!st) return '<div class="note" style="margin-top:0">Noch keine Bewertung. Sei die erste Person, die diesen Standort bewertet.</div>';
+    if (!st) return '<div class="note" style="margin-top:0">' + L('Noch keine Bewertung. Sei die erste Person, die diesen Standort bewertet.', 'No rating yet. Be the first to rate this site.') + '</div>';
     const tally = '<div class="tally">' +
-      (st.ja ? '<span class="ja">' + st.ja + '× Durchfahrt</span>' : '') +
-      (st.eng ? '<span class="eng">' + st.eng + '× nur wenn wenig los</span>' : '') +
-      (st.nein ? '<span class="nein">' + st.nein + '× abkoppeln</span>' : '') +
-      (st.ungeeignet ? '<span class="ungeeignet">' + st.ungeeignet + '× ungeeignet</span>' : '') + '</div>';
+      (st.ja ? '<span class="ja">' + st.ja + L('× Durchfahrt', '× drive-through') + '</span>' : '') +
+      (st.eng ? '<span class="eng">' + st.eng + L('× nur wenn wenig los', '× only when quiet') + '</span>' : '') +
+      (st.nein ? '<span class="nein">' + st.nein + L('× abkoppeln', '× unhitch') + '</span>' : '') +
+      (st.ungeeignet ? '<span class="ungeeignet">' + st.ungeeignet + L('× ungeeignet', '× unsuitable') + '</span>' : '') + '</div>';
     const notes = backend === 'demo'
       ? (s.mine && s.mine.note ? [{ status: s.mine.status, note: s.mine.note, updated_at: s.mine.t, is_mine: true }] : [])
       : (notesCache.get(s.statKey || s.key) || []).filter((r) => r.note);
     return tally + (notes.length ? '<ul class="notes">' + notes.slice(0, 10).map((r) =>
-      '<li>' + esc(r.note) + '<small>' + esc(STATUS_TXT[r.status] || '') + ' · ' + fmtDate(r.updated_at) + (r.is_mine ? ' · deine Bewertung' : '') + '</small></li>').join('') + '</ul>' : '') +
-      (st.last ? '<div class="note" style="margin-top:6px">Zuletzt bewertet am ' + fmtDate(st.last) + '.</div>' : '');
+      '<li>' + esc(r.note) + '<small>' + esc(STATUS_TXT[r.status] || '') + ' · ' + fmtDate(r.updated_at) + (r.is_mine ? L(' · deine Bewertung', ' · your rating') : '') + '</small></li>').join('') + '</ul>' : '') +
+      (st.last ? '<div class="note" style="margin-top:6px">' + L('Zuletzt bewertet am ', 'Last rated on ') + fmtDate(st.last) + '.</div>' : '');
   }
   function rateFormHtml(s) {
     if (backend === 'supabase' && !user) {
-      return loginHtml('l', 'Zum Bewerten kurz anmelden – ohne Passwort, du bekommst einen Link und einen Code per E-Mail.');
+      return loginHtml('l', L('Zum Bewerten kurz anmelden – ohne Passwort, du bekommst einen Link und einen Code per E-Mail.', 'To rate, sign in quickly – no password, you get a link and a code by email.'));
     }
     const dis = saving ? ' disabled' : '';
     const m = s.mine;
     return '<div class="rbtns">' +
-      '<button data-s="ja"' + dis + '>Durchfahrt<br>möglich</button>' +
-      '<button data-s="eng"' + dis + '>Nur wenn<br>wenig los</button>' +
-      '<button data-s="nein"' + dis + '>Abkoppeln<br>nötig</button>' +
-      '<button data-s="ungeeignet"' + dis + '>Ungeeignet<br>für Gespanne</button></div>' +
-      '<ul class="rhelp">' +
+      '<button data-s="ja"' + dis + '>' + L('Durchfahrt<br>möglich', 'Drive-through<br>possible') + '</button>' +
+      '<button data-s="eng"' + dis + '>' + L('Nur wenn<br>wenig los', 'Only when<br>quiet') + '</button>' +
+      '<button data-s="nein"' + dis + '>' + L('Abkoppeln<br>nötig', 'Unhitching<br>needed') + '</button>' +
+      '<button data-s="ungeeignet"' + dis + '>' + L('Ungeeignet<br>für Gespanne', 'Unsuitable<br>for trailers') + '</button></div>' +
+      '<ul class="rhelp">' + L(
       '<li><b>Durchfahrt möglich:</b> vorwärts rein und vorwärts raus, ohne andere Plätze zu blockieren – z. B. eigene Gespann-Plätze oder Säulen längs der Fahrspur.</li>' +
       '<li><b>Nur wenn wenig los:</b> klappt ohne Abkoppeln, belegt aber mehrere Plätze oder die Fahrgasse.</li>' +
       '<li><b>Abkoppeln nötig:</b> mit Anhänger kommt man nicht an die Säule, z. B. wegen Bordstein, enger Buchten oder zu kurzer Kabel. Den Anhänger kann man aber in der Nähe abstellen.</li>' +
-      '<li><b>Ungeeignet für Gespanne:</b> auch Abkoppeln hilft kaum – kein Platz, um den Anhänger abzustellen, Parkhaus, Säule am Straßenrand oder zu enge Zufahrt.</li></ul>' +
-      '<textarea class="n" id="note" maxlength="300" placeholder="Notiz, z. B. „Durchfahrt nur an Säule 3“ oder „Einfahrt zu eng“"' + dis + '>' + esc(m ? m.note : '') + '</textarea>' +
-      '<div class="act"><button class="btn" id="save"' + dis + '>' + (m ? 'Bewertung ändern' : 'Speichern') + '</button>' +
-      (m ? '<button class="btn ghost" id="del"' + dis + '>Löschen</button>' : '') +
-      (backend === 'supabase' && s.st ? '<button class="btn link" id="rep">Falsche Angabe melden</button>' : '') +
-      '<span class="meta">' + (m && m.t ? 'von dir am ' + fmtDate(m.t) : '') + '</span></div>' +
-      '<div id="repbox" style="display:none"><textarea class="n" id="repreason" maxlength="500" placeholder="Was stimmt nicht?"></textarea><div class="act"><button class="btn ghost" id="repsend">Meldung senden</button></div></div>' +
-      (backend === 'demo' ? '<div class="note">Demo-Modus: Es ist noch keine Datenbank verbunden. Deine Bewertung wird nur in diesem Browser gespeichert.</div>' : '');
+      '<li><b>Ungeeignet für Gespanne:</b> auch Abkoppeln hilft kaum – kein Platz, um den Anhänger abzustellen, Parkhaus, Säule am Straßenrand oder zu enge Zufahrt.</li>',
+      '<li><b>Drive-through possible:</b> drive in forwards and out forwards without blocking other bays – e.g. dedicated trailer bays or chargers along the lane.</li>' +
+      '<li><b>Only when quiet:</b> works without unhitching, but takes up several bays or the driving lane.</li>' +
+      '<li><b>Unhitching needed:</b> with the trailer you can’t reach the charger, e.g. because of kerbs, narrow bays or short cables. But you can park the trailer nearby.</li>' +
+      '<li><b>Unsuitable for trailers:</b> even unhitching hardly helps – no space to leave the trailer, multi-storey car park, roadside charger or too narrow an access.</li>') + '</ul>' +
+      '<textarea class="n" id="note" maxlength="300" placeholder="' + L('Notiz, z. B. „Durchfahrt nur an Säule 3“ oder „Einfahrt zu eng“', 'Note, e.g. “drive-through only at charger 3” or “entrance too narrow”') + '"' + dis + '>' + esc(m ? m.note : '') + '</textarea>' +
+      '<div class="act"><button class="btn" id="save"' + dis + '>' + (m ? L('Bewertung ändern', 'Change rating') : L('Speichern', 'Save')) + '</button>' +
+      (m ? '<button class="btn ghost" id="del"' + dis + '>' + L('Löschen', 'Delete') + '</button>' : '') +
+      (backend === 'supabase' && s.st ? '<button class="btn link" id="rep">' + L('Falsche Angabe melden', 'Report wrong information') + '</button>' : '') +
+      '<span class="meta">' + (m && m.t ? L('von dir am ', 'by you on ') + fmtDate(m.t) : '') + '</span></div>' +
+      '<div id="repbox" style="display:none"><textarea class="n" id="repreason" maxlength="500" placeholder="' + L('Was stimmt nicht?', 'What is wrong?') + '"></textarea><div class="act"><button class="btn ghost" id="repsend">' + L('Meldung senden', 'Send report') + '</button></div></div>' +
+      (backend === 'demo' ? '<div class="note">' + L('Demo-Modus: Es ist noch keine Datenbank verbunden. Deine Bewertung wird nur in diesem Browser gespeichert.', 'Demo mode: no database connected yet. Your rating is only stored in this browser.') + '</div>' : '');
   }
   function renderDetail() {
     const s = detail; if (!s) return;
     const head = $('#sheethead'), body = $('#body');
     const keepScroll = body.dataset.site === String(s.i) ? body.scrollTop : 0;
     const noteDraft = $('#note') && body.dataset.site === String(s.i) ? $('#note').value : null;
-    head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + '-Liste' : 'Liste') + '</button>';
+    head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + L('-Liste', ' list') : L('Liste', 'List')) + '</button>';
     $('#back').addEventListener('click', closeDetail);
     setTimeout(() => {
       const b1 = $('#share'), b2 = $('#sharecopy');
       if (b1) b1.onclick = () => navigator.share({ title: 'Gespann-Lader', text: shareText(s), url: shareUrl(s) }).catch(() => {});
-      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareText(s) + ' ' + shareUrl(s)).then(() => toast('Link kopiert – einfach in die Gruppe einfügen.')); } catch (e) { prompt('Link kopieren:', shareUrl(s)); } };
+      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareText(s) + ' ' + shareUrl(s)).then(() => toast(L('Link kopiert – einfach in die Gruppe einfügen.', 'Link copied – just paste it into the group.'))); } catch (e) { prompt(L('Link kopieren:', 'Copy link:'), shareUrl(s)); } };
     }, 0);
     const chips = [];
     if (s.atPh && !s.atTried) { s.atTried = true; atFetch(s.lat, s.lon, true).then((ok) => { if (detail === s && s.atPh) { s.atNoData = true; renderDetail(); } }); }
-    if (!s.atPh) chips.push('<span class="chip">bis ' + s.kw + ' kW</span>');
-    if (!s.atPh) chips.push('<span class="chip">' + s.n + ' Ladepunkt' + (s.n === 1 ? '' : 'e') + '</span>');
+    if (!s.atPh) chips.push('<span class="chip">' + L('bis ', 'up to ') + s.kw + ' kW</span>');
+    if (!s.atPh) chips.push('<span class="chip">' + s.n + L(' Ladepunkt' + (s.n === 1 ? '' : 'e'), ' charging point' + (s.n === 1 ? '' : 's')) + '</span>');
     const plugs = [s.ccs && 'CCS', s.cha && 'CHAdeMO', s.mcs && 'MCS'].filter(Boolean).join(' · ');
     if (plugs) chips.push('<span class="chip">' + plugs + '</span>');
-    if (s.term) chips.push('<span class="chip">Kartenterminal</span>');
-    if (!s.atPh) chips.push('<span class="chip">' + (s.h24 ? '24/7' : esc(s.hours || 'Öffnungszeiten unbekannt')) + '</span>');
+    if (s.term) chips.push('<span class="chip">' + L('Kartenterminal', 'Card terminal') + '</span>');
+    if (!s.atPh) chips.push('<span class="chip">' + (s.h24 ? '24/7' : esc(s.hours || L('Öffnungszeiten unbekannt', 'Opening hours unknown'))) + '</span>');
     Object.keys(s.A).sort((a, b) => +a.slice(1) - +b.slice(1)).forEach((a) => chips.push('<span class="chip mwc">' + esc(a) + '</span>'));
-    if (s.mw != null) chips.push('<span class="chip mwc">' + fmtKm(s.mw) + ' zur Autobahn' + (s.atE && s.mw <= 3 ? ' (' + esc(s.atE) + ')' : '') + '</span>');
-    if (s.rest) chips.push('<span class="chip hint">Autohof / Rastanlage</span>');
-    if (s.tnear) chips.push('<span class="chip hint">Lkw-Ladepark nebenan</span>');
+    if (s.mw != null) chips.push('<span class="chip mwc">' + fmtKm(s.mw) + L(' zur Autobahn', ' to motorway') + (s.atE && s.mw <= 3 ? ' (' + esc(s.atE) + ')' : '') + '</span>');
+    if (s.rest) chips.push('<span class="chip hint">' + L('Autohof / Rastanlage', 'Truck stop / service area') + '</span>');
+    if (s.tnear) chips.push('<span class="chip hint">' + L('Lkw-Ladepark nebenan', 'Truck charging park next door') + '</span>');
     if (s.at) atLimits((s.at.raw.points || []).filter((p) => (p.electricityType || []).includes('DC'))).forEach((t) => chips.push('<span class="chip hint">' + esc(t) + '</span>'));
-    if (s.since) chips.push('<span class="chip">seit ' + esc(s.since.slice(0, 7).split('-').reverse().join('/')) + '</span>');
+    if (s.since) chips.push('<span class="chip">' + L('seit ', 'since ') + esc(s.since.slice(0, 7).split('-').reverse().join('/')) + '</span>');
     const ll = s.lat + ',' + s.lon;
     const links = [
-      ['https://www.google.com/maps/@?api=1&map_action=map&center=' + ll + '&zoom=19&basemap=satellite', ICON.sat, 'Luftbild Google'],
-      ['https://maps.apple.com/?ll=' + ll + '&z=19&t=k', ICON.sat, 'Luftbild Apple'],
+      ['https://www.google.com/maps/@?api=1&map_action=map&center=' + ll + '&zoom=19&basemap=satellite', ICON.sat, L('Luftbild Google', 'Aerial Google')],
+      ['https://maps.apple.com/?ll=' + ll + '&z=19&t=k', ICON.sat, L('Luftbild Apple', 'Aerial Apple')],
       ['https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + ll, ICON.sv, 'Street View'],
-      ['https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=driving', ICON.nav, 'Navi Google'],
-      ['https://maps.apple.com/?daddr=' + ll + '&dirflg=d', ICON.nav, 'Navi Apple'],
+      ['https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=driving', ICON.nav, L('Navi Google', 'Route Google')],
+      ['https://maps.apple.com/?daddr=' + ll + '&dirflg=d', ICON.nav, L('Navi Apple', 'Route Apple')],
     ].map(([h, ic, t]) => '<a href="' + h + '" target="_blank" rel="noopener">' + ic + '<span>' + t + '</span></a>').join('');
     body.innerHTML = '<div class="det">' +
       '<h3>' + esc(s.name || s.op) + '</h3>' +
       (s.name ? '<div class="op">' + esc(s.op) + '</div>' : '') +
       '<div class="addr">' + esc(s.addr) + '</div>' +
       (s.extra ? '<div class="extra">' + esc(s.extra) + '</div>' : '') +
-      (s.pkwOk ? '<div class="note pkwok"><b>Lkw-Ladepark, auch für Pkw mit Anhänger.</b> ' + esc(s.pkwOk.hinweis || '') +
-        ' Quelle: ' + srcLink(s.pkwOk) + '.' + (s.st ? '' : ' Bewertet hat ihn mit Gespann noch niemand – wer dort war, bitte unten eintragen.') + '</div>'
-        : s.truck ? '<div class="warn"><b>Lkw-Ladepark.</b> Pkw-Ladekarten funktionieren hier meist nicht.</div>' : '') +
+      (s.pkwOk ? '<div class="note pkwok"><b>' + L('Lkw-Ladepark, auch für Pkw mit Anhänger.', 'Truck charging park, also for cars with trailers.') + '</b> ' + esc(s.pkwOk.hinweis || '') +
+        L(' Quelle: ', ' Source: ') + srcLink(s.pkwOk) + '.' + (s.st ? '' : L(' Bewertet hat ihn mit Gespann noch niemand – wer dort war, bitte unten eintragen.', ' Nobody with a trailer has rated it yet – if you’ve been there, please add your rating below.')) + '</div>'
+        : s.truck ? '<div class="warn"><b>' + L('Lkw-Ladepark.', 'Truck charging park.') + '</b> ' + L('Pkw-Ladekarten funktionieren hier meist nicht.', 'Car charging cards usually don’t work here.') + '</div>' : '') +
       '<div class="chips">' + chips.join('') + '</div>' +
       '<div class="links">' + links + '</div>' +
-      '<div class="sharebar">' + (navigator.share ? '<button type="button" class="sharebtn" id="share">' + ICON.share + ' Station teilen</button>'
-        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText(s) + '\n' + shareUrl(s)) + '">' + ICON.share + ' Per WhatsApp teilen</a><button type="button" class="sharebtn alt" id="sharecopy">Link kopieren</button>') + '</div>' +
-      '<div class="sec"><h4>Mit Gespann – Bewertungen</h4>' + communityHtml(s) +
-      (s.opInfo ? '<div class="note opok"><b>Durchfahrt laut Betreiber.</b> ' + esc(s.opInfo.hinweis || '') + ' Quelle: ' + srcLink(s.opInfo) + '. ' +
-        (statusOf(s) ? 'Die Farbe richtet sich nach den Bewertungen.' : 'Noch von niemandem aus der Community bestätigt.') + '</div>'
-        : opTrailer(s) ? '<div class="note opok">Laut ' + esc(s.afir.src.label) + ' für Pkw mit Anhänger geeignet' +
-        (s.afir.len ? ' (Stellplatzlänge ' + String(s.afir.len).replace('.', ',') + ' m)' : '') +
-        '. Angabe des Betreibers aus den AFIR-Daten – ' + (statusOf(s) ? 'die Farbe richtet sich nach den Bewertungen.' : 'noch von niemandem bestätigt.') + '</div>' : '') + '</div>' +
-      '<div class="sec"><h4>' + (s.mine ? 'Deine Bewertung' : 'Selbst bewerten') + '</h4>' + rateFormHtml(s) + '</div>' +
-      (s.atPh ? '<div class="note">' + (s.atNoData ? 'Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.' : 'Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …') + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
-      (s.cc === 'AT' ? AT_SRC + '<div class="note">' : '<div class="note">Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ' + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
-      'Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.</div></div>' + legalHtml;
+      '<div class="sharebar">' + (navigator.share ? '<button type="button" class="sharebtn" id="share">' + ICON.share + L(' Station teilen', ' Share station') + '</button>'
+        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText(s) + '\n' + shareUrl(s)) + '">' + ICON.share + L(' Per WhatsApp teilen', ' Share via WhatsApp') + '</a><button type="button" class="sharebtn alt" id="sharecopy">' + L('Link kopieren', 'Copy link') + '</button>') + '</div>' +
+      '<div class="sec"><h4>' + L('Mit Gespann – Bewertungen', 'With a trailer – ratings') + '</h4>' + communityHtml(s) +
+      (s.opInfo ? '<div class="note opok"><b>' + L('Durchfahrt laut Betreiber.', 'Drive-through according to the operator.') + '</b> ' + esc(s.opInfo.hinweis || '') + L(' Quelle: ', ' Source: ') + srcLink(s.opInfo) + '. ' +
+        (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Noch von niemandem aus der Community bestätigt.', 'Not yet confirmed by anyone from the community.')) + '</div>'
+        : opTrailer(s) ? '<div class="note opok">' + L('Laut ' + esc(s.afir.src.label) + ' für Pkw mit Anhänger geeignet', 'Suitable for cars with trailers according to ' + esc(s.afir.src.label)) +
+        (s.afir.len ? L(' (Stellplatzlänge ', ' (bay length ') + DEC(s.afir.len) + ' m)' : '') +
+        L('. Angabe des Betreibers aus den AFIR-Daten – ', '. Operator information from the AFIR data – ') + (statusOf(s) ? L('die Farbe richtet sich nach den Bewertungen.', 'the colour follows the ratings.') : L('noch von niemandem bestätigt.', 'not yet confirmed by anyone.')) + '</div>' : '') + '</div>' +
+      '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
+      (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
+      (s.cc === 'AT' ? AT_SRC + '<div class="note">' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      L('Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.', 'Operators rarely say whether you can drive through with a trailer – the ratings come from users.') + '</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;
     if (noteDraft != null && $('#note')) $('#note').value = noteDraft;
@@ -1060,16 +1085,16 @@
     const el = $('#acct'); if (!el) return;
     $('#ibadge').style.display = (backend === 'supabase' && user) ? 'block' : 'none';
     if (backend === 'demo') {
-      el.innerHTML = '<b>Demo-Modus.</b> Es ist noch keine Datenbank verbunden (siehe <code>config.js</code>). Bewertungen werden nur in diesem Browser gespeichert.';
+      el.innerHTML = L('<b>Demo-Modus.</b> Es ist noch keine Datenbank verbunden (siehe <code>config.js</code>). Bewertungen werden nur in diesem Browser gespeichert.', '<b>Demo mode.</b> No database connected yet (see <code>config.js</code>). Ratings are only stored in this browser.');
       return;
     }
     if (!user) {
-      el.innerHTML = '<b>Nicht angemeldet.</b> Zum Bewerten mit E-Mail anmelden – ohne Passwort, du bekommst einen Link und einen Code.' + loginHtml('a', '');
+      el.innerHTML = L('<b>Nicht angemeldet.</b> Zum Bewerten mit E-Mail anmelden – ohne Passwort, du bekommst einen Link und einen Code.', '<b>Not signed in.</b> Sign in with your email to rate – no password, you get a link and a code.') + loginHtml('a', '');
       bindLogin('a');
       return;
     }
-    el.innerHTML = 'Angemeldet als <b>' + esc(user.email || '') + '</b><br>Deine Bewertungen: <b>' + mineSites.size + '</b>' +
-      '<div class="act"><button class="btn ghost" id="alogout">Abmelden</button></div>';
+    el.innerHTML = L('Angemeldet als <b>', 'Signed in as <b>') + esc(user.email || '') + L('</b><br>Deine Bewertungen: <b>', '</b><br>Your ratings: <b>') + mineSites.size + '</b>' +
+      '<div class="act"><button class="btn ghost" id="alogout">' + L('Abmelden', 'Sign out') + '</button></div>';
     $('#alogout').addEventListener('click', logout);
   }
 
@@ -1085,7 +1110,7 @@
     if (am) {
       const pre = 'A' + am[1];
       [...AS].filter((a) => a === pre || a.startsWith(pre)).sort((a, b) => (a === pre ? -1 : 0) - (b === pre ? -1 : 0) || +a.slice(1) - +b.slice(1)).slice(0, 5)
-        .forEach((a) => items.push({ type: 'a', a, html: '<span class="shield">' + a + '</span> Schnelllader entlang der ' + a }));
+        .forEach((a) => items.push({ type: 'a', a, html: '<span class="shield">' + a + '</span>' + L(' Schnelllader entlang der ', ' fast chargers along the ') + a }));
     }
     const nv = norm(v);
     if (nv.length >= 2) {
@@ -1099,7 +1124,7 @@
         items.push({ type: 'p', p, html: esc(p[0]) + '<span class="k">' + esc(p[1] || p[5]) + '</span>' }));
     }
     suggItems = items;
-    if (!items.length) { sugg.innerHTML = '<button disabled>Nichts gefunden</button>'; sugg.style.display = 'block'; return; }
+    if (!items.length) { sugg.innerHTML = '<button disabled>' + L('Nichts gefunden', 'Nothing found') + '</button>'; sugg.style.display = 'block'; return; }
     sugg.innerHTML = items.map((it, i) => '<button data-k="' + i + '">' + it.html + '</button>').join('');
     sugg.style.display = 'block';
     sugg.querySelectorAll('button[data-k]').forEach((b) => b.addEventListener('click', () => pick(suggItems[+b.dataset.k])));
@@ -1144,7 +1169,7 @@
     F.hide = ST_KEYS.filter((x) => h.has(x)).join(',');
     store('gl-leg-used', 1);
     filterChanged();
-    toast(h.size === ST_KEYS.length ? 'Alle Farben ausgeblendet. Antippen blendet sie wieder ein.' : ST_LABEL[k] + (off ? ': ausgeblendet' : ': wieder sichtbar'));
+    toast(h.size === ST_KEYS.length ? L('Alle Farben ausgeblendet. Antippen blendet sie wieder ein.', 'All colours hidden. Tap to show them again.') : ST_LABEL[k] + (off ? L(': ausgeblendet', ': hidden') : L(': wieder sichtbar', ': visible again')));
   }
   function filterChanged() { store('gl-filter-v4', F); syncFilterUi(); refreshAll(); atLoad(); }
   $('#fkw').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { F.minKw = +b.dataset.v; filterChanged(); } });
@@ -1191,18 +1216,18 @@
       MW = mw;
       places.sort((a, b) => b[4] - a[4]);
     } catch (e) {
-      $('#loading').textContent = 'Die Ladesäulendaten konnten nicht geladen werden.';
+      $('#loading').textContent = L('Die Ladesäulendaten konnten nicht geladen werden.', 'The charging station data could not be loaded.');
       return;
     }
     const nCar = sites.filter((s) => !isTruckOnly(s)).length;
-    $('#istand').innerHTML = '<b>Datenstand:</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
-      ' · ' + nCar.toLocaleString('de-DE') + ' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ' + esc(PSTAND) +
-      (AFIR_STAND ? ', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ' + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? ' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).' : '');
+    $('#istand').innerHTML = '<b>' + L('Datenstand:', 'Data as of:') + '</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
+      ' · ' + nCar.toLocaleString(L('de-DE', 'en-GB')) + L(' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ', ' car fast-charging sites from 50 kW · prices researched on ') + esc(PSTAND) +
+      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? L(' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).', ' Austria: live from the E-Control charging point register (loaded when you zoom in).') : '');
     $('#loading').style.display = 'none';
     if (AT_KEY && $('#ecinfo')) $('#ecinfo').hidden = false;
     renderList();
     initBackend();
-    try { await initMap(); } catch (e) { toast('Die Karte konnte nicht gestartet werden.', 5000); }
+    try { await initMap(); } catch (e) { toast(L('Die Karte konnte nicht gestartet werden.', 'The map could not be started.'), 5000); }
     redrawMarkers();
     renderList();
     applyHash();

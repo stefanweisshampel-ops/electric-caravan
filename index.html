@@ -30,40 +30,40 @@
 <meta property="og:image:alt" content="Gespann-Lader: Karte der Schnelllader in Deutschland mit den Bewertungen Durchfahrt möglich, Nur wenn wenig los, Abkoppeln nötig">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20261202a">
+<link rel="stylesheet" href="style.css?v=20261202b">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Gespann-Lader", "url": "https://gespann-lader.de/", "description": "Karte der Ladestationen und Schnelllader in Deutschland, an denen man mit E-Auto und Anhänger, Wohnwagen oder Gespann laden kann, ohne abzukoppeln – bewertet von Gespannfahrern.", "applicationCategory": "TravelApplication", "operatingSystem": "Web", "inLanguage": "de", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "image": "https://gespann-lader.de/og.png", "alternateName": "Gespann-Lader – Ladestationen mit Durchfahrt", "keywords": "E-Auto, Elektroauto, EV, Anhänger, Wohnwagen, Gespann, Ladestation, Ladesäule, Schnelllader, Durchfahrt, ohne Abkoppeln", "about": [{"@type": "Thing", "name": "Laden von Elektroautos mit Anhänger"}, {"@type": "Thing", "name": "Ladestationen mit Durchfahrt"}], "areaServed": {"@type": "Country", "name": "Deutschland"}}</script>
 </head>
 <body>
 <h1 class="sr">Gespann-Lader – Ladestationen mit Durchfahrt für E-Autos mit Anhänger oder Wohnwagen</h1>
 <noscript><div style="padding:20px;max-width:700px;font:16px/1.5 sans-serif"><p><b>Gespann-Lader</b> zeigt Schnellladesäulen, an denen man mit E-Auto und Wohnwagen oder Anhänger laden kann, ohne abzukoppeln – bewertet von Gespannfahrern. Für die Karte wird JavaScript benötigt.</p><p><a href="/autobahn/">Schnelllader nach Autobahn</a> · <a href="/ratgeber/">Ratgeber: E-Auto mit Wohnwagen laden</a> · <a href="/impressum.html">Impressum</a></p></div></noscript>
-<div id="loading">Lade Ladesäulendaten …</div>
+<div data-en="Loading charging station data …" id="loading">Lade Ladesäulendaten …</div>
 <div id="map"></div>
 
 <div id="top">
   <div id="searchwrap">
-    <input id="q" type="search" autocomplete="off" placeholder="Ort oder Autobahn (z. B. A9)" aria-label="Ort oder Autobahn suchen">
-    <button id="qclear" aria-label="Suche leeren">×</button>
+    <input id="q" type="search" autocomplete="off" placeholder="Ort oder Autobahn (z. B. A9)" aria-label="Ort oder Autobahn suchen" data-en-ph="Place or German motorway (e.g. A9)" data-en-al="Search place or motorway">
+    <button id="qclear" aria-label="Suche leeren" data-en-al="Clear search">×</button>
     <div id="sugg" role="listbox"></div>
   </div>
   <button class="iconbtn" id="fbtn" aria-label="Filter">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
     <span class="badge" id="fbadge"></span>
   </button>
-  <button class="iconbtn" id="ibtn" aria-label="Konto und Info">
+  <button class="iconbtn" id="ibtn" aria-label="Konto und Info" data-en-al="Account and info">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
     <span class="badge" id="ibadge"></span>
   </button>
 </div>
 
-<div id="routechip"><span class="shield" id="rcname">A9</span><span id="rcdir"></span><button id="rcflip">Richtung ⇅</button><button id="rcx" aria-label="Autobahn-Ansicht beenden">✕</button></div>
+<div id="routechip"><span class="shield" id="rcname">A9</span><span id="rcdir"></span><button data-en="Direction ⇅" id="rcflip">Richtung ⇅</button><button id="rcx" aria-label="Autobahn-Ansicht beenden">✕</button></div>
 
 <div id="legend" role="group" aria-label="Farben auf der Karte ein- und ausblenden">
-  <button data-k="ja" aria-pressed="true"><i style="background:var(--ok)"></i>Durchfahrt</button>
-  <button data-k="eng" aria-pressed="true"><i style="background:var(--mid)"></i>nur wenn wenig los</button>
-  <button data-k="nein" aria-pressed="true"><i style="background:var(--no)"></i>abkoppeln</button>
-  <button data-k="ungeeignet" aria-pressed="true"><i style="background:var(--bad)"></i>ungeeignet</button>
-  <button data-k="open" aria-pressed="true"><i style="background:var(--open)"></i>noch nicht bewertet</button>
-  <small id="leghint">antippen blendet aus</small>
+  <button data-en="&lt;i style=&quot;background:var(--ok)&quot;&gt;&lt;/i&gt;drive-through" data-k="ja" aria-pressed="true"><i style="background:var(--ok)"></i>Durchfahrt</button>
+  <button data-en="&lt;i style=&quot;background:var(--mid)&quot;&gt;&lt;/i&gt;only when quiet" data-k="eng" aria-pressed="true"><i style="background:var(--mid)"></i>nur wenn wenig los</button>
+  <button data-en="&lt;i style=&quot;background:var(--no)&quot;&gt;&lt;/i&gt;unhitch" data-k="nein" aria-pressed="true"><i style="background:var(--no)"></i>abkoppeln</button>
+  <button data-en="&lt;i style=&quot;background:var(--bad)&quot;&gt;&lt;/i&gt;unsuitable" data-k="ungeeignet" aria-pressed="true"><i style="background:var(--bad)"></i>ungeeignet</button>
+  <button data-en="&lt;i style=&quot;background:var(--open)&quot;&gt;&lt;/i&gt;not rated yet" data-k="open" aria-pressed="true"><i style="background:var(--open)"></i>noch nicht bewertet</button>
+  <small data-en="tap to hide" id="leghint">antippen blendet aus</small>
 </div>
 
 <div id="sheet">
@@ -74,57 +74,57 @@
 
 <div class="modal" id="fmodal">
   <div class="panel">
-    <h3>Filter <button class="btn ghost" id="fclose">Fertig</button></h3>
-    <div class="fgroup"><div class="lbl">Mindestleistung</div>
-      <div class="seg" id="fkw"><button data-v="50">ab 50 kW</button><button data-v="100">ab 100 kW</button><button data-v="150">ab 150 kW</button><button data-v="300">ab 300 kW</button></div></div>
-    <div class="fgroup"><div class="lbl">Preis ohne Abo (ad hoc oder App ohne Grundgebühr)</div>
-      <div class="seg" id="fprice"><button data-v="x">egal</button><button data-v="0.5">bis 0,50 €</button><button data-v="0.55">bis 0,55 €</button><button data-v="0.62">bis 0,62 €</button></div>
-      <label class="tog"><input type="checkbox" id="fadac"> <span>Ich bin ADAC-Mitglied<small>Aral pulse dann mit ADAC e-Charge für 0,57 € statt 0,69–0,79 €.</small></span></label>
-      <label class="tog"><input type="checkbox" id="fmotion"> <span>Ich habe mindestens IONITY Motion<small>IONITY dann ab 0,49 € statt 0,72–0,76 € (Abo 5,99 € im Monat).</small></span></label>
-      <label class="tog"><input type="checkbox" id="fenbw"> <span>Ich habe mindestens EnBW Ladetarif M<small>EnBW dann 0,46 € statt 0,56 € (Abo 5,99 € im Monat, für ACV-Mitglieder 3,99 €).</small></span></label>
-      <label class="tog"><input type="checkbox" id="funk"> <span>Betreiber ohne bekannten Preis ausblenden<small>Für rund ein Fünftel der Standorte ab 100 kW ist kein Preis hinterlegt.</small></span></label></div>
-    <div class="fgroup"><div class="lbl">Gespann-Bewertung: diese Farben zeigen</div>
-      <div class="seg multi" id="fstat"><button data-k="ja"><i style="background:var(--ok)"></i>Durchfahrt</button><button data-k="eng"><i style="background:var(--mid)"></i>nur wenn wenig los</button><button data-k="nein"><i style="background:var(--no)"></i>abkoppeln</button><button data-k="ungeeignet"><i style="background:var(--bad)"></i>ungeeignet</button><button data-k="open"><i style="background:var(--open)"></i>noch nicht bewertet</button></div>
-      <small class="fhint">Geht auch direkt über die Farblegende auf der Karte.</small></div>
+    <h3>Filter <button data-en="Done" class="btn ghost" id="fclose">Fertig</button></h3>
+    <div class="fgroup"><div data-en="Minimum power" class="lbl">Mindestleistung</div>
+      <div class="seg" id="fkw"><button data-en="from 50 kW" data-v="50">ab 50 kW</button><button data-en="from 100 kW" data-v="100">ab 100 kW</button><button data-en="from 150 kW" data-v="150">ab 150 kW</button><button data-en="from 300 kW" data-v="300">ab 300 kW</button></div></div>
+    <div class="fgroup"><div data-en="Price without subscription (ad hoc or app without monthly fee)" class="lbl">Preis ohne Abo (ad hoc oder App ohne Grundgebühr)</div>
+      <div class="seg" id="fprice"><button data-en="any" data-v="x">egal</button><button data-en="up to €0.50" data-v="0.5">bis 0,50 €</button><button data-en="up to €0.55" data-v="0.55">bis 0,55 €</button><button data-en="up to €0.62" data-v="0.62">bis 0,62 €</button></div>
+      <label class="tog"><input type="checkbox" id="fadac"> <span data-en="I’m an ADAC member&lt;small&gt;Aral pulse then with ADAC e-Charge for €0.57 instead of €0.69–0.79.&lt;/small&gt;">Ich bin ADAC-Mitglied<small>Aral pulse dann mit ADAC e-Charge für 0,57 € statt 0,69–0,79 €.</small></span></label>
+      <label class="tog"><input type="checkbox" id="fmotion"> <span data-en="I have at least IONITY Motion&lt;small&gt;IONITY then from €0.49 instead of €0.72–0.76 (subscription €5.99 per month).&lt;/small&gt;">Ich habe mindestens IONITY Motion<small>IONITY dann ab 0,49 € statt 0,72–0,76 € (Abo 5,99 € im Monat).</small></span></label>
+      <label class="tog"><input type="checkbox" id="fenbw"> <span data-en="I have at least EnBW tariff M&lt;small&gt;EnBW then €0.46 instead of €0.56 (subscription €5.99 per month, €3.99 for ACV members).&lt;/small&gt;">Ich habe mindestens EnBW Ladetarif M<small>EnBW dann 0,46 € statt 0,56 € (Abo 5,99 € im Monat, für ACV-Mitglieder 3,99 €).</small></span></label>
+      <label class="tog"><input type="checkbox" id="funk"> <span data-en="Hide operators without a known price&lt;small&gt;No price is stored for about a fifth of the sites from 100 kW.&lt;/small&gt;">Betreiber ohne bekannten Preis ausblenden<small>Für rund ein Fünftel der Standorte ab 100 kW ist kein Preis hinterlegt.</small></span></label></div>
+    <div class="fgroup"><div data-en="Trailer rating: show these colours" class="lbl">Gespann-Bewertung: diese Farben zeigen</div>
+      <div class="seg multi" id="fstat"><button data-en="&lt;i style=&quot;background:var(--ok)&quot;&gt;&lt;/i&gt;drive-through" data-k="ja"><i style="background:var(--ok)"></i>Durchfahrt</button><button data-en="&lt;i style=&quot;background:var(--mid)&quot;&gt;&lt;/i&gt;only when quiet" data-k="eng"><i style="background:var(--mid)"></i>nur wenn wenig los</button><button data-en="&lt;i style=&quot;background:var(--no)&quot;&gt;&lt;/i&gt;unhitch" data-k="nein"><i style="background:var(--no)"></i>abkoppeln</button><button data-en="&lt;i style=&quot;background:var(--bad)&quot;&gt;&lt;/i&gt;unsuitable" data-k="ungeeignet"><i style="background:var(--bad)"></i>ungeeignet</button><button data-en="&lt;i style=&quot;background:var(--open)&quot;&gt;&lt;/i&gt;not rated yet" data-k="open"><i style="background:var(--open)"></i>noch nicht bewertet</button></div>
+      <small data-en="You can also do this directly with the colour legend on the map." class="fhint">Geht auch direkt über die Farblegende auf der Karte.</small></div>
     <div class="fgroup">
-      <label class="tog"><input type="checkbox" id="ftruck"> <span>Lkw-Ladeparks ausblenden<small>Dort funktionieren Pkw-Ladekarten meist nicht.</small></span></label>
-      <label class="tog"><input type="checkbox" id="fmw"> <span>Nur nahe der Autobahn<small>Höchstens 3 km Luftlinie bis zur nächsten Autobahn.</small></span></label>
-      <label class="tog"><input type="checkbox" id="fterm"> <span>Nur mit Kartenterminal<small>Laut Register Zahlung mit EC- oder Kreditkarte an der Säule.</small></span></label>
-      <label class="tog"><input type="checkbox" id="frest"> <span>Nur Autohof / Rastanlage<small>Nach Name im Register erkannt, nicht vollständig.</small></span></label>
+      <label class="tog"><input type="checkbox" id="ftruck"> <span data-en="Hide truck charging parks&lt;small&gt;Car charging cards usually don’t work there.&lt;/small&gt;">Lkw-Ladeparks ausblenden<small>Dort funktionieren Pkw-Ladekarten meist nicht.</small></span></label>
+      <label class="tog"><input type="checkbox" id="fmw"> <span data-en="Only near a motorway&lt;small&gt;At most 3 km in a straight line to the nearest motorway.&lt;/small&gt;">Nur nahe der Autobahn<small>Höchstens 3 km Luftlinie bis zur nächsten Autobahn.</small></span></label>
+      <label class="tog"><input type="checkbox" id="fterm"> <span data-en="Only with card terminal&lt;small&gt;According to the register, payment by debit or credit card at the charger.&lt;/small&gt;">Nur mit Kartenterminal<small>Laut Register Zahlung mit EC- oder Kreditkarte an der Säule.</small></span></label>
+      <label class="tog"><input type="checkbox" id="frest"> <span data-en="Only truck stop / service area&lt;small&gt;Detected by name in the register, not complete.&lt;/small&gt;">Nur Autohof / Rastanlage<small>Nach Name im Register erkannt, nicht vollständig.</small></span></label>
     </div>
-    <div class="fgroup"><div class="lbl">Betreiber enthält</div><input class="txt" id="fop" placeholder="z. B. EnBW, Aral, eliso, Orlen"></div>
-    <button class="btn ghost" id="freset">Filter zurücksetzen</button>
+    <div class="fgroup"><div data-en="Operator contains" class="lbl">Betreiber enthält</div><input class="txt" id="fop" placeholder="z. B. EnBW, Aral, eliso, Orlen" data-en-ph="e.g. EnBW, Aral, eliso, Orlen"></div>
+    <button data-en="Reset filters" class="btn ghost" id="freset">Filter zurücksetzen</button>
   </div>
 </div>
 
 <div class="modal" id="imodal">
   <div class="panel">
-    <h3>Konto &amp; Info <button class="btn ghost" id="iclose">Schließen</button></h3>
+    <h3><span data-en="Account &amp;amp; info">Konto &amp; Info</span> <button data-en="Close" class="btn ghost" id="iclose">Schließen</button></h3>
     <div class="acct" id="acct"></div>
-    <p><b>Wozu:</b> Ladestationen finden, an denen man mit E-Auto und Anhänger oder Wohnwagen durchfahren kann, ohne abzukoppeln. Das steht in keinem amtlichen Datensatz – deshalb bewerten Gespannfahrer die Schnelllader selbst. Je mehr mitmachen, desto besser wird die Karte.</p>
-    <p><b>So bewertest du:</b> Standort antippen, per Luftbild oder vor Ort prüfen, dann wählen: <b>„Durchfahrt möglich“</b> heißt vorwärts rein und vorwärts raus, ohne andere Plätze zu blockieren – z. B. eigene Gespann-Plätze oder Säulen längs der Fahrspur. <b>„Nur wenn wenig los“</b> heißt: klappt ohne Abkoppeln, belegt aber mehrere Plätze oder die Fahrgasse. <b>„Abkoppeln nötig“</b> heißt: mit Anhänger kommt man nicht an die Säule, z. B. wegen Bordstein, enger Buchten oder zu kurzer Kabel, kann ihn aber in der Nähe abstellen. <b>„Ungeeignet für Gespanne“</b> (schwarz) heißt: auch Abkoppeln hilft kaum – kein Platz, um den Anhänger abzustellen, Parkhaus, Säule am Straßenrand oder zu enge Zufahrt. Die Farbe auf der Karte zeigt die häufigste Bewertung, bei Gleichstand die vorsichtigere.</p>
-    <p><b>Lkw-Ladeparks</b> werden am MCS-Stecker, an sehr hoher Leistung (ab 600 kW) oder an Namen wie Milence, „Truck“ oder „LKW“ erkannt. Das ist eine Heuristik.</p>
-    <p><b>Preise ohne Abo:</b> Pro Betreiber hinterlegt sind der Ad-hoc-Preis und, falls vorhanden, der Preis der eigenen App ohne Grundgebühr, jeweils fürs Schnellladen. Gefiltert wird mit dem günstigsten davon; bei Preisspannen zählt der untere Wert. Fremde Ladekarten sind nicht eingerechnet. Verbindlich ist immer der Preis vor dem Ladestart.</p>
+    <p data-en="&lt;b&gt;What for:&lt;/b&gt; Find charging stations where you can drive through with an electric car and a trailer or caravan without unhitching. No official dataset contains this – that’s why people towing trailers rate the fast chargers themselves. The more people join in, the better the map gets."><b>Wozu:</b> Ladestationen finden, an denen man mit E-Auto und Anhänger oder Wohnwagen durchfahren kann, ohne abzukoppeln. Das steht in keinem amtlichen Datensatz – deshalb bewerten Gespannfahrer die Schnelllader selbst. Je mehr mitmachen, desto besser wird die Karte.</p>
+    <p data-en="&lt;b&gt;How to rate:&lt;/b&gt; Tap a site, check it on the aerial view or on site, then choose: &lt;b&gt;“Drive-through possible”&lt;/b&gt; means in forwards and out forwards without blocking other bays – e.g. dedicated trailer bays or chargers along the lane. &lt;b&gt;“Only when quiet”&lt;/b&gt; means it works without unhitching but takes up several bays or the driving lane. &lt;b&gt;“Unhitching needed”&lt;/b&gt; means you can’t reach the charger with the trailer, e.g. because of kerbs, narrow bays or short cables, but you can park it nearby. &lt;b&gt;“Unsuitable for trailers”&lt;/b&gt; (black) means even unhitching hardly helps – no space to leave the trailer, multi-storey car park, roadside charger or too narrow an access. The colour on the map shows the most frequent rating; in a tie, the more cautious one."><b>So bewertest du:</b> Standort antippen, per Luftbild oder vor Ort prüfen, dann wählen: <b>„Durchfahrt möglich“</b> heißt vorwärts rein und vorwärts raus, ohne andere Plätze zu blockieren – z. B. eigene Gespann-Plätze oder Säulen längs der Fahrspur. <b>„Nur wenn wenig los“</b> heißt: klappt ohne Abkoppeln, belegt aber mehrere Plätze oder die Fahrgasse. <b>„Abkoppeln nötig“</b> heißt: mit Anhänger kommt man nicht an die Säule, z. B. wegen Bordstein, enger Buchten oder zu kurzer Kabel, kann ihn aber in der Nähe abstellen. <b>„Ungeeignet für Gespanne“</b> (schwarz) heißt: auch Abkoppeln hilft kaum – kein Platz, um den Anhänger abzustellen, Parkhaus, Säule am Straßenrand oder zu enge Zufahrt. Die Farbe auf der Karte zeigt die häufigste Bewertung, bei Gleichstand die vorsichtigere.</p>
+    <p data-en="&lt;b&gt;Truck charging parks&lt;/b&gt; are detected by the MCS connector, very high power (from 600 kW) or names like Milence, “Truck” or “LKW”. This is a heuristic."><b>Lkw-Ladeparks</b> werden am MCS-Stecker, an sehr hoher Leistung (ab 600 kW) oder an Namen wie Milence, „Truck“ oder „LKW“ erkannt. Das ist eine Heuristik.</p>
+    <p data-en="&lt;b&gt;Prices without subscription:&lt;/b&gt; For each operator we store the ad hoc price and, if available, the price of their own app without a monthly fee, each for fast charging. Filtering uses the cheapest of these; for price ranges the lower value counts. Third-party charging cards are not included. The price shown before charging starts is always binding."><b>Preise ohne Abo:</b> Pro Betreiber hinterlegt sind der Ad-hoc-Preis und, falls vorhanden, der Preis der eigenen App ohne Grundgebühr, jeweils fürs Schnellladen. Gefiltert wird mit dem günstigsten davon; bei Preisspannen zählt der untere Wert. Fremde Ladekarten sind nicht eingerechnet. Verbindlich ist immer der Preis vor dem Ladestart.</p>
     <p id="istand"></p>
-    <p><b>Quellen:</b> Ladesäulenregister der Bundesnetzagentur (CC BY 4.0), aufbereitet von <a href="https://github.com/ratopi/ladesaeule">ratopi/ladesaeule</a> · Ad-hoc-Preise und Betreiberangaben: AFIR-Daten über die <a href="https://mobilithek.info">Mobilithek</a> (EnBW AG: CC BY 4.0; Tesla, EWE Go, Volkswagen Group Charging, e-clearing.net: Open Data) · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende · Autobahnachsen: <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</p>
+    <p data-en="&lt;b&gt;Sources:&lt;/b&gt; Charging register of the German Federal Network Agency (CC BY 4.0), prepared by &lt;a href=&quot;https://github.com/ratopi/ladesaeule&quot;&gt;ratopi/ladesaeule&lt;/a&gt; · Ad hoc prices and operator information: AFIR data via &lt;a href=&quot;https://mobilithek.info&quot;&gt;Mobilithek&lt;/a&gt; (EnBW AG: CC BY 4.0; Tesla, EWE Go, Volkswagen Group Charging, e-clearing.net: open data) · Map: &lt;a href=&quot;https://openfreemap.org&quot;&gt;OpenFreeMap&lt;/a&gt;, map data © &lt;a href=&quot;https://www.openstreetmap.org/copyright&quot;&gt;OpenStreetMap&lt;/a&gt; contributors · Motorways: &lt;a href=&quot;https://www.naturalearthdata.com/&quot;&gt;Natural Earth&lt;/a&gt;."><b>Quellen:</b> Ladesäulenregister der Bundesnetzagentur (CC BY 4.0), aufbereitet von <a href="https://github.com/ratopi/ladesaeule">ratopi/ladesaeule</a> · Ad-hoc-Preise und Betreiberangaben: AFIR-Daten über die <a href="https://mobilithek.info">Mobilithek</a> (EnBW AG: CC BY 4.0; Tesla, EWE Go, Volkswagen Group Charging, e-clearing.net: Open Data) · Karte: <a href="https://openfreemap.org">OpenFreeMap</a>, Kartendaten © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende · Autobahnachsen: <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</p>
     <div class="ecsrc" id="ecinfo" hidden><a href="https://www.e-control.at" target="_blank" rel="noopener"><img src="icons/e-control.jpg" alt="E-Control" width="120" height="44"></a>
       <div><b>Österreich – Datenquelle: E-Control</b> (Ladestellenverzeichnis, ladestellen.at). Die Daten werden beim Ansehen der Karte live abgefragt und unverändert angezeigt.<br>„Die Dateneingaben der angegebenen Standorte und Informationen werden ausschließlich durch die Betreiber der Ladepunkte direkt und selbst vorgenommen. Diese Betreiber haben die Möglichkeit, die Informationen tagesaktuell zu halten. Für die Richtigkeit, Vollständigkeit und Aktualität der von den Betreibern selbst vorgenommenen Angaben kann keine Haftung übernommen werden. Für Schäden, die sich aus fehlerhaften Inhalten oder Handlungen ergeben, welche im Vertrauen auf die Richtigkeit des Inhaltes gemacht wurden, übernimmt die E-Control keine Haftung“</div></div>
-    <p class="small">Keine Gewähr für die Verfügbarkeit: Gespann-Lader und die angebundenen Dienste (Ladestellenverzeichnis der E-Control, Kartendienst, Datenbank) können zeitweise gestört oder nicht erreichbar sein. Für Störungen und daraus entstehende Folgen wird keine Haftung oder Gewährleistung übernommen.</p>
+    <p data-en="No guarantee of availability: Gespann-Lader and the connected services (E-Control charging point register, map service, database) may be temporarily disrupted or unavailable. No liability or warranty is accepted for disruptions and their consequences." class="small">Keine Gewähr für die Verfügbarkeit: Gespann-Lader und die angebundenen Dienste (Ladestellenverzeichnis der E-Control, Kartendienst, Datenbank) können zeitweise gestört oder nicht erreichbar sein. Für Störungen und daraus entstehende Folgen wird keine Haftung oder Gewährleistung übernommen.</p>
     <!-- Regel: verlinkt werden nur Communities, in denen Gespann-Lader vorgestellt wurde. Keine bezahlten Links, keine Logos, keine Banner, niemand hervorgehoben. -->
-    <p class="small">Danke an die Communities, in denen Gespann-Lader vorgestellt wurde und die beim Testen und Bewerten helfen: <a href="https://www.goingelectric.de/forum/" target="_blank" rel="noopener">GoingElectric</a> · <a href="https://www.motor-talk.de/" target="_blank" rel="noopener">motor-talk</a> · <a href="https://tff-forum.de/" target="_blank" rel="noopener">TFF</a> · <a href="https://www.meinid.com/" target="_blank" rel="noopener">meinID</a> · <a href="https://firstev.de/" target="_blank" rel="noopener">FirstEV</a></p>
-    <p><b><a href="/app/">Als App für Android und iPhone</a></b></p>
-    <p><a href="/autobahn/">Schnelllader nach Autobahn</a> · <a href="/betreiber/">nach Betreiber</a> · <a href="/ratgeber/">Ratgeber: Laden mit Anhänger</a></p>
-    <p><a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a></p>
-    <p class="nofuss"><i>♥</i> Kein Tracking, keine Werbung, kein Cookie-Banner <i>♥</i></p>
-    <p class="nofuss">Idee: Stefan Weißhampel · umgesetzt mit Claude Opus 5.5 (KI von Anthropic)</p>
+    <p data-en="Thanks to the communities where Gespann-Lader was introduced and who help with testing and rating: &lt;a href=&quot;https://www.goingelectric.de/forum/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;GoingElectric&lt;/a&gt; · &lt;a href=&quot;https://www.motor-talk.de/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;motor-talk&lt;/a&gt; · &lt;a href=&quot;https://tff-forum.de/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;TFF&lt;/a&gt; · &lt;a href=&quot;https://www.meinid.com/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;meinID&lt;/a&gt; · &lt;a href=&quot;https://firstev.de/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;FirstEV&lt;/a&gt;" class="small">Danke an die Communities, in denen Gespann-Lader vorgestellt wurde und die beim Testen und Bewerten helfen: <a href="https://www.goingelectric.de/forum/" target="_blank" rel="noopener">GoingElectric</a> · <a href="https://www.motor-talk.de/" target="_blank" rel="noopener">motor-talk</a> · <a href="https://tff-forum.de/" target="_blank" rel="noopener">TFF</a> · <a href="https://www.meinid.com/" target="_blank" rel="noopener">meinID</a> · <a href="https://firstev.de/" target="_blank" rel="noopener">FirstEV</a></p>
+    <p data-en="&lt;b&gt;&lt;a href=&quot;/app/&quot;&gt;As an app for Android and iPhone&lt;/a&gt;&lt;/b&gt;"><b><a href="/app/">Als App für Android und iPhone</a></b></p>
+    <p data-en="&lt;a href=&quot;/autobahn/&quot;&gt;Fast chargers by German motorway&lt;/a&gt; · &lt;a href=&quot;/betreiber/&quot;&gt;by operator&lt;/a&gt; · &lt;a href=&quot;/ratgeber/&quot;&gt;Guide: charging with a trailer (German)&lt;/a&gt;"><a href="/autobahn/">Schnelllader nach Autobahn</a> · <a href="/betreiber/">nach Betreiber</a> · <a href="/ratgeber/">Ratgeber: Laden mit Anhänger</a></p>
+    <p data-en="&lt;a href=&quot;impressum.html&quot;&gt;Legal notice&lt;/a&gt; · &lt;a href=&quot;datenschutz.html&quot;&gt;Privacy&lt;/a&gt;"><a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a></p>
+    <p data-en="&lt;i&gt;♥&lt;/i&gt; No tracking, no ads, no cookie banner &lt;i&gt;♥&lt;/i&gt;" class="nofuss"><i>♥</i> Kein Tracking, keine Werbung, kein Cookie-Banner <i>♥</i></p>
+    <p data-en="Idea: Stefan Weißhampel · built with Claude Opus 5.5 (AI by Anthropic)" class="nofuss">Idee: Stefan Weißhampel · umgesetzt mit Claude Opus 5.5 (KI von Anthropic)</p>
   </div>
 </div>
 <div id="toast"></div>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=20261202a"></script>
-<script>window.GL_VERSION = "20261202a";</script>
-<script src="app.js?v=20261202a"></script>
+<script src="config.js?v=20261202b"></script>
+<script>window.GL_VERSION = "20261202b";</script>
+<script src="app.js?v=20261202b"></script>
 </body>
 </html>
