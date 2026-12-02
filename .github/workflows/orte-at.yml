@@ -1,0 +1,26 @@
+# Baut das Ortsverzeichnis für Österreich (Suche) aus GeoNames. Nur bei Bedarf starten.
+name: Orte Österreich (GeoNames)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: GeoNames laden und Verzeichnis bauen
+        run: |
+          curl -sSfL -A "gespann-lader.de/1.0 (info@gespann-lader.de)" -o "$RUNNER_TEMP/AT.zip" https://download.geonames.org/export/dump/AT.zip
+          unzip -o -q "$RUNNER_TEMP/AT.zip" -d "$RUNNER_TEMP"
+          python3 tools/build_orte_at.py "$RUNNER_TEMP/AT.txt"
+      - name: Übernehmen
+        run: |
+          git add data/AT/orte.json
+          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Ortsverzeichnis Österreich (GeoNames) aktualisieren"
+          git pull --rebase origin main
+          git push
