@@ -1,4 +1,5 @@
 [
   { "code": "DE", "name": "Deutschland", "file": "data/DE/sites.json" },
-  { "code": "NL", "name": "Niederlande", "file": "data/NL/sites.json" }
+  { "code": "NL", "name": "Niederlande", "file": "data/NL/sites.json" },
+  { "code": "DK", "name": "Dänemark", "file": "data/DK/sites.json" }
 ]
