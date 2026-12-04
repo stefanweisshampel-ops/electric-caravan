@@ -47,10 +47,17 @@ def rated_keys():
 
 def main(old_p, new_p, rep_p):
     if not os.path.exists(old_p):  # erster Lauf für ein Land
+        if len(json.load(open(new_p, encoding='utf-8')).get('places') or []) < 100:
+            open(rep_p, 'w', encoding='utf-8').write('**Abgebrochen:** Ortsverzeichnis fehlt (Feld "places").\n')
+            return 2
         open(rep_p, 'w', encoding='utf-8').write('Erster Datenstand, nichts zu vergleichen.\n')
         return 0
     old = json.load(open(old_p, encoding='utf-8'))
     new = json.load(open(new_p, encoding='utf-8'))
+    if len(new.get('places') or []) < 100:  # jedes Land braucht ein Ortsverzeichnis für die Suche
+        open(rep_p, 'w', encoding='utf-8').write('**Abgebrochen:** Ortsverzeichnis fehlt oder ist zu klein (Feld "places"). '
+                                                 'Ortsnamen aus GeoNames einbinden wie in build_nl.py/build_dk.py.\n')
+        return 2
     global CC
     CC = new.get('country', 'DE')
     rep = []

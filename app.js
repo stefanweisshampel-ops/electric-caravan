@@ -43,7 +43,8 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/ß/g, 'ss').replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+    .replace(/ß/g, 'ss').replace(/æ/g, 'a').replace(/ø/g, 'o').replace(/aa/g, 'a')  // DK: Køge = Koge, Århus = Aarhus
+    .replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
   const DEC = (x) => (LANG === 'en' ? String(x) : String(x).replace('.', ','));
   const fmtKm = (v) => (v < 10 ? DEC(v.toFixed(1)) : Math.round(v)) + ' km';
   const fmtEur = (v) => (LANG === 'en' ? '€' + v.toFixed(2) : v.toFixed(2).replace('.', ',') + ' €');

@@ -180,8 +180,15 @@ for line in open(os.environ.get('DK_ORTE', 'DK.txt'), encoding='utf-8'):
     if k not in best or w > best[k][4]:
         best[k] = [name, REG.get(adm1, ''), round(la, 4), round(lo, 4), w]
 places = sorted(best.values(), key=lambda p: -p[4])
+for p in places:
+    if p[0] == 'Århus': p[0] = 'Aarhus'  # amtliche Schreibweise seit 2011
 for p in list(places):
     if p[0] == 'Copenhagen': places.insert(0, ['København', p[1], p[2], p[3], p[4] + 1])
+# deutsche Namen zusätzlich (Suche findet auch „Kopenhagen“)
+DE_NAMEN = {'København': 'Kopenhagen', 'Helsingør': 'Helsingör'}
+for p in list(places):
+    if p[0] in DE_NAMEN: places.append([DE_NAMEN[p[0]], p[1], p[2], p[3], p[4]])
+places.sort(key=lambda p: -p[4])
 
 # ---- kompakt schreiben (wie DE, Spalte 13 = OSM-Objekt, 14 = Verifizierung)
 ops = sorted({s['op'] for s in sites})

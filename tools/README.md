@@ -41,3 +41,13 @@ Nach einer Änderung `build_de.py` erneut ausführen. Das Datum der Recherche st
 ## Weitere Länder
 
 Für ein neues Land eine `data/XX/sites.json` im selben Format erzeugen (Felder siehe `fields` in der Datei) und in `data/countries.json` eintragen. Gute Quellen sind die nationalen AFIR-Zugangspunkte (in Deutschland die Mobilithek) bzw. OpenStreetMap.
+
+## Neues Land einbinden – Checkliste
+
+1. `tools/build_xx.py` erzeugt `data/XX/sites.json` im gemeinsamen Format (Vorlage: `build_nl.py` für OCPI-Daten, `build_dk.py` für OpenStreetMap).
+2. **Ortsverzeichnis für die Suche** im Feld `places` (GeoNames `XX.zip`, wie NL/DK). `register_update.py` bricht ab, wenn es fehlt.
+3. Ländergrenze für die Autobahnentfernung (Natural Earth, `ADM0_A3`).
+4. Workflow `.github/workflows/xx.yml` (wöchentlich, mit `register_update.py`), Eintrag in `data/countries.json`.
+5. Quellenangabe in `app.js` (Detailansicht und „Quellen“), Lizenz beachten (OSM: ODbL).
+6. Ortssuche testen, auch mit Ersatzschreibweisen für Sonderzeichen (`norm()` in `app.js`).
+7. Eintrag in `tools/neu.html`.

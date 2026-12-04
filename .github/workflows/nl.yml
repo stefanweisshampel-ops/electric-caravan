@@ -68,7 +68,6 @@ jobs:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: |
           set +e
-          if [ ! -f "$RUNNER_TEMP/alt.json" ]; then echo "code=0" >> "$GITHUB_OUTPUT"; echo "Erster Lauf" > "$RUNNER_TEMP/bericht.md"; exit 0; fi
           python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/NL/sites.json "$RUNNER_TEMP/bericht.md"
           echo "code=$?" >> "$GITHUB_OUTPUT"
           [ -f "$RUNNER_TEMP/bericht.md" ] && cat "$RUNNER_TEMP/bericht.md" >> "$GITHUB_STEP_SUMMARY"
