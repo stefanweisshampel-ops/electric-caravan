@@ -705,7 +705,7 @@
       type: 'FeatureCollection',
       features: vis.map((s) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-        properties: { i: s.i, c: colorKey(s), r: s.st ? 1 : 0, o: DRAW_ORDER[colorKey(s)] || 0, n: s.name || s.op },
+        properties: { i: s.i, c: colorKey(s), r: effStatus(s) ? 1 : 0, o: DRAW_ORDER[colorKey(s)] || 0, n: s.name || s.op },
       })),
     });
     map.getSource('sel').setData({ type: 'FeatureCollection', features: detail ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [detail.lon, detail.lat] }, properties: {} }] : [] });
