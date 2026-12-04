@@ -182,7 +182,7 @@ if os.environ.get('NL_OSM') and os.path.exists(os.environ['NL_OSM']):
         if 0 < kw < MIN_KW: continue  # Destination Charger
         if kw == 0 and 'supercharger' not in (t.get('name', '') + t.get('brand', '') + t.get('network', '')).lower() and not socks:
             continue
-        n = sum(count_of(t.get('socket:' + x)) for x in socks) or count_of(t.get('capacity')) or 1
+        n = count_of(t.get('capacity')) or max([count_of(t.get('socket:' + x)) for x in socks] or [0]) or 1  # Stecker je Säule nicht doppelt zählen
         pay = any(t.get(k) == 'yes' for k in ('payment:credit_cards', 'payment:debit_cards', 'payment:contactless', 'payment:cards'))
         street = clean(t.get('addr:street')) + ((' ' + clean(t.get('addr:housenumber'))) if t.get('addr:housenumber') else '')
         cand.append({
