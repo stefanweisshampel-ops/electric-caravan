@@ -1,0 +1,92 @@
+# Holt jede Woche die niederländischen Ladepunkte aus den offenen Daten der NDW (CC0)
+# und übernimmt die Schnelllader in data/NL/sites.json (siehe tools/build_nl.py).
+# Schutz wie beim deutschen Register: tools/register_update.py hält die Schlüssel leicht
+# verschobener Standorte und bricht bei auffälligen Sprüngen ab; dann gibt es ein Issue.
+name: Niederlande (NDW) aktualisieren
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: ndw-nl
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install shapely
+
+      - name: NDW-Daten und GeoNames laden
+        run: |
+          UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
+          curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/loc.json.gz" https://opendata.ndw.nu/charging_point_locations_ocpi.json.gz
+          curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/tar.json.gz" https://opendata.ndw.nu/charging_point_tariffs_ocpi.json.gz || echo "Tarife nicht geladen"
+          curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/NL.zip" https://download.geonames.org/export/dump/NL.zip
+          unzip -o -q "$RUNNER_TEMP/NL.zip" -d "$RUNNER_TEMP"
+          ls -la "$RUNNER_TEMP"
+
+      - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
+        id: ne
+        uses: actions/cache@v4
+        with:
+          path: tools/ne
+          key: natural-earth-10m-v1
+      - name: Natural Earth laden
+        if: steps.ne.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/nvkelso/natural-earth-vector "$RUNNER_TEMP/ne"
+          git -C "$RUNNER_TEMP/ne" sparse-checkout set --no-cone /geojson/ne_10m_roads.geojson /geojson/ne_10m_admin_0_countries.geojson
+          mkdir -p tools/ne && cp "$RUNNER_TEMP"/ne/geojson/*.geojson tools/ne/
+
+      - name: Daten bauen
+        env:
+          NL_LOC: ${{ runner.temp }}/loc.json.gz
+          NL_TAR: ${{ runner.temp }}/tar.json.gz
+          NL_ORTE: ${{ runner.temp }}/NL.txt
+        run: |
+          if [ -f data/NL/sites.json ]; then cp data/NL/sites.json "$RUNNER_TEMP/alt.json"; fi
+          cd tools && python3 build_nl.py | tee "$RUNNER_TEMP/build.log"
+          cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prüfen
+        id: check
+        run: |
+          set +e
+          if [ ! -f "$RUNNER_TEMP/alt.json" ]; then echo "code=0" >> "$GITHUB_OUTPUT"; echo "Erster Lauf" > "$RUNNER_TEMP/bericht.md"; exit 0; fi
+          python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/NL/sites.json "$RUNNER_TEMP/bericht.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f "$RUNNER_TEMP/bericht.md" ] && cat "$RUNNER_TEMP/bericht.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Übernehmen
+        if: steps.check.outputs.code == '0' || steps.check.outputs.code == '3'
+        run: |
+          git add data/NL/sites.json
+          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Niederlande (NDW) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md")"
+          git pull --rebase origin main
+          git push
+
+      - name: Issue bei Auffälligkeiten
+        if: steps.check.outputs.code == '2' || steps.check.outputs.code == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="Niederlande (NDW): bitte prüfen"
+          [ "${{ steps.check.outputs.code }}" = "2" ] && T="Niederlande (NDW): Update abgebrochen"
+          { cat "$RUNNER_TEMP/bericht.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$T" --body-file "$RUNNER_TEMP/issue.md"
