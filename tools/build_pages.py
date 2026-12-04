@@ -178,7 +178,7 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None):
 {ld}
 </head>
 <body>
-<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a></nav></header>
+<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/neu/">Neu</a></nav></header>
 <main>
 {body}
 </main>
@@ -334,6 +334,16 @@ def build_ratgeber(car, stand, betreiber):
                      '/ratgeber/', body, [('Start', '/'), ('Ratgeber', '/ratgeber/')], extra))
 
 
+def build_neu():
+    tpl = open(os.path.join(ROOT, 'tools', 'neu.html'), encoding='utf-8').read()
+    body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
+    os.makedirs(os.path.join(ROOT, 'neu'), exist_ok=True)
+    with open(os.path.join(ROOT, 'neu', 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(page('Was ist neu? Versionsgeschichte | Gespann-Lader',
+                     'Neuerungen auf Gespann-Lader, der Karte der Schnelllader für E-Autos mit Anhänger oder Wohnwagen.',
+                     '/neu/', body, [('Start', '/'), ('Was ist neu?', '/neu/')]))
+
+
 def lastmod(url, _old={}):
     """Änderungsdatum für die Sitemap: heute, wenn sich die Seite gegenüber dem letzten Commit geändert hat,
     sonst das bisherige Datum. So bleibt lastmod ehrlich und die Sitemap ändert sich nicht jeden Tag."""
@@ -374,7 +384,7 @@ def build():
         for a in s['A']:
             by_a.setdefault(a, []).append(s)
     axes = d.get('axes', {})
-    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8'), ('/app/', '0.6')]
+    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8'), ('/neu/', '0.5'), ('/app/', '0.6')]
     overview = []
 
     for a in sorted(by_a, key=lambda x: int(re.sub(r'\D', '', x) or 0)):
@@ -472,6 +482,7 @@ def build():
 
     betreiber = build_betreiber(car, stand, urls)
     build_ratgeber(car, stand, betreiber)
+    build_neu()
     urls += [('/impressum.html', '0.1'), ('/datenschutz.html', '0.1')]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']

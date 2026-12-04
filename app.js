@@ -766,7 +766,7 @@
   });
 
   const srcLink = (x) => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.quelle || L('Quelle', 'Source')) + '</a>' : esc(x.quelle || '');
-  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/autobahn/">Motorways</a> · <a href="/betreiber/">Operators</a> · <a href="/ratgeber/">Guide (German)</a> · <a href="impressum.html">Legal notice</a> · <a href="datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
+  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="/neu/">Was ist neu?</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/autobahn/">Motorways</a> · <a href="/betreiber/">Operators</a> · <a href="/ratgeber/">Guide (German)</a> · <a href="/neu/">What&rsquo;s new (German)</a> · <a href="impressum.html">Legal notice</a> · <a href="datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
   function rowHtml(s, extra) {
     const st = statusOf(s);
     const sub = [];
