@@ -121,6 +121,7 @@
         enbwm: pi >= 0 && enbwm[prices[pi].k] != null ? enbwm[prices[pi].k] : null,
         st: null, statKey: null, mine: null,
         padhoc: cc === 'NL' && r[13] != null ? r[13] : null,  // NL: Ad-hoc-Preis €/kWh laut NDW
+        osm: cc === 'NL' && r[14] === 'osm',  // NL: Tesla-Supercharger aus OpenStreetMap
       };
       s.key = keyOf(cc, s.lat, s.lon);
       const parts = s.addr.split(', ');
@@ -1086,7 +1087,7 @@
         L('. Angabe des Betreibers aus den AFIR-Daten – ', '. Operator information from the AFIR data – ') + (statusOf(s) ? L('die Farbe richtet sich nach den Bewertungen.', 'the colour follows the ratings.') : L('noch von niemandem bestätigt.', 'not yet confirmed by anyone.')) + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
       (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
-      (s.cc === 'AT' ? AT_SRC + '<div class="note">' : s.cc === 'NL' ? '<div class="note">' + L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      (s.cc === 'AT' ? AT_SRC + '<div class="note">' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da Tesla nicht an die NDW meldet. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as Tesla does not report to NDW. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
       L('Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.', 'Operators rarely say whether you can drive through with a trailer – the ratings come from users.') + '</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;
@@ -1250,7 +1251,7 @@
     const nCar = sites.filter((s) => !isTruckOnly(s)).length;
     $('#istand').innerHTML = '<b>' + L('Datenstand:', 'Data as of:') + '</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
       ' · ' + nCar.toLocaleString(L('de-DE', 'en-GB')) + L(' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ', ' car fast-charging sites from 50 kW · prices researched on ') + esc(PSTAND) +
-      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? L(' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).', ' Austria: live from the E-Control charging point register (loaded when you zoom in).') : '') + (STAND.NL ? L(' Niederlande: offene Daten der NDW (CC0), Stand ', ' Netherlands: NDW open data (CC0), as of ') + esc(STAND.NL.split('-').reverse().join('.')) + '.' : '');
+      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? L(' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).', ' Austria: live from the E-Control charging point register (loaded when you zoom in).') : '') + (STAND.NL ? L(' Niederlande: offene Daten der NDW (CC0), Tesla-Supercharger aus OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', ' Netherlands: NDW open data (CC0), Tesla Superchargers from OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc(STAND.NL.split('-').reverse().join('.')) + '.' : '');
     $('#loading').style.display = 'none';
     if (AT_KEY && $('#ecinfo')) $('#ecinfo').hidden = false;
     renderList();

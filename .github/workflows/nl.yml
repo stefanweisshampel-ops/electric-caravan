@@ -55,13 +55,17 @@ jobs:
           NL_LOC: ${{ runner.temp }}/loc.json.gz
           NL_TAR: ${{ runner.temp }}/tar.json.gz
           NL_ORTE: ${{ runner.temp }}/NL.txt
+          NL_OSM: ${{ runner.temp }}/osm_nl_tesla.json
         run: |
+          tools/overpass_nl_tesla.sh "$RUNNER_TEMP/osm_nl_tesla.json"
           if [ -f data/NL/sites.json ]; then cp data/NL/sites.json "$RUNNER_TEMP/alt.json"; fi
           cd tools && python3 build_nl.py | tee "$RUNNER_TEMP/build.log"
           cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prüfen
         id: check
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: |
           set +e
           if [ ! -f "$RUNNER_TEMP/alt.json" ]; then echo "code=0" >> "$GITHUB_OUTPUT"; echo "Erster Lauf" > "$RUNNER_TEMP/bericht.md"; exit 0; fi

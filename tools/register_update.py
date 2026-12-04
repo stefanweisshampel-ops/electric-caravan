@@ -54,7 +54,7 @@ def main(old_p, new_p, rep_p):
     global CC
     CC = new.get('country', 'DE')
     rep = []
-    if new.get('stand') == old.get('stand'):
+    if new.get('stand') == old.get('stand') and not os.environ.get('FORCE'):  # FORCE: Handstart übernimmt auch am selben Tag
         print('Registerstand unverändert:', new.get('stand'))
         return 1
     n_old, n_new = len(old['sites']), len(new['sites'])

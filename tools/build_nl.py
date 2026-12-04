@@ -143,9 +143,57 @@ for loc in raw:
         'ccs': ccs, 'cha': cha, 'mcs': mcs, 'term': term, 'h24': h24, 'hours': hours,
         'street': clean(loc.get('address')), 'pc': clean(loc.get('postal_code')), 'city': clean(loc.get('city')),
         'rest': bool(REST_RE.search(text)) or 'FUEL_STATION' in (loc.get('facilities') or []) and kw >= 100,
-        'price': min(prices) if prices else None,
+        'price': min(prices) if prices else None, 'src': 'ndw',
     })
 print('Stecker', seen_std.most_common(12))
+
+# ---- Tesla-Supercharger aus OpenStreetMap (ODbL), weil Tesla nicht an die NDW meldet.
+# Übernommen nur, wenn die NDW im Umkreis von 150 m keinen Tesla-Standort hat.
+def kw_of(v):
+    best = 0.0
+    for part in re.split(r'[;,/]', v or ''):
+        m = re.search(r'(\d+(?:[.,]\d+)?)\s*(k?W|kVA)?', part, re.I)
+        if not m: continue
+        x = float(m.group(1).replace(',', '.'))
+        if (m.group(2) or '').lower() == 'w' or x > 2000: x /= 1000
+        best = max(best, x)
+    return best
+
+def count_of(v):
+    try:
+        return int(str(v).split(';')[0])
+    except (TypeError, ValueError):
+        return 0
+
+n_osm = 0
+if os.environ.get('NL_OSM') and os.path.exists(os.environ['NL_OSM']):
+    ndw_tesla = [c for c in cand if 'tesla' in c['op'].lower()]
+    for e in json.load(open(os.environ['NL_OSM'], encoding='utf-8')).get('elements', []):
+        t = e.get('tags', {})
+        lat = e.get('lat', e.get('center', {}).get('lat')); lon = e.get('lon', e.get('center', {}).get('lon'))
+        if lat is None: continue
+        if t.get('access') in ('private', 'no', 'customers') or any(k.startswith(('disused', 'abandoned', 'construction')) for k in t): continue
+        if t.get('motorcar') == 'no': continue
+        if any(km(lat, lon, c['lat'], c['lon']) <= 0.15 for c in ndw_tesla): continue
+        socks = [x for x in ('tesla_supercharger_ccs', 'type2_combo', 'tesla_supercharger', 'chademo') if 'socket:' + x in t]
+        kw = max([kw_of(t.get('socket:%s:output' % x)) for x in socks] + [kw_of(t.get('charging_station:output')), kw_of(t.get('output'))])
+        if socks and not any(x in socks for x in ('tesla_supercharger_ccs', 'type2_combo')) and kw == 0:
+            continue  # nur alte Tesla-Stecker ohne CCS: für andere Autos nicht nutzbar
+        if 0 < kw < MIN_KW: continue  # Destination Charger
+        if kw == 0 and 'supercharger' not in (t.get('name', '') + t.get('brand', '') + t.get('network', '')).lower() and not socks:
+            continue
+        n = sum(count_of(t.get('socket:' + x)) for x in socks) or count_of(t.get('capacity')) or 1
+        pay = any(t.get(k) == 'yes' for k in ('payment:credit_cards', 'payment:debit_cards', 'payment:contactless', 'payment:cards'))
+        street = clean(t.get('addr:street')) + ((' ' + clean(t.get('addr:housenumber'))) if t.get('addr:housenumber') else '')
+        cand.append({
+            'lat': lat, 'lon': lon, 'op': 'Tesla', 'name': clean(t.get('name')) or 'Tesla Supercharger', 'kw': kw or 150, 'n': n,
+            'truck': False, 'ccs': True, 'cha': False, 'mcs': False, 'term': pay, 'h24': t.get('opening_hours', '24/7') == '24/7',
+            'hours': '' if t.get('opening_hours', '24/7') == '24/7' else clean(t.get('opening_hours')),
+            'street': street, 'pc': clean(t.get('addr:postcode')), 'city': clean(t.get('addr:city')),
+            'rest': False, 'price': None, 'src': 'osm',
+        })
+        n_osm += 1
+print('Tesla-Supercharger aus OSM ergänzt:', n_osm)
 print('DC-Kandidaten ab', MIN_KW, 'kW:', len(cand))
 
 # ---- Einträge desselben Standorts zusammenfassen (gleicher Betreiber, gleicher Lkw-Status, ≤ 120 m)
@@ -192,6 +240,7 @@ for members in clusters.values():
         'ccs': any(m['ccs'] for m in members), 'cha': any(m['cha'] for m in members), 'mcs': any(m['mcs'] for m in members),
         'term': any(m['term'] for m in members), 'h24': all(m['h24'] for m in members), 'hours': first(members, 'hours'),
         'truck': members[0]['truck'], 'rest': any(m['rest'] for m in members), 'price': min(pr) if pr else None,
+        'src': members[0]['src'],
     })
 
 tsites = [s for s in sites if s['truck']]
@@ -250,17 +299,17 @@ if os.environ.get('NL_ORTE') and os.path.exists(os.environ['NL_ORTE']):
     for p in list(places):
         if p[0] == 'The Hague': places.insert(0, ['Den Haag', p[1], p[2], p[3], p[4] + 1])
 
-# ---- kompakt schreiben (wie DE; Spalte 13 = Ad-hoc-Preis €/kWh)
+# ---- kompakt schreiben (wie DE; Spalte 13 = Ad-hoc-Preis €/kWh, Spalte 14 = Quelle ndw/osm)
 ops = sorted({s['op'] for s in sites})
 opi = {o: i for i, o in enumerate(ops)}
-FIELDS = ['lat', 'lon', 'op', 'name', 'addr', 'extra', 'kw', 'n', 'flags', 'hours', 'since', 'mw', 'A', 'pr']
+FIELDS = ['lat', 'lon', 'op', 'name', 'addr', 'extra', 'kw', 'n', 'flags', 'hours', 'since', 'mw', 'A', 'pr', 'src']
 rows = []
 for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
     flags = (1 if s['ccs'] else 0) | (2 if s['cha'] else 0) | (4 if s['mcs'] else 0) | (8 if s['term'] else 0) \
         | (16 if s['h24'] else 0) | (32 if s['truck'] else 0) | (64 if s['rest'] else 0) | (128 if s['tnear'] else 0)
     rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], '', s['kw'], s['n'], flags,
-                 s['hours'], '', s['mw'], [], s['price']])
-data = {'country': 'NL', 'stand': STAND, 'source': 'ndw', 'license': 'CC0 1.0, NDW (DOT-NL)',
+                 s['hours'], '', s['mw'], [], s['price'], s['src']])
+data = {'country': 'NL', 'stand': STAND, 'source': 'ndw', 'license': 'CC0 1.0, NDW (DOT-NL); Tesla-Supercharger: ODbL 1.0, © OpenStreetMap-Mitwirkende',
         'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': places, 'axes': {}, 'opPrice': [-1] * len(ops)}
 p = os.path.join(OUT, 'sites.json')
 json.dump(data, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
