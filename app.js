@@ -51,7 +51,8 @@
   const KX = 111.32 * Math.cos(51 * Math.PI / 180), KY = 110.57;
   const dist = (a, b, c, d) => Math.hypot((a - c) * KY, (b - d) * KX);
   const COLORS = { ja: '#1f8f4e', eng: '#d48806', nein: '#cf3d3d', ungeeignet: '#24292f', open: '#3a6ea5', truck: '#9aa1a9' };
-  const STATUS_TXT = { ja: L('Durchfahrt möglich', 'Drive-through possible'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln nötig', 'Unhitching needed'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers') };
+  const OVERVIEW_GREY = '#c3c8ce'; // unbewertete Stationen auf der Übersichtskarte (unter Zoom 8)
+  const STATUS_TXT ={ ja: L('Durchfahrt möglich', 'Drive-through possible'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln nötig', 'Unhitching needed'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers') };
   let toastT = null;
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/sw.js').catch(() => {}); } catch (e) { /* egal */ } }
   function toast(msg, ms) {
@@ -647,10 +648,14 @@
       id: 'sites-c', type: 'circle', source: 'sites',
       layout: { 'circle-sort-key': ['get', 'o'] },
       paint: {
-        'circle-color': ['match', ['get', 'c'], 'ja', COLORS.ja, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, COLORS.open],
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'r'], 1], 3.4, 1.8], 7, ['case', ['==', ['get', 'r'], 1], 5, 3.4], 10, ['case', ['==', ['get', 'r'], 1], 8, 6], 14, ['case', ['==', ['get', 'r'], 1], 11, 9]],
+        // Übersicht: unbewertete Stationen klein und hellgrau, ab Regionsebene (Zoom 8) die gewohnten blauen Punkte.
+        // Bewertete Stationen sind auf jeder Zoomstufe farbig und liegen obenauf (circle-sort-key).
+        'circle-color': ['interpolate', ['linear'], ['zoom'],
+          6.5, ['match', ['get', 'c'], 'ja', COLORS.ja, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, OVERVIEW_GREY],
+          8, ['match', ['get', 'c'], 'ja', COLORS.ja, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, COLORS.open]],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'r'], 1], 3.4, 1.4], 7, ['case', ['==', ['get', 'r'], 1], 5, 2.3], 10, ['case', ['==', ['get', 'r'], 1], 8, 6], 14, ['case', ['==', ['get', 'r'], 1], 11, 9]],
         'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 1.5],
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'r'], 1], 0.5, 0], 7, ['case', ['==', ['get', 'r'], 1], 1, 0], 9, 1.5],
       },
     });
     map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
