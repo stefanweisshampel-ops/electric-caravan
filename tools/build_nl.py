@@ -224,6 +224,11 @@ except (OSError, ImportError) as e:
     print('Autobahnentfernung übersprungen:', e)
     for s in sites: s['mw'] = None
 
+# Rastplatz: Name/Adresse nennt eine Autobahn (A2, A12 …) und der Standort liegt direkt daran
+for s in sites:
+    if not s['rest'] and s['mw'] is not None and s['mw'] <= 0.5 and re.search(r'\bA\d{1,3}\b', s['addr'] + ' ' + s['name']):
+        s['rest'] = True
+
 # ---- Ortsverzeichnis für die Suche (GeoNames NL, Provinzen)
 PROV = {'01': 'Drenthe', '02': 'Friesland', '03': 'Gelderland', '04': 'Groningen', '05': 'Limburg', '06': 'Noord-Brabant',
         '07': 'Noord-Holland', '09': 'Utrecht', '10': 'Zeeland', '11': 'Zuid-Holland', '15': 'Overijssel', '16': 'Flevoland'}
@@ -241,6 +246,9 @@ if os.environ.get('NL_ORTE') and os.path.exists(os.environ['NL_ORTE']):
         if k not in best or w > best[k][4]:
             best[k] = [name, PROV.get(adm1, ''), round(la, 4), round(lo, 4), w]
     places = sorted(best.values(), key=lambda p: -p[4])
+    # GeoNames führt manche Orte unter englischem Namen; niederländisch zusätzlich aufnehmen
+    for p in list(places):
+        if p[0] == 'The Hague': places.insert(0, ['Den Haag', p[1], p[2], p[3], p[4] + 1])
 
 # ---- kompakt schreiben (wie DE; Spalte 13 = Ad-hoc-Preis €/kWh)
 ops = sorted({s['op'] for s in sites})
