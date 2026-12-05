@@ -94,7 +94,8 @@ seen_std = collections.Counter()
 cand = []
 for loc in raw:
     if loc.get('publish') is False: continue
-    if (loc.get('country_code') or loc.get('country') or 'NL')[:2].upper() not in ('NL', 'NLD'[:2]): continue
+    # OCPI: 'country' = Land des Standorts (ISO 3166 alpha-3), 'country_code' = Land des Betreibers (Tesla: US)
+    if (loc.get('country') or 'NLD').upper() not in ('NLD', 'NL'): continue
     co = loc.get('coordinates') or {}
     lat, lon = num(co.get('latitude')), num(co.get('longitude'))
     if lat is None or lon is None or not (50.6 < lat < 53.7 and 3.2 < lon < 7.3): continue
@@ -124,6 +125,7 @@ for loc in raw:
             if caps & PAY_CAPS: term = True
     if not n or kw < MIN_KW: continue
     op = clean((loc.get('operator') or {}).get('name') or (loc.get('owner') or {}).get('name') or loc.get('party_id'))
+    if loc.get('party_id') == 'TSL' and 'tesla' not in op.lower(): op = 'Tesla'
     name = clean(loc.get('name'))
     text = op + ' | ' + name
     ot = loc.get('opening_times') or {}
@@ -166,15 +168,16 @@ def count_of(v):
         return 0
 
 n_osm = 0
+ndw_tesla = [c for c in cand if 'tesla' in c['op'].lower()]
+print('Tesla-Standorte in den NDW-Daten:', len(ndw_tesla))
 if os.environ.get('NL_OSM') and os.path.exists(os.environ['NL_OSM']):
-    ndw_tesla = [c for c in cand if 'tesla' in c['op'].lower()]
     for e in json.load(open(os.environ['NL_OSM'], encoding='utf-8')).get('elements', []):
         t = e.get('tags', {})
         lat = e.get('lat', e.get('center', {}).get('lat')); lon = e.get('lon', e.get('center', {}).get('lon'))
         if lat is None: continue
         if t.get('access') in ('private', 'no', 'customers') or any(k.startswith(('disused', 'abandoned', 'construction')) for k in t): continue
         if t.get('motorcar') == 'no': continue
-        if any(km(lat, lon, c['lat'], c['lon']) <= 0.15 for c in ndw_tesla): continue
+        if any(km(lat, lon, c['lat'], c['lon']) <= 0.3 for c in ndw_tesla): continue  # OSM nur als Rückfall, wo die NDW keinen Tesla-Standort hat
         socks = [x for x in ('tesla_supercharger_ccs', 'type2_combo', 'tesla_supercharger', 'chademo') if 'socket:' + x in t]
         kw = max([kw_of(t.get('socket:%s:output' % x)) for x in socks] + [kw_of(t.get('charging_station:output')), kw_of(t.get('output'))])
         if socks and not any(x in socks for x in ('tesla_supercharger_ccs', 'type2_combo')) and kw == 0:
@@ -193,7 +196,7 @@ if os.environ.get('NL_OSM') and os.path.exists(os.environ['NL_OSM']):
             'rest': False, 'price': None, 'src': 'osm',
         })
         n_osm += 1
-print('Tesla-Supercharger aus OSM ergänzt:', n_osm)
+print('Tesla-Supercharger aus OSM ergänzt (nur wo NDW nichts hat):', n_osm)
 print('DC-Kandidaten ab', MIN_KW, 'kW:', len(cand))
 
 # ---- Einträge desselben Standorts zusammenfassen (gleicher Betreiber, gleicher Lkw-Status, ≤ 120 m)
@@ -309,7 +312,7 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
         | (16 if s['h24'] else 0) | (32 if s['truck'] else 0) | (64 if s['rest'] else 0) | (128 if s['tnear'] else 0)
     rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], '', s['kw'], s['n'], flags,
                  s['hours'], '', s['mw'], [], s['price'], s['src']])
-data = {'country': 'NL', 'stand': STAND, 'source': 'ndw', 'license': 'CC0 1.0, NDW (DOT-NL); Tesla-Supercharger: ODbL 1.0, © OpenStreetMap-Mitwirkende',
+data = {'country': 'NL', 'stand': STAND, 'source': 'ndw', 'license': 'CC0 1.0, NDW (DOT-NL)' + ('; einzelne Tesla-Supercharger: ODbL 1.0, © OpenStreetMap-Mitwirkende' if n_osm else ''),
         'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': places, 'axes': {}, 'opPrice': [-1] * len(ops)}
 p = os.path.join(OUT, 'sites.json')
 json.dump(data, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
