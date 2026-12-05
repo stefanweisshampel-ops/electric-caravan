@@ -1,11 +1,57 @@
 {
-  "_info": "Ladeparks, die (noch) nicht im Ladesäulenregister der Bundesnetzagentur stehen, aber nachweislich öffentlich und für Pkw nutzbar sind. Format wie sites.json (Spalte 13 = Ad-hoc-Preis €/kWh, 14 = Quelle). Ein Eintrag wird automatisch ausgeblendet, sobald das Register im Umkreis von 150 m einen Standort hat, dessen Betreibername 'betreiber' enthält. Nur mit Quelle eintragen.",
-  "fields": ["lat", "lon", "op", "name", "addr", "extra", "kw", "n", "flags", "hours", "since", "mw", "A", "pr", "src"],
-  "ops": ["Nanuq"],
-  "meta": [
-    {"betreiber": ["nanuq", "graf"], "quelle": "Nanuq (nanuq.tech), electrive.net 22.10.2026; Pkw-Zugang und Ad-hoc-Preis laut Hinweis aus der Community (Dezember 2026)", "url": "https://www.electrive.net/2026/10/22/bochum-graf-transporte-eroeffnet-lkw-ladepark-mit-mcs-ladern/"}
-  ],
-  "sites": [
-    [51.4885, 7.296, 0, "Ladepark Graf Transporte (Lkw-Ladepark, auch für Pkw)", "Arnoldschacht 17, 44894 Bochum", "Lkw-Ladepark mit 6 Ladepunkten (davon 2 MCS) auf dem Gelände der Spedition Graf, öffentlich zugänglich, auch für Pkw.", 400, 6, 5, "", "2026-10", null, [], 0.46, "zusatz"]
+ "_info": "Ladeparks, die (noch) nicht im Ladesäulenregister der Bundesnetzagentur stehen, aber nachweislich öffentlich und für Pkw nutzbar sind. Format wie sites.json (Spalte 13 = Ad-hoc-Preis €/kWh, 14 = Quelle). Ein Eintrag wird automatisch ausgeblendet, sobald das Register im Umkreis von 150 m einen Standort hat, dessen Betreibername 'betreiber' enthält. Nur mit Quelle eintragen. Autobahnentfernung (Spalte 11) und Autobahnachse (Spalte 12) von Hand eintragen, sonst greift der Autobahnfilter nicht.",
+ "fields": [
+  "lat",
+  "lon",
+  "op",
+  "name",
+  "addr",
+  "extra",
+  "kw",
+  "n",
+  "flags",
+  "hours",
+  "since",
+  "mw",
+  "A",
+  "pr",
+  "src"
+ ],
+ "ops": [
+  "Nanuq"
+ ],
+ "meta": [
+  {
+   "betreiber": [
+    "nanuq",
+    "graf"
+   ],
+   "quelle": "Nanuq (nanuq.tech), electrive.net 22.10.2026; Pkw-Zugang und Ad-hoc-Preis laut Hinweis aus der Community (Dezember 2026)",
+   "url": "https://www.electrive.net/2026/10/22/bochum-graf-transporte-eroeffnet-lkw-ladepark-mit-mcs-ladern/"
+  }
+ ],
+ "sites": [
+  [
+   51.4885,
+   7.296,
+   0,
+   "Ladepark Graf Transporte (Lkw-Ladepark, auch für Pkw)",
+   "Arnoldschacht 17, 44894 Bochum",
+   "Lkw-Ladepark mit 6 Ladepunkten (davon 2 MCS) auf dem Gelände der Spedition Graf, öffentlich zugänglich, auch für Pkw.",
+   400,
+   6,
+   5,
+   "",
+   "2026-10",
+   1.5,
+   [
+    [
+     "A40",
+     17.5
+    ]
+   ],
+   0.46,
+   "zusatz"
   ]
+ ]
 }
