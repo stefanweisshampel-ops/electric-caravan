@@ -104,7 +104,8 @@
   const cellOf = (lat, lon) => Math.round(lat / 0.01) + ':' + Math.round(lon / 0.01);
 
   function decodeCountry(cc, d, removed) {
-    STAND[cc] = d.stand; PSTAND = d.priceStand || PSTAND;
+    if (d.stand) STAND[cc] = d.stand;
+    PSTAND = d.priceStand || PSTAND;
     Object.assign(axes, d.axes || {});
     const prices = d.prices || [], adac = d.adac || {}, motion = d.motion || {}, enbwm = d.enbwm || {}, opPrice = d.opPrice || [];
     d.places.forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], cc]));
@@ -121,8 +122,9 @@
         motion: pi >= 0 && motion[prices[pi].k] != null ? motion[prices[pi].k] : null,
         enbwm: pi >= 0 && enbwm[prices[pi].k] != null ? enbwm[prices[pi].k] : null,
         st: null, statKey: null, mine: null,
-        padhoc: (cc === 'NL' || cc === 'DK') && r[13] != null ? r[13] : null,  // NL: Ad-hoc-Preis €/kWh laut NDW
-        osm: (cc === 'NL' || cc === 'DK') && r[14] === 'osm',  // NL: Tesla-Supercharger aus OpenStreetMap
+        padhoc: r[13] != null ? r[13] : null,  // NL: Ad-hoc-Preis €/kWh laut NDW
+        osm: r[14] === 'osm',
+        zusatz: r[14] === 'zusatz' ? (d.meta || [])[r[2]] || {} : null,  // DE: Ladepark außerhalb des Registers (data/DE/zusatz.json)  // NL: Tesla-Supercharger aus OpenStreetMap
       };
       s.key = keyOf(cc, s.lat, s.lon);
       const parts = s.addr.split(', ');
@@ -1088,7 +1090,7 @@
         L('. Angabe des Betreibers aus den AFIR-Daten – ', '. Operator information from the AFIR data – ') + (statusOf(s) ? L('die Farbe richtet sich nach den Bewertungen.', 'the colour follows the ratings.') : L('noch von niemandem bestätigt.', 'not yet confirmed by anyone.')) + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
       (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
-      (s.cc === 'AT' ? AT_SRC + '<div class="note">' : s.cc === 'DK' ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da Tesla nicht an die NDW meldet. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as Tesla does not report to NDW. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      (s.zusatz ? '<div class="note">' + L('Dieser Ladepark steht noch nicht im Ladesäulenregister. Angaben: ', 'This charging park is not yet in the official register. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : s.cc === 'DK' ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da Tesla nicht an die NDW meldet. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as Tesla does not report to NDW. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
       L('Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.', 'Operators rarely say whether you can drive through with a trailer – the ratings come from users.') + '</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;
@@ -1228,16 +1230,23 @@
       const V = '?v=' + (window.GL_VERSION || Date.now());
       const countries = await fetchJson('data/countries.json' + V);
       const day = new Date().toISOString().slice(0, 10);
-      const [datas, mw, afir, removedList, pkwOkList, opInfoList] = await Promise.all([
+      const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz] = await Promise.all([
         Promise.all(countries.map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
         fetchJson('data/mw.json' + V).catch(() => []),
         fetchJson('data/DE/afir.json' + V + '&d=' + day).catch(() => null),
         fetchJson('data/DE/removed.json' + V).catch(() => null),
         fetchJson('data/DE/lkw-ausnahmen.json' + V).catch(() => null),
         fetchJson('data/DE/betreiber-angaben.json' + V).catch(() => null),
+        fetchJson('data/DE/zusatz.json' + V).catch(() => null),
       ]);
       const removed = new Set(((removedList && removedList.sites) || []).map((x) => x.key));
       datas.forEach(([cc, d]) => decodeCountry(cc, d, removed));
+      // Ladeparks außerhalb des Registers: nur, solange das Register dort noch nichts vom selben Betreiber hat
+      if (zusatz && zusatz.sites) {
+        const de = sites.filter((s) => s.cc === 'DE');
+        zusatz.sites = zusatz.sites.filter((r) => !((zusatz.meta || [])[r[2]] || {}).betreiber?.some((b) => de.some((s) => dist(r[0], r[1], s.lat, s.lon) < 0.15 && (s.op || '').toLowerCase().includes(b))));
+        decodeCountry('DE', Object.assign({ places: [] }, zusatz), removed);
+      }
       applyPkwOk(pkwOkList);
       applyOpInfo(opInfoList);
       applyAfir(afir);
