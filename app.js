@@ -184,6 +184,8 @@
   }
   // Betreiber meldet "für Pkw mit Anhänger/Wohnwagen geeignet" (AFIR-Daten über die Mobilithek)
   const opTrailer = (s) => !!(s.opInfo || (s.afir && s.afir.trailer));
+  // Lkw-Ladepark, der Pkw zulässt und CCS hat: Durchfahrt sehr wahrscheinlich (eigene Ableitung, keine Betreiberangabe)
+  const truckPkw = (s) => !!(s.ccs && ((s.truck && s.pkwOk) || (s.zusatz && s.zusatz.lkwpark)));
   // Betreiberangaben zur Durchfahrt (data/DE/betreiber-angaben.json): grün „laut Betreiber“, Community hat Vorrang.
   function applyOpInfo(list) {
     ((list && list.sites) || []).forEach((x) => {
@@ -192,7 +194,7 @@
       });
     });
   }
-  function effStatus(s) { return statusOf(s) || (opTrailer(s) ? 'ja' : null); }
+  function effStatus(s) { return statusOf(s) || (opTrailer(s) || truckPkw(s) ? 'ja' : null); }
   let lastStats = null, lastMine = null;  // für nachgeladene Standorte (Österreich) erneut anwenden
   function applyStats(rows) {
     lastStats = rows;
@@ -779,6 +781,7 @@
     if (!route && s.mw != null && s.mw <= 3) sub.push(fmtKm(s.mw) + L(' zur Autobahn', ' to motorway'));
     if (st) { const n = nRatings(s.st); sub.push(STATUS_TXT[st] + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); }
     else if (opTrailer(s)) sub.push(L('Durchfahrt laut Betreiber', 'Drive-through according to operator'));
+    else if (truckPkw(s)) sub.push(L('Lkw-Ladepark, Durchfahrt sehr wahrscheinlich', 'Truck charging park, drive-through very likely'));
     if (s.truck) sub.push(s.pkwOk ? L('Lkw-Ladepark, auch für Pkw mit Anhänger', 'Truck charging park, also for cars with trailers') : L('Lkw-Ladepark', 'Truck charging park'));
     if (s.term) sub.push(L('Kartenterminal', 'Card terminal'));
     if (s.rest) sub.push(L('Autohof/Rastanlage', 'Truck stop / service area'));
@@ -932,7 +935,7 @@
   const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
   function shareText(s) {
     const st = statusOf(s);
-    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
+    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : truckPkw(s) ? L('Lkw-Ladepark, Durchfahrt sehr wahrscheinlich', 'truck charging park, drive-through very likely') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
     return L('Mit Anhänger laden: ', 'Charging with a trailer: ') + (s.name || s.op) + (s.city && !s.atPh ? ', ' + s.city : '') + ' – ' + what;
   }
   function applyHash() {
@@ -1087,7 +1090,8 @@
         (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Noch von niemandem aus der Community bestätigt.', 'Not yet confirmed by anyone from the community.')) + '</div>'
         : opTrailer(s) ? '<div class="note opok">' + L('Laut ' + esc(s.afir.src.label) + ' für Pkw mit Anhänger geeignet', 'Suitable for cars with trailers according to ' + esc(s.afir.src.label)) +
         (s.afir.len ? L(' (Stellplatzlänge ', ' (bay length ') + DEC(s.afir.len) + ' m)' : '') +
-        L('. Angabe des Betreibers aus den AFIR-Daten – ', '. Operator information from the AFIR data – ') + (statusOf(s) ? L('die Farbe richtet sich nach den Bewertungen.', 'the colour follows the ratings.') : L('noch von niemandem bestätigt.', 'not yet confirmed by anyone.')) + '</div>' : '') + '</div>' +
+        L('. Angabe des Betreibers aus den AFIR-Daten – ', '. Operator information from the AFIR data – ') + (statusOf(s) ? L('die Farbe richtet sich nach den Bewertungen.', 'the colour follows the ratings.') : L('noch von niemandem bestätigt.', 'not yet confirmed by anyone.')) + '</div>'
+        : truckPkw(s) ? '<div class="note opok"><b>' + L('Lkw-Ladepark mit Durchfahrtsbuchten.', 'Truck charging park with drive-through bays.') + '</b> ' + L('Pkw sind hier zugelassen. Wo ein Sattelzug durchfährt, passt in aller Regel auch ein Gespann. Das ist eine Einschätzung von Gespann-Lader, keine Angabe des Betreibers. Je nach Auto reicht das Kabel nicht ganz bis zum Ladeanschluss. ', 'Cars are allowed here. Where an articulated lorry fits through, a car with trailer usually does too. This is an assessment by Gespann-Lader, not an operator statement. Depending on the car, the cable may not quite reach the charging port. ') + (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Bitte bestätigen!', 'Please confirm!')) + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
       (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
       (s.zusatz ? '<div class="note">' + L('Dieser Ladepark steht noch nicht im Ladesäulenregister. Angaben: ', 'This charging park is not yet in the official register. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : s.cc === 'DK' ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da Tesla nicht an die NDW meldet. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as Tesla does not report to NDW. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
