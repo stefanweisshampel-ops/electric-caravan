@@ -1153,6 +1153,19 @@
       starts.concat(contains).slice(0, 8 - Math.min(items.length, 3)).forEach((p) =>
         items.push({ type: 'p', p, html: esc(p[0]) + '<span class="k">' + esc(p[1] || p[5]) + '</span>' }));
     }
+    // Stationen nach Betreiber, Name oder Adresse (ab 3 Zeichen, alle Suchwörter müssen passen)
+    if (nv.length >= 3) {
+      const words = nv.split(/\s+/).filter(Boolean), hits = [];
+      for (const s of sites) {
+        const t = s.findText || (s.findText = norm(s.op + ' ' + s.name + ' ' + s.addr));
+        if (words.every((w) => t.includes(w))) { hits.push(s); if (hits.length >= 40) break; }
+      }
+      const nPl = items.filter((it) => it.type === 'p').length;
+      hits.sort((a, b) => (statusOf(b) ? 1 : 0) - (statusOf(a) ? 1 : 0) || b.kw - a.kw)
+        .slice(0, Math.max(3, 8 - items.length)).forEach((s) =>
+          items.push({ type: 's', s, html: '⚡ ' + esc(s.name || s.op) + '<span class="k">' + esc((s.name ? s.op + ' · ' : '') + (s.city || s.cc)) + '</span>' }));
+      if (nPl && items.length > 10) items.length = 10;
+    }
     suggItems = items;
     if (!items.length) { sugg.innerHTML = '<button disabled>' + L('Nichts gefunden', 'Nothing found') + '</button>'; sugg.style.display = 'block'; return; }
     sugg.innerHTML = items.map((it, i) => '<button data-k="' + i + '">' + it.html + '</button>').join('');
@@ -1163,6 +1176,7 @@
     if (!it) return;
     sugg.style.display = 'none'; q.blur();
     if (it.type === 'a') { q.value = it.a; startRoute(it.a); return; }
+    if (it.type === 's') { q.value = it.s.name || it.s.op; if (route) endRoute(); openDetail(it.s, true); return; }
     q.value = it.p[0];
     if (route) endRoute();
     detail = null; redrawMarkers();
