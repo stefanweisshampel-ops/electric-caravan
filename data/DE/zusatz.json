@@ -18,7 +18,8 @@
   "src"
  ],
  "ops": [
-  "Nanuq"
+  "Nanuq",
+  "NEW Energie"
  ],
  "meta": [
   {
@@ -29,6 +30,18 @@
    "quelle": "Nanuq (nanuq.tech), electrive.net 22.10.2026; Pkw-Zugang und Ad-hoc-Preis laut Hinweis aus der Community (Dezember 2026)",
    "url": "https://www.electrive.net/2026/10/22/bochum-graf-transporte-eroeffnet-lkw-ladepark-mit-mcs-ladern/",
    "lkwpark": true
+  },
+  {
+   "betreiber": [
+    "new energie",
+    "new e",
+    "td truck"
+   ],
+   "lkwpark": true,
+   "quelle": "Pressemitteilung der NEW vom 24.09.2026 (electrive.net 25.09.2026): Lkw-Ladepark mit Durchfahrt, laut Betreiber auch für E-Autos mit Anhänger",
+   "url": "https://www.electrive.net/2026/09/25/new-energie-lkw-ladepark/",
+   "hinweis": "Als Durchfahrtslösung für Lkw mit Auflieger gebaut. Laut Betreiber dürfen hier auch Pkw mit Anhänger laden, etwa Wohnwagengespanne.",
+   "quelle_kurz": "Pressemitteilung der NEW vom 24.09.2026"
   }
  ],
  "sites": [
@@ -52,6 +65,28 @@
     ]
    ],
    0.46,
+   "zusatz"
+  ],
+  [
+   50.4664,
+   7.2354,
+   1,
+   "NEW Ladehub Niederzissen (Lkw-Ladepark, auch für Pkw mit Anhänger)",
+   "Niederzissen, Gelände der Lkw-Waschanlage TD Truck an der A61",
+   "4 Ladepunkte bis 400 kW (200 kW bei voller Belegung). Als Durchfahrtslösung für Lkw mit Auflieger gebaut; laut Betreiber auch für E-Autos mit Anhänger, etwa Wohnwagengespanne.",
+   400,
+   4,
+   1,
+   "",
+   "2026-09",
+   0.5,
+   [
+    [
+     "A61",
+     10.5
+    ]
+   ],
+   null,
    "zusatz"
   ]
  ]

@@ -1264,6 +1264,8 @@
         const de = sites.filter((s) => s.cc === 'DE');
         zusatz.sites = zusatz.sites.filter((r) => !((zusatz.meta || [])[r[2]] || {}).betreiber?.some((b) => de.some((s) => dist(r[0], r[1], s.lat, s.lon) < 0.15 && (s.op || '').toLowerCase().includes(b))));
         decodeCountry('DE', Object.assign({ places: [] }, zusatz), removed);
+        // Ausdrückliche Betreiberangabe zur Durchfahrt (z. B. NEW Niederzissen) → wie „Durchfahrt laut Betreiber“
+        sites.forEach((x) => { if (x.zusatz && x.zusatz.hinweis && !x.opInfo) x.opInfo = { hinweis: x.zusatz.hinweis, quelle: x.zusatz.quelle_kurz || x.zusatz.quelle, url: x.zusatz.url }; });
       }
       applyPkwOk(pkwOkList);
       applyOpInfo(opInfoList);
