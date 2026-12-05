@@ -610,7 +610,7 @@
     if (F.op && !s.search.includes(norm(F.op))) return false;
     if (F.maxPrice != null) {
       const bp = bestPrice(s);
-      if (bp == null) { if (F.hideUnknown) return false; } else if (bp > F.maxPrice + 1e-9) return false;
+      if (bp == null) { if (F.hideUnknown) return false; } else if (bp > F.maxPrice + 1e-9 && effStatus(s) !== 'ja') return false;  // Durchfahrt geht vor Preis: grüne Stationen bleiben sichtbar
     }
     if (hidden().has(effStatus(s) || 'open')) return false;
     if (route && s.A[route.a] === undefined) return false;
