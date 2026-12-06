@@ -1,0 +1,47 @@
+# Lädt eine frei zugängliche Datei (z. B. amtliches Ladesäulenverzeichnis) einmal herunter und legt sie
+# gepackt auf einem Branch "daten-probe-<Lauf>" ab (danach löschen), damit ein Import-Skript dagegen entwickelt werden kann.
+# Nur für offen veröffentlichte Daten, keine Zugangsdaten.
+name: Datenprobe
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Adresse der Datei'
+        required: true
+      name:
+        description: 'Dateiname im Branch (z. B. cz.xlsx)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Herunterladen
+        env:
+          URL: ${{ github.event.inputs.url }}
+          NAME: ${{ github.event.inputs.name }}
+        run: |
+          case "$NAME" in *[!A-Za-z0-9._-]*) echo "ungültiger Name"; exit 1;; esac
+          mkdir -p out
+          curl -sSfL --retry 2 -A "gespann-lader.de (info@gespann-lader.de)" -o "out/$NAME" "$URL"
+          ls -l out
+          file "out/$NAME"
+          gzip -9 "out/$NAME"
+          ls -l out
+      - name: Ablegen
+        env:
+          NAME: ${{ github.event.inputs.name }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b daten-probe
+          git add -A
+          git commit -q -m "Datenprobe: $NAME"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:daten-probe-${{ github.run_id }}
