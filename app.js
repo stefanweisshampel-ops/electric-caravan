@@ -567,7 +567,7 @@
       // Auf der Europa-Übersicht nur Länder laden, die einen nennenswerten Teil des Ausschnitts ausmachen
       if (z < 4.5) return;
       lazyState[c.code] = 'laden';
-      fetchJson(c.file + V, 60000).then((d) => {
+      fetchJson(c.file + V + '&d=' + new Date().toISOString().slice(0, 7), 60000).then((d) => {
         lazyState[c.code] = 'da';
         decodeCountry(c.code, Object.assign({}, d, { places: [] }), lazyExtra.removed || new Set());
         applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList);
@@ -579,7 +579,7 @@
   function lazyPlaces() {
     if (lazyPlacesDone) return;
     lazyPlacesDone = true;
-    LAZY.forEach((c) => fetchJson(c.file.replace('sites.json', 'orte.json') + V).then((d) => {
+    LAZY.forEach((c) => fetchJson(c.file.replace('sites.json', 'orte.json') + V + '&d=' + new Date().toISOString().slice(0, 7)).then((d) => {
       (d || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], c.code]));
       places.sort((a, b) => b[4] - a[4]);
       if (q.value) renderSugg();
@@ -1282,7 +1282,8 @@
   async function boot() {
     try {
       const V = '?v=' + (window.GL_VERSION || Date.now());
-      const countries = await fetchJson('data/countries.json' + V);
+      // täglich neu laden: der Europa-Workflow trägt neue Länder ohne Versionswechsel ein
+      const countries = await fetchJson('data/countries.json' + V + '&d=' + new Date().toISOString().slice(0, 10));
       const day = new Date().toISOString().slice(0, 10);
       const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz] = await Promise.all([
         Promise.all(countries.filter((c) => !c.lazy).map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
