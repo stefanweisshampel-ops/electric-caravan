@@ -43,7 +43,7 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/ß/g, 'ss').replace(/æ/g, 'a').replace(/ø/g, 'o').replace(/aa/g, 'a')  // DK: Køge = Koge, Århus = Aarhus
+    .replace(/ß/g, 'ss').replace(/æ/g, 'a').replace(/ø/g, 'o').replace(/aa/g, 'a').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i').replace(/œ/g, 'o')  // DK: Køge = Koge, Århus = Aarhus
     .replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
   const DEC = (x) => (LANG === 'en' ? String(x) : String(x).replace('.', ','));
   const fmtKm = (v) => (v < 10 ? DEC(v.toFixed(1)) : Math.round(v)) + ' km';
@@ -553,6 +553,39 @@
       return false;
     } finally { atBusy = false; }
   }
+  // Weitere Länder (OpenStreetMap): Stationen erst laden, wenn der Kartenausschnitt das Land erreicht,
+  // Ortsverzeichnis erst, wenn jemand sucht. So bleibt der Start schnell.
+  let LAZY = [], lazyExtra = {}, lazyPlacesDone = false;
+  const lazyState = {};
+  function lazyLoad() {
+    if (!mapReady || !LAZY.length) return;
+    const b = map.getBounds(), z = map.getZoom();
+    LAZY.forEach((c) => {
+      if (lazyState[c.code]) return;
+      const [w, so, e, n] = c.bbox;
+      if (b.getWest() > e || b.getEast() < w || b.getSouth() > n || b.getNorth() < so) return;
+      // Auf der Europa-Übersicht nur Länder laden, die einen nennenswerten Teil des Ausschnitts ausmachen
+      if (z < 4.5) return;
+      lazyState[c.code] = 'laden';
+      fetchJson(c.file + V, 60000).then((d) => {
+        lazyState[c.code] = 'da';
+        decodeCountry(c.code, Object.assign({}, d, { places: [] }), lazyExtra.removed || new Set());
+        applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList);
+        applyStats(lastStats); if (lastMine) applyMine(lastMine);
+        redrawMarkers(); if (!detail && !route) renderList();
+      }, () => { lazyState[c.code] = null; });
+    });
+  }
+  function lazyPlaces() {
+    if (lazyPlacesDone) return;
+    lazyPlacesDone = true;
+    LAZY.forEach((c) => fetchJson(c.file.replace('sites.json', 'orte.json') + V).then((d) => {
+      (d || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], c.code]));
+      places.sort((a, b) => b[4] - a[4]);
+      if (q.value) renderSugg();
+    }, () => {}));
+  }
+
   function atLoad() {
     if (!AT_KEY || !mapReady) return;
     const c = map.getCenter();
@@ -688,6 +721,8 @@
     map.on('moveend', debounce(() => { if (!detail && !route) renderList(); }, 120));
     map.on('moveend', debounce(atLoad, 600));
     map.once('idle', atLoad);  // Startansicht liegt evtl. schon in Österreich
+    map.on('moveend', debounce(lazyLoad, 400));
+    map.once('idle', lazyLoad);
     mapReady = true;
     fitBox([[5.9, 47.3], [15.0, 55.0]], false);
   }
@@ -1094,7 +1129,7 @@
         : truckPkw(s) ? '<div class="note opok"><b>' + L('Lkw-Ladepark mit Durchfahrtsbuchten.', 'Truck charging park with drive-through bays.') + '</b> ' + L('Pkw sind hier zugelassen. Wo ein Sattelzug durchfährt, passt in aller Regel auch ein Gespann. Das ist eine Einschätzung von Gespann-Lader, keine Angabe des Betreibers. Je nach Auto reicht das Kabel nicht ganz bis zum Ladeanschluss. ', 'Cars are allowed here. Where an articulated lorry fits through, a car with trailer usually does too. This is an assessment by Gespann-Lader, not an operator statement. Depending on the car, the cable may not quite reach the charging port. ') + (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Bitte bestätigen!', 'Please confirm!')) + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
       (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
-      (s.zusatz ? '<div class="note">' + L('Dieser Ladepark steht noch nicht im Ladesäulenregister. Angaben: ', 'This charging park is not yet in the official register. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : s.cc === 'DK' ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da dieser Standort in den NDW-Daten fehlt. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as this site is missing from the NDW data. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      (s.zusatz ? '<div class="note">' + L('Dieser Ladepark steht noch nicht im Ladesäulenregister. Angaben: ', 'This charging park is not yet in the official register. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : (s.cc === 'DK' || (s.osm && s.cc !== 'NL')) ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da dieser Standort in den NDW-Daten fehlt. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as this site is missing from the NDW data. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
       L('Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.', 'Operators rarely say whether you can drive through with a trailer – the ratings come from users.') + '</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;
@@ -1188,6 +1223,7 @@
     map.easeTo({ center: [it.p[3], it.p[2]], zoom: 11, offset: viewOffset(), duration: 800 });
   }
   q.addEventListener('input', renderSugg);
+  q.addEventListener('focus', lazyPlaces);
   q.addEventListener('focus', renderSugg);
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pick(suggItems[0]); } if (e.key === 'Escape') { sugg.style.display = 'none'; q.blur(); } });
   $('#qclear').addEventListener('click', () => { q.value = ''; renderSugg(); q.focus(); });
@@ -1249,7 +1285,7 @@
       const countries = await fetchJson('data/countries.json' + V);
       const day = new Date().toISOString().slice(0, 10);
       const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz] = await Promise.all([
-        Promise.all(countries.map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
+        Promise.all(countries.filter((c) => !c.lazy).map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
         fetchJson('data/mw.json' + V).catch(() => []),
         fetchJson('data/DE/afir.json' + V + '&d=' + day).catch(() => null),
         fetchJson('data/DE/removed.json' + V).catch(() => null),
@@ -1269,6 +1305,7 @@
       }
       applyPkwOk(pkwOkList);
       applyOpInfo(opInfoList);
+      LAZY = countries.filter((c) => c.lazy && c.bbox); lazyExtra = { removed, pkwOkList, opInfoList };
       applyAfir(afir);
       MW = mw;
       places.sort((a, b) => b[4] - a[4]);
@@ -1281,7 +1318,7 @@
     const nCar = sites.filter((s) => !isTruckOnly(s)).length;
     $('#istand').innerHTML = '<b>' + L('Datenstand:', 'Data as of:') + '</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
       ' · ' + nCar.toLocaleString(L('de-DE', 'en-GB')) + L(' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ', ' car fast-charging sites from 50 kW · prices researched on ') + esc(PSTAND) +
-      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? L(' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).', ' Austria: live from the E-Control charging point register (loaded when you zoom in).') : '') + (STAND.NL ? (sites.some((x) => x.cc === 'NL' && x.osm) ? L(' Niederlande: offene Daten der NDW (CC0), einzelne Tesla-Supercharger aus OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', ' Netherlands: NDW open data (CC0), some Tesla Superchargers from OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') : L(' Niederlande: offene Daten der NDW (CC0), Stand ', ' Netherlands: NDW open data (CC0), as of ')) + esc(STAND.NL.split('-').reverse().join('.')) + '.' : '') + (STAND.DK ? L(' Dänemark: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', ' Denmark: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc(STAND.DK.split('-').reverse().join('.')) + '.' : '');
+      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? L(' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).', ' Austria: live from the E-Control charging point register (loaded when you zoom in).') : '') + (STAND.NL ? (sites.some((x) => x.cc === 'NL' && x.osm) ? L(' Niederlande: offene Daten der NDW (CC0), einzelne Tesla-Supercharger aus OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', ' Netherlands: NDW open data (CC0), some Tesla Superchargers from OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') : L(' Niederlande: offene Daten der NDW (CC0), Stand ', ' Netherlands: NDW open data (CC0), as of ')) + esc(STAND.NL.split('-').reverse().join('.')) + '.' : '') + (STAND.DK ? L(' Dänemark und weitere europäische Länder: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Ortsnamen: GeoNames (CC BY 4.0). Stand Dänemark ', ' Denmark and other European countries: OpenStreetMap (© OpenStreetMap contributors, ODbL), place names: GeoNames (CC BY 4.0). Denmark as of ') + esc(STAND.DK.split('-').reverse().join('.')) + '.' : '');
     $('#loading').style.display = 'none';
     if (AT_KEY && $('#ecinfo')) $('#ecinfo').hidden = false;
     renderList();

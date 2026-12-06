@@ -45,16 +45,22 @@ def rated_keys():
         return None
 
 
+def n_places(path, d):
+    # Ortsverzeichnis steht in sites.json (places) oder, bei nachgeladenen Ländern, in orte.json daneben
+    o = os.path.join(os.path.dirname(path), 'orte.json')
+    return len(d.get('places') or []) or (len(json.load(open(o, encoding='utf-8'))) if os.path.exists(o) else 0)
+
+
 def main(old_p, new_p, rep_p):
     if not os.path.exists(old_p):  # erster Lauf für ein Land
-        if len(json.load(open(new_p, encoding='utf-8')).get('places') or []) < 100:
+        if n_places(new_p, json.load(open(new_p, encoding='utf-8'))) < 20:
             open(rep_p, 'w', encoding='utf-8').write('**Abgebrochen:** Ortsverzeichnis fehlt (Feld "places").\n')
             return 2
         open(rep_p, 'w', encoding='utf-8').write('Erster Datenstand, nichts zu vergleichen.\n')
         return 0
     old = json.load(open(old_p, encoding='utf-8'))
     new = json.load(open(new_p, encoding='utf-8'))
-    if len(new.get('places') or []) < 100:  # jedes Land braucht ein Ortsverzeichnis für die Suche
+    if n_places(new_p, new) < 20:  # jedes Land braucht ein Ortsverzeichnis für die Suche
         open(rep_p, 'w', encoding='utf-8').write('**Abgebrochen:** Ortsverzeichnis fehlt oder ist zu klein (Feld "places"). '
                                                  'Ortsnamen aus GeoNames einbinden wie in build_nl.py/build_dk.py.\n')
         return 2

@@ -1,0 +1,110 @@
+# Holt einmal im Monat die DC-Schnelllader der Länder ohne amtliche offene Daten aus
+# OpenStreetMap (ODbL) und baut data/<CC>/sites.json (+ orte.json) mit tools/build_osm.py.
+# Länder nacheinander mit Pausen, um die Overpass-Server zu schonen. Jedes Land wird einzeln
+# mit tools/register_update.py geprüft; auffällige Länder bleiben beim alten Stand (Issue).
+name: Europa (OpenStreetMap) aktualisieren
+
+on:
+  schedule:
+    - cron: '23 3 3 * *'
+  workflow_dispatch:
+    inputs:
+      laender:
+        description: 'Nur diese Länder (z. B. "PL CZ"), leer = alle'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: osm-europa
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LAENDER: "DK PL CZ SK HU SI HR BE LU IT ES PT SE NO FI IE GB CH FR RO BG GR EE LV LT"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install shapely
+
+      - name: Natural Earth aus dem Cache
+        id: ne
+        uses: actions/cache@v4
+        with:
+          path: tools/ne
+          key: natural-earth-10m-v1
+      - name: Natural Earth laden
+        if: steps.ne.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/nvkelso/natural-earth-vector "$RUNNER_TEMP/ne"
+          git -C "$RUNNER_TEMP/ne" sparse-checkout set --no-cone /geojson/ne_10m_roads.geojson /geojson/ne_10m_admin_0_countries.geojson
+          mkdir -p tools/ne && cp "$RUNNER_TEMP"/ne/geojson/*.geojson tools/ne/
+
+      - name: Länder bauen
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          MAX_UP: '1.5'
+        run: |
+          UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
+          curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/admin1.txt" https://download.geonames.org/export/dump/admin1CodesASCII.txt
+          L="${{ github.event.inputs.laender }}"; [ -z "$L" ] && L="$LAENDER"
+          : > "$RUNNER_TEMP/bericht.md"; : > "$RUNNER_TEMP/fehler.md"
+          for CC in $L; do
+            echo "::group::$CC"
+            lc=$(echo "$CC" | tr A-Z a-z)
+            ok=1
+            tools/overpass_osm.sh "$CC" "$RUNNER_TEMP/osm_$lc.json" 5 || ok=0
+            if [ $ok = 1 ]; then
+              curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/$CC.zip" "https://download.geonames.org/export/dump/$CC.zip" && unzip -o -q "$RUNNER_TEMP/$CC.zip" "$CC.txt" -d "$RUNNER_TEMP" || ok=0
+            fi
+            if [ $ok = 1 ]; then
+              rm -rf "$RUNNER_TEMP/alt"; mkdir -p "$RUNNER_TEMP/alt"
+              [ -d "data/$CC" ] && cp -r "data/$CC" "$RUNNER_TEMP/alt/$CC"
+              (cd tools && OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC") | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
+            fi
+            if [ $ok = 1 ]; then
+              set +e
+              python3 tools/register_update.py "$RUNNER_TEMP/alt/$CC/sites.json" "data/$CC/sites.json" "$RUNNER_TEMP/r_$CC.md"
+              code=$?
+              set -e
+              echo "### $CC" >> "$RUNNER_TEMP/bericht.md"; grep -E "Standorte|Pkw ab|Orte" "$RUNNER_TEMP/build_$CC.log" >> "$RUNNER_TEMP/bericht.md" || true
+              cat "$RUNNER_TEMP/r_$CC.md" >> "$RUNNER_TEMP/bericht.md" 2>/dev/null || true
+              if [ "$code" = 2 ]; then
+                echo "- $CC: Prüfung abgebrochen, alter Stand bleibt" >> "$RUNNER_TEMP/fehler.md"
+                rm -rf "data/$CC"; [ -d "$RUNNER_TEMP/alt/$CC" ] && cp -r "$RUNNER_TEMP/alt/$CC" "data/$CC"
+              fi
+            else
+              echo "- $CC: Daten nicht geladen oder Fehler beim Bauen" >> "$RUNNER_TEMP/fehler.md"
+            fi
+            echo "::endgroup::"
+            sleep 30
+          done
+          cat "$RUNNER_TEMP/bericht.md" "$RUNNER_TEMP/fehler.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Übernehmen
+        run: |
+          python3 tools/update_countries.py
+          git add data
+          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Europa (OSM) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md" | head -c 60000)"
+          git pull --rebase origin main
+          git push
+
+      - name: Issue bei Problemen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s "$RUNNER_TEMP/fehler.md" ] || exit 0
+          { cat "$RUNNER_TEMP/fehler.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "Europa (OSM): einzelne Länder nicht aktualisiert" --body-file "$RUNNER_TEMP/issue.md"
