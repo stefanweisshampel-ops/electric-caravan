@@ -37,5 +37,245 @@
       16.65,
       46.81
     ]
+  },
+  {
+    "code": "BE",
+    "name": "Belgien",
+    "file": "data/BE/sites.json",
+    "lazy": true,
+    "bbox": [
+      2.44,
+      49.41,
+      6.32,
+      51.56
+    ]
+  },
+  {
+    "code": "BG",
+    "name": "Bulgarien",
+    "file": "data/BG/sites.json",
+    "lazy": true,
+    "bbox": [
+      22.45,
+      41.13,
+      28.74,
+      44.31
+    ]
+  },
+  {
+    "code": "CH",
+    "name": "Schweiz",
+    "file": "data/CH/sites.json",
+    "lazy": true,
+    "bbox": [
+      5.9,
+      45.64,
+      10.47,
+      47.92
+    ]
+  },
+  {
+    "code": "CZ",
+    "name": "Tschechien",
+    "file": "data/CZ/sites.json",
+    "lazy": true,
+    "bbox": [
+      12.18,
+      48.45,
+      18.88,
+      51.11
+    ]
+  },
+  {
+    "code": "EE",
+    "name": "Estland",
+    "file": "data/EE/sites.json",
+    "lazy": true,
+    "bbox": [
+      22.4,
+      57.59,
+      28.39,
+      59.67
+    ]
+  },
+  {
+    "code": "FI",
+    "name": "Finnland",
+    "file": "data/FI/sites.json",
+    "lazy": true,
+    "bbox": [
+      19.71,
+      59.72,
+      30.21,
+      69.11
+    ]
+  },
+  {
+    "code": "FR",
+    "name": "Frankreich",
+    "file": "data/FR/sites.json",
+    "lazy": true,
+    "bbox": [
+      -4.96,
+      -21.52,
+      55.84,
+      51.22
+    ]
+  },
+  {
+    "code": "GB",
+    "name": "Großbritannien",
+    "file": "data/GB/sites.json",
+    "lazy": true,
+    "bbox": [
+      -7.84,
+      50.03,
+      1.93,
+      58.66
+    ]
+  },
+  {
+    "code": "GR",
+    "name": "Griechenland",
+    "file": "data/GR/sites.json",
+    "lazy": true,
+    "bbox": [
+      19.51,
+      34.85,
+      28.44,
+      41.7
+    ]
+  },
+  {
+    "code": "HR",
+    "name": "Kroatien",
+    "file": "data/HR/sites.json",
+    "lazy": true,
+    "bbox": [
+      13.4,
+      42.74,
+      18.26,
+      46.59
+    ]
+  },
+  {
+    "code": "HU",
+    "name": "Ungarn",
+    "file": "data/HU/sites.json",
+    "lazy": true,
+    "bbox": [
+      16.38,
+      45.65,
+      22.58,
+      48.61
+    ]
+  },
+  {
+    "code": "IE",
+    "name": "Irland",
+    "file": "data/IE/sites.json",
+    "lazy": true,
+    "bbox": [
+      -10.48,
+      51.33,
+      -5.85,
+      55.15
+    ]
+  },
+  {
+    "code": "IT",
+    "name": "Italien",
+    "file": "data/IT/sites.json",
+    "lazy": true,
+    "bbox": [
+      6.51,
+      37.35,
+      18.36,
+      47.21
+    ]
+  },
+  {
+    "code": "LT",
+    "name": "Litauen",
+    "file": "data/LT/sites.json",
+    "lazy": true,
+    "bbox": [
+      21.18,
+      54.06,
+      25.61,
+      56.44
+    ]
+  },
+  {
+    "code": "LV",
+    "name": "Lettland",
+    "file": "data/LV/sites.json",
+    "lazy": true,
+    "bbox": [
+      22.82,
+      56.31,
+      27.55,
+      57.58
+    ]
+  },
+  {
+    "code": "NO",
+    "name": "Norwegen",
+    "file": "data/NO/sites.json",
+    "lazy": true,
+    "bbox": [
+      4.64,
+      57.83,
+      31.31,
+      71.24
+    ]
+  },
+  {
+    "code": "PL",
+    "name": "Polen",
+    "file": "data/PL/sites.json",
+    "lazy": true,
+    "bbox": [
+      14.36,
+      49.1,
+      23.43,
+      54.75
+    ]
+  },
+  {
+    "code": "RO",
+    "name": "Rumänien",
+    "file": "data/RO/sites.json",
+    "lazy": true,
+    "bbox": [
+      20.56,
+      43.7,
+      28.83,
+      48.0
+    ]
+  },
+  {
+    "code": "SE",
+    "name": "Schweden",
+    "file": "data/SE/sites.json",
+    "lazy": true,
+    "bbox": [
+      10.97,
+      55.18,
+      24.32,
+      68.63
+    ]
+  },
+  {
+    "code": "SK",
+    "name": "Slowakei",
+    "file": "data/SK/sites.json",
+    "lazy": true,
+    "bbox": [
+      16.79,
+      47.56,
+      22.18,
+      49.64
+    ]
   }
 ]
