@@ -277,5 +277,17 @@
       22.18,
       49.64
     ]
+  },
+  {
+    "code": "ES",
+    "name": "Spanien",
+    "file": "data/ES/sites.json",
+    "lazy": true,
+    "bbox": [
+      -8.95,
+      35.94,
+      3.58,
+      43.78
+    ]
   }
 ]
