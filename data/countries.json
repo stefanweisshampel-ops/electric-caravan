@@ -1,5 +1,41 @@
 [
-  { "code": "DE", "name": "Deutschland", "file": "data/DE/sites.json" },
-  { "code": "NL", "name": "Niederlande", "file": "data/NL/sites.json" },
-  { "code": "DK", "name": "Dänemark", "file": "data/DK/sites.json" }
+  {
+    "code": "DE",
+    "name": "Deutschland",
+    "file": "data/DE/sites.json"
+  },
+  {
+    "code": "NL",
+    "name": "Niederlande",
+    "file": "data/NL/sites.json"
+  },
+  {
+    "code": "DK",
+    "name": "Dänemark",
+    "file": "data/DK/sites.json"
+  },
+  {
+    "code": "LU",
+    "name": "Luxemburg",
+    "file": "data/LU/sites.json",
+    "lazy": true,
+    "bbox": [
+      5.81,
+      49.33,
+      6.69,
+      50.38
+    ]
+  },
+  {
+    "code": "SI",
+    "name": "Slowenien",
+    "file": "data/SI/sites.json",
+    "lazy": true,
+    "bbox": [
+      13.54,
+      45.33,
+      16.65,
+      46.81
+    ]
+  }
 ]
