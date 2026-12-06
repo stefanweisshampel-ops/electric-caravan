@@ -84,7 +84,7 @@ for t in tars:
             best = p if best is None else min(best, p)
         if best is not None:
             break
-    if best is not None and 0.10 <= best <= 2.0:
+    if best is not None and 0.20 <= best <= 2.0:  # darunter meist Zusatzpreis neben Zeitpreis
         tar_price[t['id']] = round(best, 2)
 
 cand = []
