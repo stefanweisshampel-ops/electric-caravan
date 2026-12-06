@@ -53,7 +53,9 @@ def count_of(v):
 
 DC = ('type2_combo', 'chademo', 'tesla_supercharger_ccs', 'tesla_supercharger', 'mcs')
 TRUCK_RE = re.compile(r'milence|lastbil|truck|\blkw\b|lkw[- ]|e-?lkw|nutzfahrzeug|schwerverkehr', re.I)
-REST_RE = re.compile(r'rasteplads|motorvejsstation|serviceanl|autohof|rasthof|raststation|raststätte|rastplatz|rastanlage|autobahnstation', re.I)
+REST_RE = re.compile(r'rasteplads|motorvejsstation|serviceanl|autohof|rasthof|raststation|raststätte|rastplatz|rastanlage|autobahnstation'
+                     r'|aire de |area di servizio|area de servicio|área de servi|área de serviço|rastplats|motorway services|\bservices\b|\bmop\b'
+                     r'|miejsce obsługi|odpočívadlo|odpočívka|pihenő|počivališče|odmorište|autogrill|rasthaus', re.I)
 
 def verified(t):
     v = []
@@ -186,7 +188,7 @@ for line in open(os.environ.get('ORTE_FILE', CC + '.txt'), encoding='utf-8'):
     if len(f) < 15 or f[6] != 'P' or f[7] in ('PPLX', 'PPLH', 'PPLQ', 'PPLW'): continue
     name, la, lo, adm1, pop = f[1], float(f[4]), float(f[5]), f[10], int(f[14] or 0)
     if not (BB[1] < la < BB[3] and BB[0] < lo < BB[2]): continue
-    if pop < 300 and f[7] not in ('PPLC', 'PPLA', 'PPLA2', 'PPLA3'): continue  # Kleinstorte weglassen (Dateigröße)
+    if LAZY and pop < 300 and f[7] not in ('PPLC', 'PPLA', 'PPLA2', 'PPLA3'): continue  # Kleinstorte weglassen (Dateigröße bei großen Ländern)
     w = max(1, round(math.sqrt(pop) / 5)) if pop else 1
     if f[7] in ('PPLC', 'PPLA'): w = max(w, 60)
     k = (name, REG.get(adm1, ''))

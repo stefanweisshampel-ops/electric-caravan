@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Holt die DC-Ladestationen eines Landes aus OpenStreetMap (Overpass API).
+# Nur Objekte mit DC-Steckertags: build_osm.py braucht sie ohnehin (ohne DC-Stecker kein Eintrag).
 # Aufruf: tools/overpass_osm.sh <ISO2> <Zieldatei> [Mindestzahl]
 set -u
 CC="$1"; OUT="$2"; MIN="${3:-5}"
 UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
-Q="[out:json][timeout:600];area[\"ISO3166-1\"=\"$CC\"][admin_level=2]->.a;(nwr[\"amenity\"=\"charging_station\"][~\"^socket:(type2_combo|chademo|tesla_supercharger_ccs|tesla_supercharger|mcs)(:output)?\$\"~\".\"](area.a);nwr[\"amenity\"=\"charging_station\"][~\"^(charging_station:output|output)\$\"~\"[0-9]{2,3} ?kW\"](area.a););out center tags meta;"
+Q="[out:json][timeout:600];area[\"ISO3166-1\"=\"$CC\"][admin_level=2]->.a;nwr[\"amenity\"=\"charging_station\"][~\"^socket:(type2_combo|chademo|tesla_supercharger_ccs|tesla_supercharger|mcs)\$\"~\".\"](area.a);out center tags meta;"
 for try in 1 2 3 4 5; do
   for u in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter; do
     if curl -sS --fail --max-time 700 -A "$UA" --data-urlencode "data=$Q" "$u" -o "$OUT.tmp" &&
