@@ -111,7 +111,7 @@ for ev, el in ET.iterparse(src, events=('end',)):
     txt = op + ' | ' + name
     cand.append({
         'lat': lat, 'lon': lon, 'op': op, 'name': name, 'addr': ', '.join(x for x in (street, (pc + ' ' + city).strip()) if x),
-        'kw': kw, 'n': n, 'ccs': any('COMBO' in s.upper() for s in stds), 'cha': 'chademo' in stds, 'mcs': False,
+        'kw': kw, 'n': n, 'ccs': any(s != 'chademo' for s in stds),  # DC mit „Typ 2“ gemeldet = Meldefehler, gemeint ist CCS 'cha': 'chademo' in stds, 'mcs': False,
         'term': bool(pay & CARD), 'h24': h24, 'hours': hours,
         'truck': bool(TRUCK_RE.search(txt)), 'rest': bool(REST_RE.search(txt)), 'price': None, 'since': '',
     })
