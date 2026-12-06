@@ -53,6 +53,8 @@ jobs:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
           MAX_UP: '1.5'
         run: |
+          git config user.name "github-actions[bot]"   # auch für git pull --rebase nötig
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
           curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/admin1.txt" https://download.geonames.org/export/dump/admin1CodesASCII.txt
           L="${{ github.event.inputs.laender }}"; [ -z "$L" ] && L="$LAENDER"
@@ -88,7 +90,7 @@ jobs:
             python3 tools/update_countries.py
             git add data
             if ! git diff --cached --quiet; then
-              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Europa (OSM): $CC aktualisieren" -m "$(cat "$RUNNER_TEMP/r_$CC.md" 2>/dev/null | head -c 3000)"
+              git commit -q -m "Europa (OSM): $CC aktualisieren" -m "$(cat "$RUNNER_TEMP/r_$CC.md" 2>/dev/null | head -c 3000)"
               git pull -q --rebase origin main && git push -q || echo "- $CC: Push fehlgeschlagen" >> "$RUNNER_TEMP/fehler.md"
             fi
             echo "::endgroup::"
