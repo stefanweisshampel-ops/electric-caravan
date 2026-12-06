@@ -555,7 +555,7 @@
   }
   // Weitere Länder (OpenStreetMap): Stationen erst laden, wenn der Kartenausschnitt das Land erreicht,
   // Ortsverzeichnis erst, wenn jemand sucht. So bleibt der Start schnell.
-  let LAZY = [], lazyExtra = {}, lazyPlacesDone = false;
+  let LAZY = [], lazyExtra = {}, lazyPlacesDone = false, V = '';
   const lazyState = {};
   function lazyLoad() {
     if (!mapReady || !LAZY.length) return;
@@ -1281,7 +1281,7 @@
   // ---------- boot ----------
   async function boot() {
     try {
-      const V = '?v=' + (window.GL_VERSION || Date.now());
+      V = '?v=' + (window.GL_VERSION || Date.now());
       // täglich neu laden: der Europa-Workflow trägt neue Länder ohne Versionswechsel ein
       const countries = await fetchJson('data/countries.json' + V + '&d=' + new Date().toISOString().slice(0, 10));
       const day = new Date().toISOString().slice(0, 10);
