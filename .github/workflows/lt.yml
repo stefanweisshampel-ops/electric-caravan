@@ -1,0 +1,86 @@
+# Holt einmal pro Woche (samstags) die litauischen Ladepunkte vom Nationalen Zugangspunkt (Via Lietuva/LAKD,
+# offene DATEX-II-Daten) und baut data/LT/sites.json (tools/build_lt.py).
+name: Litauen (LAKD) aktualisieren
+
+on:
+  schedule:
+    - cron: '53 5 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: reg-lt
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install shapely
+
+      - name: Datei laden
+        run: |
+          curl -sSfL --compressed -A "gespann-lader.de/1.0 (info@gespann-lader.de)" --retry 3 --retry-delay 60 -o "$RUNNER_TEMP/lt.xml" \
+            https://ev.vialietuva.lt/publicdata/EnergyInfrastructureTablePublication
+          ls -l "$RUNNER_TEMP/lt.xml"
+
+      - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
+        id: ne
+        uses: actions/cache@v4
+        with:
+          path: tools/ne
+          key: natural-earth-10m-v1
+      - name: Natural Earth laden
+        if: steps.ne.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/nvkelso/natural-earth-vector "$RUNNER_TEMP/ne"
+          git -C "$RUNNER_TEMP/ne" sparse-checkout set --no-cone /geojson/ne_10m_roads.geojson /geojson/ne_10m_admin_0_countries.geojson
+          mkdir -p tools/ne && cp "$RUNNER_TEMP"/ne/geojson/*.geojson tools/ne/
+
+      - name: Daten bauen
+        run: |
+          # Vergleich nur mit einem früheren LAKD-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
+          if [ -f data/LT/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/LT/sites.json')).get('source')=='lakd' else 1)"; then cp data/LT/sites.json "$RUNNER_TEMP/alt.json"; fi
+          cd tools && python3 build_lt.py "$RUNNER_TEMP/lt.xml" | tee "$RUNNER_TEMP/build.log"
+          cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prüfen
+        id: check
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        run: |
+          set +e
+          python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/LT/sites.json "$RUNNER_TEMP/bericht.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f "$RUNNER_TEMP/bericht.md" ] && cat "$RUNNER_TEMP/bericht.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Übernehmen
+        if: steps.check.outputs.code == '0' || steps.check.outputs.code == '3'
+        run: |
+          python3 tools/update_countries.py
+          git add data/LT/sites.json data/countries.json
+          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Litauen (LAKD) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md")"
+          git pull --rebase origin main
+          git push
+
+      - name: Issue bei Auffälligkeiten
+        if: steps.check.outputs.code == '2' || steps.check.outputs.code == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="Litauen (LAKD): bitte prüfen"
+          [ "${{ steps.check.outputs.code }}" = "2" ] && T="Litauen (LAKD): Update abgebrochen"
+          { cat "$RUNNER_TEMP/bericht.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$T" --body-file "$RUNNER_TEMP/issue.md"
