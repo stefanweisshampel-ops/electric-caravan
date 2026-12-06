@@ -132,3 +132,45 @@ def write(cc, sites, stand, src, license_txt, extra=None):
     print('mit Preis', len(pr), '· Preise €/kWh', pr[::max(1, len(pr) // 10)])
     print('Betreiber', collections.Counter(s['op'] for s in car).most_common(15))
     print(p, os.path.getsize(p))
+
+
+DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+
+
+def merge_hours(intervals):
+    """intervals: [(Wochentag 1–7, von Minute, bis Minute)] → (rund um die Uhr?, Text wie „Mo-Fr 06:00-22:00“).
+    Stückweise gemeldete Tage (00:00–06:59, 07:00–23:59) werden zusammengefügt; 21:59 gilt als 22:00."""
+    day = collections.defaultdict(list)
+    for d, b, e in intervals:
+        if not 1 <= d <= 7:
+            continue
+        if e == 0 or e >= 1439:
+            e = 1440
+        elif e % 60 == 59:
+            e += 1
+        if e > b:
+            day[d].append((b, e))
+    if not day:
+        return False, ''
+    merged = {}
+    for d, iv in day.items():
+        out = []
+        for b, e in sorted(iv):
+            if out and b <= out[-1][1] + 1:
+                out[-1] = (out[-1][0], max(out[-1][1], e))
+            else:
+                out.append((b, e))
+        merged[d] = tuple(out)
+    if all(merged.get(d) == ((0, 1440),) for d in range(1, 8)):
+        return True, ''
+    fmt = lambda m: '%02d:%02d' % divmod(m, 60)
+    groups = collections.OrderedDict()
+    for d in range(1, 8):
+        if d in merged:
+            groups.setdefault(merged[d], []).append(d)
+
+    def days(ds):
+        if len(ds) > 2 and ds == list(range(ds[0], ds[-1] + 1)):
+            return DAYS[ds[0] - 1] + '-' + DAYS[ds[-1] - 1]
+        return ','.join(DAYS[d - 1] for d in ds)
+    return False, '; '.join(days(ds) + ' ' + ','.join(fmt(b) + '-' + fmt(e) for b, e in iv) for iv, ds in groups.items())
