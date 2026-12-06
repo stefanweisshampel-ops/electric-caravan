@@ -559,13 +559,12 @@
   const lazyState = {};
   function lazyLoad() {
     if (!mapReady || !LAZY.length) return;
-    const b = map.getBounds(), z = map.getZoom();
+    const b = map.getBounds();
     LAZY.forEach((c) => {
       if (lazyState[c.code]) return;
       const [w, so, e, n] = c.bbox;
       if (b.getWest() > e || b.getEast() < w || b.getSouth() > n || b.getNorth() < so) return;
-      // Auf der Europa-Übersicht nur Länder laden, die einen nennenswerten Teil des Ausschnitts ausmachen
-      if (z < 4.5) return;
+      // auch auf der Übersicht laden: alle nachgeladenen Länder zusammen sind gepackt nur ~0,3 MB (graue Punkte überall)
       lazyState[c.code] = 'laden';
       fetchJson(c.file + V + '&d=' + new Date().toISOString().slice(0, 7), 60000).then((d) => {
         lazyState[c.code] = 'da';
