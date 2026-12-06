@@ -88,16 +88,48 @@ def hours_of(oh):
     """Leere Liste oder 7 × 00:00–23:59 = rund um die Uhr."""
     if not oh:
         return True, ''
-    full = {o.get('weekday') for o in oh if (o.get('from_time') or '')[:5] == '00:00' and (o.get('to_time') or '')[:5] in ('23:59', '24:00', '00:00')}
-    if full >= set(range(1, 8)):
-        return True, ''
-    by = collections.defaultdict(list)
+    # Viele Betreiber melden den Tag in Stücken (00:00–06:59, 07:00–21:59, 22:00–23:59 …):
+    # je Wochentag zusammenfügen, dann prüfen, ob jeder Tag lückenlos abgedeckt ist.
+    def mins(t):
+        h, m = (t or '')[:5].split(':')
+        return int(h) * 60 + int(m)
+    day = collections.defaultdict(list)
     for o in oh:
         try:
-            by[((o.get('from_time') or '')[:5], (o.get('to_time') or '')[:5])].append(int(o.get('weekday')))
+            d, b, e = int(o.get('weekday')), mins(o.get('from_time')), mins(o.get('to_time'))
         except (TypeError, ValueError):
-            pass
-    return False, '; '.join(','.join(DAYS[d - 1] for d in sorted(ds) if 1 <= d <= 7) + ' ' + b + '-' + e for (b, e), ds in by.items())
+            continue
+        if not 1 <= d <= 7:
+            continue
+        if e == 0 or e >= 1439:
+            e = 1440
+        elif e % 60 == 59:
+            e += 1                      # 21:59 meint „bis 22:00“
+        if e > b:
+            day[d].append((b, e))
+    merged = {}
+    for d, iv in day.items():
+        out = []
+        for b, e in sorted(iv):
+            if out and b <= out[-1][1] + 1:
+                out[-1] = (out[-1][0], max(out[-1][1], e))
+            else:
+                out.append((b, e))
+        merged[d] = tuple(out)
+    if not merged:
+        return True, ''
+    if all(merged.get(d) == ((0, 1440),) for d in range(1, 8)):
+        return True, ''
+    fmt = lambda m: '%02d:%02d' % divmod(m, 60)
+    groups = collections.OrderedDict()
+    for d in range(1, 8):
+        if d in merged:
+            groups.setdefault(merged[d], []).append(d)
+    def days(ds):
+        if len(ds) > 2 and ds == list(range(ds[0], ds[-1] + 1)):
+            return DAYS[ds[0] - 1] + '-' + DAYS[ds[-1] - 1]
+        return ','.join(DAYS[d - 1] for d in ds)
+    return False, '; '.join(days(ds) + ' ' + ','.join(fmt(b) + '-' + fmt(e) for b, e in iv) for iv, ds in groups.items())
 
 cand = []
 for pid, a in acc.items():
