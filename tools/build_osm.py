@@ -187,7 +187,7 @@ REG = {}
 for line in open(os.environ.get('ADM1_FILE', 'admin1CodesASCII.txt'), encoding='utf-8'):
     f = line.rstrip('\n').split('\t')
     if f[0].startswith(CC + '.'): REG[f[0].split('.', 1)[1]] = f[1]
-best = {}
+best, ascii_of = {}, {}
 for line in open(os.environ.get('ORTE_FILE', CC + '.txt'), encoding='utf-8'):
     f = line.rstrip('\n').split('\t')
     if len(f) < 15 or f[6] != 'P' or f[7] in ('PPLX', 'PPLH', 'PPLQ', 'PPLW'): continue
@@ -199,6 +199,7 @@ for line in open(os.environ.get('ORTE_FILE', CC + '.txt'), encoding='utf-8'):
     k = (name, REG.get(adm1, ''))
     if k not in best or w > best[k][4]:
         best[k] = [name, REG.get(adm1, ''), round(la, 4), round(lo, 4), w]
+        if f[2] and f[2] != name: ascii_of[name] = f[2]  # ASCII-Name (z. B. Krakow) für die Aliasliste
 places = sorted(best.values(), key=lambda p: -p[4])
 # amtliche bzw. deutsche Namen zusätzlich, damit die Suche sie findet
 RENAME = {'Århus': 'Aarhus'}
@@ -215,7 +216,7 @@ ALIAS = {'Copenhagen': ['København', 'Kopenhagen'], 'Helsingør': ['Helsingör'
 for p in places:
     if p[0] in RENAME: p[0] = RENAME[p[0]]
 for p in list(places):
-    for a in ALIAS.get(p[0], []):
+    for a in ALIAS.get(p[0], []) or ALIAS.get(ascii_of.get(p[0], ''), []):
         if not any(q[0] == a for q in places): places.append([a, p[1], p[2], p[3], p[4]])
 places.sort(key=lambda p: -p[4])
 

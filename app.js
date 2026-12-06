@@ -1281,8 +1281,8 @@
   async function boot() {
     try {
       V = '?v=' + (window.GL_VERSION || Date.now());
-      // täglich neu laden: der Europa-Workflow trägt neue Länder ohne Versionswechsel ein
-      const countries = await fetchJson('data/countries.json' + V + '&d=' + new Date().toISOString().slice(0, 10));
+      // regelmäßig neu laden: der Europa-Workflow trägt neue Länder ohne Versionswechsel ein
+      const countries = await fetchJson('data/countries.json' + V + '&d=' + new Date().toISOString().slice(0, 13));  // stündlich: Datei ist nur ~2 KB
       const day = new Date().toISOString().slice(0, 10);
       const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz] = await Promise.all([
         Promise.all(countries.filter((c) => !c.lazy).map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
