@@ -145,6 +145,10 @@ for pid, a in acc.items():
         name = ''
     h24, hours = hours_of(pool.get('operating_hours'))
     street = clean(pool.get('street')) + ((' ' + clean(pool.get('house_number'))) if pool.get('house_number') else '')
+    addr = ', '.join(x for x in (street, (clean(pool.get('postal_code')) + ' ' + clean(pool.get('city'))).strip()) if x)
+    sq = lambda x: re.sub(r'[^0-9a-ząćęłńóśźż]', '', x.lower())
+    if name and (sq(name) == sq(addr) or sq(name) == sq(street)):
+        name = ''                       # „Name“ ist nur die Adresse: dann Betreiber als Titel
     text = op + ' | ' + name
     cand.append({
         'lat': lat, 'lon': lon, 'op': op, 'name': name[:80], 'kw': a['kw'], 'n': a['n'],
@@ -152,7 +156,7 @@ for pid, a in acc.items():
         'term': 4 in a['pay'], 'h24': h24, 'hours': hours,
         'truck': bool(a['ifs'] & MCS and not a['ifs'] & (CCS | CHADEMO)) or bool(TRUCK_RE.search(text)),
         'rest': bool(REST_RE.search(text)),
-        'addr': ', '.join(x for x in (street, (clean(pool.get('postal_code')) + ' ' + clean(pool.get('city'))).strip()) if x),
+        'addr': addr,
         'price': round(min(a['prices']) / EUR_PLN, 2) if a['prices'] else None,
     })
 print('EIPA: Betreiber', len(ops), '· Standorte', len(pools), '· DC ab', MIN_KW, 'kW:', len(cand), '· EUR/PLN', EUR_PLN, '· Stand', STAND)
