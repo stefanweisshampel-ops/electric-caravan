@@ -1,6 +1,6 @@
 """Baut die Ladesäulendaten eines Landes aus OpenStreetMap (Gespann-Lader).
 
-Allgemeine Fassung von build_dk.py für alle Länder ohne amtliche offene Daten.
+Für alle Länder ohne amtliche offene Daten (Dänemark eingeschlossen).
 Aufruf:   python3 build_osm.py <ISO2>          (z. B. PL)
 Eingabe:  OSM_FILE (Overpass: DC-Ladestationen im Land), ORTE_FILE (GeoNames <ISO2>.txt),
           ADM1_FILE (GeoNames admin1CodesASCII.txt), ne/*.geojson (Natural Earth 10m)

@@ -62,7 +62,7 @@ def main(old_p, new_p, rep_p):
     new = json.load(open(new_p, encoding='utf-8'))
     if n_places(new_p, new) < 20:  # jedes Land braucht ein Ortsverzeichnis für die Suche
         open(rep_p, 'w', encoding='utf-8').write('**Abgebrochen:** Ortsverzeichnis fehlt oder ist zu klein (Feld "places"). '
-                                                 'Ortsnamen aus GeoNames einbinden wie in build_nl.py/build_dk.py.\n')
+                                                 'Ortsnamen aus GeoNames einbinden wie in build_nl.py/build_osm.py.\n')
         return 2
     global CC
     CC = new.get('country', 'DE')
