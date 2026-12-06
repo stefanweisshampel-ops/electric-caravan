@@ -1,5 +1,5 @@
 # Holt einmal im Monat die DC-Schnelllader der Länder ohne amtliche offene Daten aus
-# OpenStreetMap (ODbL) und baut data/<CC>/sites.json (+ orte.json) mit tools/build_osm.py.
+# OpenStreetMap (ODbL). Polen kommt aus dem amtlichen Register EIPA (pl.yml), und baut data/<CC>/sites.json (+ orte.json) mit tools/build_osm.py.
 # Länder nacheinander mit Pausen, um die Overpass-Server zu schonen. Jedes Land wird einzeln
 # mit tools/register_update.py geprüft; auffällige Länder bleiben beim alten Stand (Issue).
 name: Europa (OpenStreetMap) aktualisieren
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
-      LAENDER: "DK PL CZ SK HU SI HR BE LU IT ES PT SE NO FI IE GB CH FR RO BG GR EE LV LT"
+      LAENDER: "DK CZ SK HU SI HR BE LU IT ES PT SE NO FI IE GB CH FR RO BG GR EE LV LT"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

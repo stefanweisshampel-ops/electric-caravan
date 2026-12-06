@@ -1,0 +1,98 @@
+# Holt zweimal pro Woche die polnischen Ladepunkte aus dem amtlichen Register EIPA (UDT)
+# und baut data/PL/sites.json (tools/build_pl.py). Zugang über das Secret EIPA_TOKEN.
+# Regelmäßiger Abruf ist Pflicht: EIPA löscht Konten ohne Abruf in 30 Tagen.
+name: Polen (EIPA) aktualisieren
+
+on:
+  schedule:
+    - cron: '47 4 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: eipa-pl
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install shapely
+
+      - name: EIPA-Daten und EZB-Kurs laden
+        env:
+          EIPA_TOKEN: ${{ secrets.EIPA_TOKEN }}
+        run: |
+          if [ -z "$EIPA_TOKEN" ]; then echo "::error::Secret EIPA_TOKEN fehlt (Repo-Einstellungen → Secrets and variables → Actions)"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/eipa"
+          UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
+          # höchstens 10 Abrufe je Datei und Stunde erlaubt – hier je Datei genau einer
+          for f in operator pool station point dynamic; do
+            curl -sSfL -A "$UA" --retry 2 --retry-delay 30 -o "$RUNNER_TEMP/eipa/$f.json" "https://eipa.udt.gov.pl/reader/export-data/$f/$EIPA_TOKEN"
+            python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(sys.argv[1].split('/')[-1],len(d['data']))" "$RUNNER_TEMP/eipa/$f.json"
+          done
+          R=$(curl -sSfL --retry 3 https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml | python3 -c "import sys,re;m=re.search(r\"currency='PLN' rate='([0-9.]+)'\",sys.stdin.read());print(m.group(1) if m else '')")
+          echo "EUR/PLN laut EZB: ${R:-unbekannt}"
+          echo "EUR_PLN=$R" >> "$GITHUB_ENV"
+
+      - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
+        id: ne
+        uses: actions/cache@v4
+        with:
+          path: tools/ne
+          key: natural-earth-10m-v1
+      - name: Natural Earth laden
+        if: steps.ne.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/nvkelso/natural-earth-vector "$RUNNER_TEMP/ne"
+          git -C "$RUNNER_TEMP/ne" sparse-checkout set --no-cone /geojson/ne_10m_roads.geojson /geojson/ne_10m_admin_0_countries.geojson
+          mkdir -p tools/ne && cp "$RUNNER_TEMP"/ne/geojson/*.geojson tools/ne/
+
+      - name: Daten bauen
+        env:
+          EIPA_DIR: ${{ runner.temp }}/eipa
+        run: |
+          # Vergleich nur mit einem früheren EIPA-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
+          if [ -f data/PL/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/PL/sites.json')).get('source')=='eipa' else 1)"; then cp data/PL/sites.json "$RUNNER_TEMP/alt.json"; fi
+          cd tools && python3 build_pl.py | tee "$RUNNER_TEMP/build.log"
+          cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prüfen
+        id: check
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        run: |
+          set +e
+          python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/PL/sites.json "$RUNNER_TEMP/bericht.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f "$RUNNER_TEMP/bericht.md" ] && cat "$RUNNER_TEMP/bericht.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Übernehmen
+        if: steps.check.outputs.code == '0' || steps.check.outputs.code == '3'
+        run: |
+          git add data/PL/sites.json
+          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Polen (EIPA) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md")"
+          git pull --rebase origin main
+          git push
+
+      - name: Issue bei Auffälligkeiten
+        if: steps.check.outputs.code == '2' || steps.check.outputs.code == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="Polen (EIPA): bitte prüfen"
+          [ "${{ steps.check.outputs.code }}" = "2" ] && T="Polen (EIPA): Update abgebrochen"
+          { cat "$RUNNER_TEMP/bericht.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$T" --body-file "$RUNNER_TEMP/issue.md"
