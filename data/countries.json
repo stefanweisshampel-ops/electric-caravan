@@ -289,5 +289,17 @@
       3.58,
       43.78
     ]
+  },
+  {
+    "code": "PT",
+    "name": "Portugal",
+    "file": "data/PT/sites.json",
+    "lazy": true,
+    "bbox": [
+      -9.68,
+      36.81,
+      -6.07,
+      42.31
+    ]
   }
 ]
