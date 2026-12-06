@@ -88,6 +88,12 @@
   let HIDs = null, HID = new Set();
   function hidden() { if (HIDs !== F.hide) { HIDs = F.hide; HID = new Set(F.hide ? F.hide.split(',') : []); } return HID; }
   let sites = [], places = [], axes = {}, MW = [], STAND = {}, PSTAND = '';
+  // Länder aus amtlichen Registern: Quelle (Spalte 14) → Angabe in Detailansicht und Infobereich
+  const REG = {
+    eipa: { de: 'amtliches Register EIPA, Urząd Dozoru Technicznego (Polen)', en: 'official register EIPA, Urząd Dozoru Technicznego (Poland)', price: true },
+    mpo: { de: 'amtliches Verzeichnis öffentlicher Ladestationen des tschechischen Industrieministeriums (MPO)', en: 'official list of public charging stations of the Czech Ministry of Industry and Trade (MPO)' },
+    dgt: { de: 'Nationaler Zugangspunkt Spanien (DGT, Daten des Energieministeriums MITECO)', en: 'Spanish National Access Point (DGT, data from the energy ministry MITECO)' },
+  };
   const grid = new Map();
   const siteByKey = new Map();
   const AS = new Set();
@@ -125,11 +131,12 @@
         padhoc: r[13] != null ? r[13] : null,  // NL: Ad-hoc-Preis €/kWh laut NDW
         osm: r[14] === 'osm',
         eipa: r[14] === 'eipa',  // Polen: amtliches Register EIPA
+        src: r[14] || '',
         zusatz: r[14] === 'zusatz' ? (d.meta || [])[r[2]] || {} : null,  // DE: Ladepark außerhalb des Registers (data/DE/zusatz.json)  // NL: Tesla-Supercharger aus OpenStreetMap
       };
       s.key = keyOf(cc, s.lat, s.lon);
       const parts = s.addr.split(', ');
-      s.city = (parts[parts.length - 1] || '').replace(/^\d{4}\s?[A-Z]{2}\s+|^\d{4,5}\s*/, '');  // DE/AT 12345, NL 1234 AB
+      s.city = (parts[parts.length - 1] || '').replace(/^\d{4}\s?[A-Z]{2}\s+|^\d{3}\s\d{2}\s+|^\d{2}-\d{3}\s+|^\d{4,5}\s*/, '');  // DE/AT 12345, NL 1234 AB, CZ 123 45, PL 12-345
       s.search = norm(s.op + ' ' + s.name);
       siteByKey.set(s.key, s);
       const c = cellOf(s.lat, s.lon);
@@ -600,8 +607,8 @@
     if (AT_KEY) lines.push('<b>' + L('Österreich:', 'Austria:') + '</b> ' + L('live aus dem Ladestellenverzeichnis der E-Control, wird beim Hineinzoomen geladen.', 'live from the E-Control charging point register, loaded when you zoom in.'));
     if (STAND.NL) lines.push('<b>' + L('Niederlande:', 'Netherlands:') + '</b> ' + L('offene Daten der NDW (CC0)', 'NDW open data (CC0)') +
       (sites.some((x) => x.cc === 'NL' && x.osm) ? L(', einzelne Tesla-Supercharger aus OpenStreetMap', ', some Tesla Superchargers from OpenStreetMap') : '') + L(', mit Ad-hoc-Preisen, Stand ', ', with ad hoc prices, as of ') + d(STAND.NL) + '.');
-    lazy.filter((c) => c.src === 'eipa').forEach((c) => lines.push('<b>' + esc(cname(c)) + ':</b> ' +
-      L('amtliches Register EIPA (Urząd Dozoru Technicznego), mit Ad-hoc-Preisen, aus Złoty umgerechnet, Stand ', 'official register EIPA (Urząd Dozoru Technicznego), with ad hoc prices converted from złoty, as of ') + d(c.stand) + '.'));
+    lazy.filter((c) => REG[c.src]).sort((a, b) => cname(a).localeCompare(cname(b), L('de', 'en'))).forEach((c) => lines.push('<b>' + esc(cname(c)) + ':</b> ' +
+      L(REG[c.src].de, REG[c.src].en) + (c.src === 'eipa' ? L(', mit Ad-hoc-Preisen, aus Złoty umgerechnet', ', with ad hoc prices converted from złoty') : '') + L(', Stand ', ', as of ') + d(c.stand) + '.'));
     const osm = lazy.filter((c) => (c.src || 'osm') === 'osm');
     if (STAND.DK) osm.unshift({ code: 'DK', name: 'Dänemark', stand: STAND.DK });
     if (osm.length) {
@@ -1168,7 +1175,7 @@
         : truckPkw(s) ? '<div class="note opok"><b>' + L('Lkw-Ladepark mit Durchfahrtsbuchten.', 'Truck charging park with drive-through bays.') + '</b> ' + L('Pkw sind hier zugelassen. Wo ein Sattelzug durchfährt, passt in aller Regel auch ein Gespann. Das ist eine Einschätzung von Gespann-Lader, keine Angabe des Betreibers. Je nach Auto reicht das Kabel nicht ganz bis zum Ladeanschluss. ', 'Cars are allowed here. Where an articulated lorry fits through, a car with trailer usually does too. This is an assessment by Gespann-Lader, not an operator statement. Depending on the car, the cable may not quite reach the charging port. ') + (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Bitte bestätigen!', 'Please confirm!')) + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
       (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
-      (s.eipa ? '<div class="note">' + L('Stationsdaten: amtliches Register EIPA, Urząd Dozoru Technicznego (Polen), Stand ', 'Station data: official register EIPA, Urząd Dozoru Technicznego (Poland), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.zusatz ? '<div class="note">' + L('Dieser Ladepark steht noch nicht im Ladesäulenregister. Angaben: ', 'This charging park is not yet in the official register. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : (s.cc === 'DK' || (s.osm && s.cc !== 'NL')) ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da dieser Standort in den NDW-Daten fehlt. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as this site is missing from the NDW data. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
+      (REG[s.src] ? '<div class="note">' + L('Stationsdaten: ', 'Station data: ') + L(REG[s.src].de, REG[s.src].en) + L(', Stand ', ', as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.zusatz ? '<div class="note">' + L('Dieser Ladepark steht noch nicht im Ladesäulenregister. Angaben: ', 'This charging park is not yet in the official register. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : (s.cc === 'DK' || (s.osm && s.cc !== 'NL')) ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da dieser Standort in den NDW-Daten fehlt. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as this site is missing from the NDW data. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
       L('Ob man mit Anhänger durchfahren kann, melden die Betreiber bisher kaum – die Bewertungen stammen von Nutzerinnen und Nutzern.', 'Operators rarely say whether you can drive through with a trailer – the ratings come from users.') + '</div></div>' + legalHtml;
     body.dataset.site = String(s.i);
     body.scrollTop = keepScroll;

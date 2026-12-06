@@ -1,0 +1,92 @@
+# Baut data/CZ/sites.json aus dem amtlichen Verzeichnis öffentlicher Ladestationen des tschechischen
+# Industrieministeriums (MPO, monatliche XLSX-Datei, tools/build_cz.py).
+# Start von Hand mit der Adresse der aktuellen Datei. Die Seite des MPO erlaubt in robots.txt keine
+# automatischen Abrufe, deshalb (noch) kein Zeitplan, bis das MPO einen regelmäßigen Abruf erlaubt.
+name: Tschechien (MPO) aktualisieren
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Adresse der XLSX-Datei (Seite „Seznam veřejně přístupných dobíjecích stanic“ beim MPO)'
+        required: true
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: mpo-cz
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install shapely openpyxl
+
+      - name: Datei laden
+        env:
+          URL: ${{ github.event.inputs.url }}
+        run: |
+          case "$URL" in https://mpo.gov.cz/*.xlsx|https://www.mpo.gov.cz/*.xlsx) ;; *) echo "::error::Nur XLSX-Dateien von mpo.gov.cz"; exit 1;; esac
+          curl -sSfL -A "gespann-lader.de/1.0 (info@gespann-lader.de)" --retry 2 -o "$RUNNER_TEMP/cz.xlsx" "$URL"
+          ls -l "$RUNNER_TEMP/cz.xlsx"
+
+      - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
+        id: ne
+        uses: actions/cache@v4
+        with:
+          path: tools/ne
+          key: natural-earth-10m-v1
+      - name: Natural Earth laden
+        if: steps.ne.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/nvkelso/natural-earth-vector "$RUNNER_TEMP/ne"
+          git -C "$RUNNER_TEMP/ne" sparse-checkout set --no-cone /geojson/ne_10m_roads.geojson /geojson/ne_10m_admin_0_countries.geojson
+          mkdir -p tools/ne && cp "$RUNNER_TEMP"/ne/geojson/*.geojson tools/ne/
+
+      - name: Daten bauen
+        run: |
+          # Vergleich nur mit einem früheren MPO-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
+          if [ -f data/CZ/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/CZ/sites.json')).get('source')=='mpo' else 1)"; then cp data/CZ/sites.json "$RUNNER_TEMP/alt.json"; fi
+          cd tools && python3 build_cz.py "$RUNNER_TEMP/cz.xlsx" | tee "$RUNNER_TEMP/build.log"
+          cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prüfen
+        id: check
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        run: |
+          set +e
+          python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/CZ/sites.json "$RUNNER_TEMP/bericht.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          [ -f "$RUNNER_TEMP/bericht.md" ] && cat "$RUNNER_TEMP/bericht.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+
+      - name: Übernehmen
+        if: steps.check.outputs.code == '0' || steps.check.outputs.code == '3'
+        run: |
+          python3 tools/update_countries.py
+          git add data/CZ/sites.json data/countries.json
+          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Tschechien (MPO) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md")"
+          git pull --rebase origin main
+          git push
+
+      - name: Issue bei Auffälligkeiten
+        if: steps.check.outputs.code == '2' || steps.check.outputs.code == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          T="Tschechien (MPO): bitte prüfen"
+          [ "${{ steps.check.outputs.code }}" = "2" ] && T="Tschechien (MPO): Update abgebrochen"
+          { cat "$RUNNER_TEMP/bericht.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$T" --body-file "$RUNNER_TEMP/issue.md"
