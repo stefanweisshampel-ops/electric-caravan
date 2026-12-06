@@ -84,21 +84,17 @@ jobs:
             else
               echo "- $CC: Daten nicht geladen oder Fehler beim Bauen" >> "$RUNNER_TEMP/fehler.md"
             fi
+            # nach jedem Land sichern: ein späterer Abbruch (Zeitlimit) verwirft so nichts
+            python3 tools/update_countries.py
+            git add data
+            if ! git diff --cached --quiet; then
+              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Europa (OSM): $CC aktualisieren" -m "$(cat "$RUNNER_TEMP/r_$CC.md" 2>/dev/null | head -c 3000)"
+              git pull -q --rebase origin main && git push -q || echo "- $CC: Push fehlgeschlagen" >> "$RUNNER_TEMP/fehler.md"
+            fi
             echo "::endgroup::"
             sleep 30
           done
           cat "$RUNNER_TEMP/bericht.md" "$RUNNER_TEMP/fehler.md" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Übernehmen
-        run: |
-          python3 tools/update_countries.py
-          git add data
-          if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Europa (OSM) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md" | head -c 60000)"
-          git pull --rebase origin main
-          git push
 
       - name: Issue bei Problemen
         if: always()
