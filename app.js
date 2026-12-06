@@ -562,19 +562,23 @@
     if (!mapReady || !LAZY.length) return;
     const b = map.getBounds();
     LAZY.forEach((c) => {
-      if (lazyState[c.code]) return;
       const [w, so, e, n] = c.bbox;
       if (b.getWest() > e || b.getEast() < w || b.getSouth() > n || b.getNorth() < so) return;
       // auch auf der Übersicht laden: alle nachgeladenen Länder zusammen sind gepackt nur ~0,3 MB (graue Punkte überall)
-      lazyState[c.code] = 'laden';
-      fetchJson(c.file + V + '&d=' + new Date().toISOString().slice(0, 7), 60000).then((d) => {
-        lazyState[c.code] = 'da';
-        decodeCountry(c.code, Object.assign({}, d, { places: [] }), lazyExtra.removed || new Set());
-        applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList);
-        applyStats(lastStats); if (lastMine) applyMine(lastMine);
-        redrawMarkers(); if (!detail && !route) renderList();
-      }, () => { lazyState[c.code] = null; });
+      loadLazy(c);
     });
+  }
+  const lazyPromise = {};
+  function loadLazy(c) {
+    if (lazyPromise[c.code]) return lazyPromise[c.code];
+    lazyState[c.code] = 'laden';
+    return (lazyPromise[c.code] = fetchJson(c.file + V + '&d=' + new Date().toISOString().slice(0, 7), 60000).then((d) => {
+      lazyState[c.code] = 'da';
+      decodeCountry(c.code, Object.assign({}, d, { places: [] }), lazyExtra.removed || new Set());
+      applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList);
+      applyStats(lastStats); if (lastMine) applyMine(lastMine);
+      redrawMarkers(); if (!detail && !route) renderList();
+    }, () => { lazyState[c.code] = null; delete lazyPromise[c.code]; }));
   }
   function lazyPlaces() {
     if (lazyPlacesDone) return;
@@ -985,6 +989,9 @@
     const sm = /^s=([A-Z]{2}-[-0-9.]+_[-0-9.]+)$/.exec(h);
     if (sm && siteByKey.has(sm[1])) {
       openDetail(siteByKey.get(sm[1]), true);
+    } else if (sm && LAZY.some((c) => c.code === sm[1].slice(0, 2))) {  // geteilte Station in einem nachgeladenen Land
+      const c = LAZY.find((x) => x.code === sm[1].slice(0, 2));
+      loadLazy(c).then(() => { const x = siteByKey.get(sm[1]); if (x) openDetail(x, true); });
     } else if (sm && /^AT-/.test(sm[1])) {  // geteilte Station in Österreich: erst bei der E-Control nachladen
       const [la, lo] = sm[1].slice(3).split('_').map(Number);
       atFetch(la, lo, true).then(() => { const x = siteByKey.get(sm[1]); if (x) openDetail(x, true); else if (mapReady) map.easeTo({ center: [lo, la], zoom: 14 }); });
