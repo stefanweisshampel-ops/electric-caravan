@@ -556,7 +556,7 @@
   }
   // Weitere Länder (OpenStreetMap): Stationen erst laden, wenn der Kartenausschnitt das Land erreicht,
   // Ortsverzeichnis erst, wenn jemand sucht. So bleibt der Start schnell.
-  let LAZY = [], lazyExtra = {}, lazyPlacesDone = false, V = '';
+  let LAZY = [], COUNTRIES = [], lazyExtra = {}, lazyPlacesDone = false, V = '';
   const lazyState = {};
   function lazyLoad() {
     if (!mapReady || !LAZY.length) return;
@@ -579,6 +579,38 @@
       applyStats(lastStats); if (lastMine) applyMine(lastMine);
       redrawMarkers(); if (!detail && !route) renderList();
     }, () => { lazyState[c.code] = null; delete lazyPromise[c.code]; }));
+  }
+  // Infobereich: Datenstand und Quellen je Land. Nachgeladene Länder bringen Anzahl, Stand und Quelle
+  // in countries.json mit, damit hier alle Länder stehen, auch bevor die Karte dorthin zeigt.
+  function renderStand(countries) {
+    const d = (x) => esc(String(x || '').split('-').reverse().join('.'));
+    const lazy = (countries || []).filter((c) => c.lazy);
+    const lazyCC = new Set(lazy.map((c) => c.code));
+    let dn = null;
+    try { dn = new Intl.DisplayNames([L('de', 'en')], { type: 'region' }); } catch (e) { /* alter Browser */ }
+    const cname = (c) => (dn && dn.of(c.code)) || c.name || c.code;
+    const n = sites.filter((s) => !isTruckOnly(s) && !lazyCC.has(s.cc)).length + lazy.reduce((a, c) => a + (c.n || 0), 0);
+    const nLand = (countries || []).length + (AT_KEY ? 1 : 0);
+    const lines = [];
+    lines.push('<b>' + L('Datenstand:', 'Data as of:') + '</b> ' + L('rund ', 'about ') + (Math.round(n / 100) * 100).toLocaleString(L('de-DE', 'en-GB')) +
+      L(' Pkw-Schnellladestandorte ab 50 kW in ', ' car fast-charging sites from 50 kW in ') + nLand + L(' Ländern', ' countries') + (AT_KEY ? L(' (Österreich live)', ' (Austria live)') : '') + '.');
+    if (STAND.DE) lines.push('<b>' + L('Deutschland:', 'Germany:') + '</b> ' + L('Ladesäulenregister der Bundesnetzagentur, Stand ', 'charging register of the Federal Network Agency, as of ') + d(STAND.DE) +
+      L('. Preise recherchiert am ', '. Prices researched on ') + esc(PSTAND) +
+      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + d(AFIR_STAND) : '') + '.');
+    if (AT_KEY) lines.push('<b>' + L('Österreich:', 'Austria:') + '</b> ' + L('live aus dem Ladestellenverzeichnis der E-Control, wird beim Hineinzoomen geladen.', 'live from the E-Control charging point register, loaded when you zoom in.'));
+    if (STAND.NL) lines.push('<b>' + L('Niederlande:', 'Netherlands:') + '</b> ' + L('offene Daten der NDW (CC0)', 'NDW open data (CC0)') +
+      (sites.some((x) => x.cc === 'NL' && x.osm) ? L(', einzelne Tesla-Supercharger aus OpenStreetMap', ', some Tesla Superchargers from OpenStreetMap') : '') + L(', mit Ad-hoc-Preisen, Stand ', ', with ad hoc prices, as of ') + d(STAND.NL) + '.');
+    lazy.filter((c) => c.src === 'eipa').forEach((c) => lines.push('<b>' + esc(cname(c)) + ':</b> ' +
+      L('amtliches Register EIPA (Urząd Dozoru Technicznego), mit Ad-hoc-Preisen, aus Złoty umgerechnet, Stand ', 'official register EIPA (Urząd Dozoru Technicznego), with ad hoc prices converted from złoty, as of ') + d(c.stand) + '.'));
+    const osm = lazy.filter((c) => (c.src || 'osm') === 'osm');
+    if (STAND.DK) osm.unshift({ code: 'DK', name: 'Dänemark', stand: STAND.DK });
+    if (osm.length) {
+      const st = osm.map((c) => c.stand || '').sort().pop();
+      lines.push('<b>' + L('Aus OpenStreetMap', 'From OpenStreetMap') + '</b> (© OpenStreetMap-' + L('Mitwirkende', 'contributors') + ', ODbL): ' +
+        osm.map((c) => esc(cname(c))).sort((a, b) => a.localeCompare(b, L('de', 'en'))).join(', ') +
+        L('. Die Einträge stammen von Freiwilligen, Preise fehlen noch. Monatlich aktualisiert, zuletzt am ', '. Entries come from volunteers, prices are still missing. Updated monthly, last on ') + d(st) + '.');
+    }
+    $('#istand').innerHTML = lines.join('<br>');
   }
   function lazyPlaces() {
     if (lazyPlacesDone) return;
@@ -1313,7 +1345,7 @@
       }
       applyPkwOk(pkwOkList);
       applyOpInfo(opInfoList);
-      LAZY = countries.filter((c) => c.lazy && c.bbox); lazyExtra = { removed, pkwOkList, opInfoList };
+      COUNTRIES = countries; LAZY = countries.filter((c) => c.lazy && c.bbox); lazyExtra = { removed, pkwOkList, opInfoList };
       applyAfir(afir);
       MW = mw;
       places.sort((a, b) => b[4] - a[4]);
@@ -1323,10 +1355,7 @@
       $('#loading').textContent = L('Die Ladesäulendaten konnten nicht geladen werden.', 'The charging station data could not be loaded.');
       return;
     }
-    const nCar = sites.filter((s) => !isTruckOnly(s)).length;
-    $('#istand').innerHTML = '<b>' + L('Datenstand:', 'Data as of:') + '</b> ' + Object.keys(STAND).map((cc) => cc + ' ' + esc(String(STAND[cc]).split('-').reverse().join('.'))).join(', ') +
-      ' · ' + nCar.toLocaleString(L('de-DE', 'en-GB')) + L(' Pkw-Schnellladestandorte ab 50 kW · Preise recherchiert am ', ' car fast-charging sites from 50 kW · prices researched on ') + esc(PSTAND) +
-      (AFIR_STAND ? L(', Ad-hoc-Preise von EnBW, Tesla, EWE Go und vielen Stadtwerken direkt von den Betreibern (Mobilithek), Stand ', ', ad hoc prices from EnBW, Tesla, EWE Go and many municipal utilities directly from the operators (Mobilithek), as of ') + esc(AFIR_STAND.split('-').reverse().join('.')) : '') + '.' + (AT_KEY ? L(' Österreich: live aus dem Ladestellenverzeichnis der E-Control (wird beim Hineinzoomen geladen).', ' Austria: live from the E-Control charging point register (loaded when you zoom in).') : '') + (STAND.NL ? (sites.some((x) => x.cc === 'NL' && x.osm) ? L(' Niederlande: offene Daten der NDW (CC0), einzelne Tesla-Supercharger aus OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', ' Netherlands: NDW open data (CC0), some Tesla Superchargers from OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') : L(' Niederlande: offene Daten der NDW (CC0), Stand ', ' Netherlands: NDW open data (CC0), as of ')) + esc(STAND.NL.split('-').reverse().join('.')) + '.' : '') + (STAND.DK ? L(' Polen: amtliches Register EIPA (Urząd Dozoru Technicznego). Dänemark und weitere europäische Länder: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Ortsnamen: GeoNames (CC BY 4.0). Stand Dänemark ', ' Poland: official register EIPA (Urząd Dozoru Technicznego). Denmark and other European countries: OpenStreetMap (© OpenStreetMap contributors, ODbL), place names: GeoNames (CC BY 4.0). Denmark as of ') + esc(STAND.DK.split('-').reverse().join('.')) + '.' : '');
+    renderStand(COUNTRIES);
     $('#loading').style.display = 'none';
     if (AT_KEY && $('#ecinfo')) $('#ecinfo').hidden = false;
     renderList();

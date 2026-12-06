@@ -2,7 +2,8 @@
 
 Länder aus OpenStreetMap (data/<CC>/orte.json vorhanden) werden als "lazy" mit Kartenausschnitt
 (bbox aus den Standorten) eingetragen: Die App lädt sie erst, wenn die Karte dorthin zeigt.
-Bestehende Einträge (DE, NL, DK …) bleiben unverändert.
+Bestehende Einträge (DE, NL, DK …) bleiben unverändert. Bei nachgeladenen Ländern stehen n (Pkw-Standorte),
+stand und src mit drin, damit der Infobereich alle Länder nennen kann.
 """
 import json, os
 
@@ -20,14 +21,18 @@ for cc in sorted(NAMES):
         continue
     if cc in by and not by[cc].get('lazy'):
         continue  # von Hand gepflegter Eintrag
-    rows = json.load(open(sp, encoding='utf-8'))['sites']
+    d = json.load(open(sp, encoding='utf-8'))
+    rows = d['sites']
     if not rows: continue
+    # für den Infobereich der App: Anzahl Pkw-Standorte, Datenstand, Quelle (ohne das Land laden zu müssen)
+    meta = {'n': sum(1 for r in rows if not r[8] & 32), 'stand': d.get('stand', ''), 'src': d.get('source', 'osm')}
     lat = [r[0] for r in rows]; lon = [r[1] for r in rows]
     bbox = [round(min(lon) - 0.2, 2), round(min(lat) - 0.2, 2), round(max(lon) + 0.2, 2), round(max(lat) + 0.2, 2)]
     if cc in by:
         if by[cc].get('bbox') != bbox: print('Ausschnitt aktualisiert:', cc, bbox)
         by[cc]['bbox'] = bbox  # Ausschnitt bei jedem Lauf aus den Standorten neu berechnen
+        by[cc].update(meta)
     else:
-        cs.append({'code': cc, 'name': NAMES[cc], 'file': 'data/%s/sites.json' % cc, 'lazy': True, 'bbox': bbox})
+        cs.append({'code': cc, 'name': NAMES[cc], 'file': 'data/%s/sites.json' % cc, 'lazy': True, 'bbox': bbox, **meta})
         print('neu in countries.json:', cc, bbox)
 json.dump(cs, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
