@@ -13,15 +13,21 @@ NAMES = {'PL': 'Polen', 'CZ': 'Tschechien', 'SK': 'Slowakei', 'HU': 'Ungarn', 'S
          'RO': 'Rumänien', 'BG': 'Bulgarien', 'GR': 'Griechenland', 'EE': 'Estland', 'LV': 'Lettland', 'LT': 'Litauen'}
 p = os.path.join(ROOT, 'data', 'countries.json')
 cs = json.load(open(p, encoding='utf-8'))
-have = {c['code'] for c in cs}
+by = {c['code']: c for c in cs}
 for cc in sorted(NAMES):
     sp = os.path.join(ROOT, 'data', cc, 'sites.json')
-    if cc in have or not os.path.exists(sp) or not os.path.exists(os.path.join(ROOT, 'data', cc, 'orte.json')):
+    if not os.path.exists(sp) or not os.path.exists(os.path.join(ROOT, 'data', cc, 'orte.json')):
         continue
+    if cc in by and not by[cc].get('lazy'):
+        continue  # von Hand gepflegter Eintrag
     rows = json.load(open(sp, encoding='utf-8'))['sites']
     if not rows: continue
     lat = [r[0] for r in rows]; lon = [r[1] for r in rows]
     bbox = [round(min(lon) - 0.2, 2), round(min(lat) - 0.2, 2), round(max(lon) + 0.2, 2), round(max(lat) + 0.2, 2)]
-    cs.append({'code': cc, 'name': NAMES[cc], 'file': 'data/%s/sites.json' % cc, 'lazy': True, 'bbox': bbox})
-    print('neu in countries.json:', cc, bbox)
+    if cc in by:
+        if by[cc].get('bbox') != bbox: print('Ausschnitt aktualisiert:', cc, bbox)
+        by[cc]['bbox'] = bbox  # Ausschnitt bei jedem Lauf aus den Standorten neu berechnen
+    else:
+        cs.append({'code': cc, 'name': NAMES[cc], 'file': 'data/%s/sites.json' % cc, 'lazy': True, 'bbox': bbox})
+        print('neu in countries.json:', cc, bbox)
 json.dump(cs, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)

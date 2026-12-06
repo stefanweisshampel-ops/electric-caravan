@@ -161,6 +161,11 @@ from shapely.geometry import box as _box
 AT = shape([f for f in cs['features'] if f['properties'].get('ADM0_A3') == ISO3][0]['geometry'])
 AT = AT.intersection(_box(-25, 34, 45, 72)).buffer(0.04)  # nur Europa (z. B. ohne Überseegebiete von FR/PT/ES)
 BB = AT.bounds
+# nur Standorte im europäischen Teil des Landes (OSM-Länderfläche von FR/ES/PT/NO enthält Überseegebiete)
+_n = len(sites)
+sites = [x for x in sites if AT.contains(Point(x['lon'], x['lat']))]
+tsites = [x for x in sites if x['truck']]
+if len(sites) < _n: print('außerhalb Europas/der Landesfläche entfernt:', _n - len(sites))
 segs = []
 for f in json.load(open(os.path.join(NE, 'ne_10m_roads.geojson')))['features']:
     if f['properties']['type'] != 'Major Highway': continue
