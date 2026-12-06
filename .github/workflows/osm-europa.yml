@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
-      LAENDER: "DK SK HU SI HR BE LU IT PT SE NO FI IE GB CH FR RO BG GR EE LV LT"
+      LAENDER: "DK SK HU SI HR BE LU IT PT SE NO FI IE GB CH FR RO BG GR EE LV LT PL CZ ES"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,7 +62,7 @@ jobs:
           for CC in $L; do
             echo "::group::$CC"
             lc=$(echo "$CC" | tr A-Z a-z)
-            ok=1
+            ok=1; OUTN=sites.json
             tools/overpass_osm.sh "$CC" "$RUNNER_TEMP/osm_$lc.json" 5 || ok=0
             if [ $ok = 1 ]; then
               curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/$CC.zip" "https://download.geonames.org/export/dump/$CC.zip" && unzip -o -q "$RUNNER_TEMP/$CC.zip" "$CC.txt" -d "$RUNNER_TEMP" || ok=0
@@ -70,9 +70,14 @@ jobs:
             if [ $ok = 1 ]; then
               rm -rf "$RUNNER_TEMP/alt"; mkdir -p "$RUNNER_TEMP/alt"
               [ -d "data/$CC" ] && cp -r "data/$CC" "$RUNNER_TEMP/alt/$CC"
-              (cd tools && OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC") | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
+              # Länder aus amtlichen Registern (sites.json mit anderer Quelle): OSM nur als Ergänzung in osm.json
+              OUTN=sites.json
+              if [ -f "data/$CC/sites.json" ] && python3 -c "import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get('source') not in (None,'osm') else 1)" "data/$CC/sites.json"; then OUTN=osm.json; fi
+              (cd tools && OUT_NAME=$OUTN OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC") | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
             fi
-            if [ $ok = 1 ]; then
+            if [ $ok = 1 ] && [ "$OUTN" = osm.json ]; then
+              echo "### $CC (Ergänzung zum Register)" >> "$RUNNER_TEMP/bericht.md"; grep -E "Standorte|Orte" "$RUNNER_TEMP/build_$CC.log" >> "$RUNNER_TEMP/bericht.md" || true
+            elif [ $ok = 1 ]; then
               set +e
               python3 tools/register_update.py "$RUNNER_TEMP/alt/$CC/sites.json" "data/$CC/sites.json" "$RUNNER_TEMP/r_$CC.md"
               code=$?

@@ -107,7 +107,37 @@ def motorway(sites, iso3):
 FIELDS = ['lat', 'lon', 'op', 'name', 'addr', 'extra', 'kw', 'n', 'flags', 'hours', 'since', 'mw', 'A', 'pr', 'src']
 
 
-def write(cc, sites, stand, src, license_txt, extra=None):
+def osm_fallback(cc, sites, dist_km=0.3):
+    """Standorte aus OpenStreetMap (data/<CC>/osm.json, monatlich vom Europa-Workflow), die im Register fehlen
+    (kein Registerstandort in dist_km), als Ergänzung mit Quelle 'osm' – z. B. Tesla oder neue Betreiber."""
+    p = os.path.join(HERE, '..', 'data', cc, 'osm.json')
+    if not os.path.exists(p):
+        return []
+    d = json.load(open(p, encoding='utf-8'))
+    grid = collections.defaultdict(list)
+    for s in sites:
+        grid[(round(s['lat'] / 0.01), round(s['lon'] / 0.01))].append(s)
+    extra = []
+    for r in d.get('sites') or []:
+        fl = r[8]
+        if fl & 32:
+            continue                    # Lkw-Parks nur aus dem Register
+        gy, gx = round(r[0] / 0.01), round(r[1] / 0.01)
+        if any(km(r[0], r[1], s['lat'], s['lon']) <= dist_km
+               for dy in (-1, 0, 1) for dx in (-1, 0, 1) for s in grid.get((gy + dy, gx + dx), [])):
+            continue
+        extra.append({'lat': r[0], 'lon': r[1], 'op': d['ops'][r[2]], 'name': r[3], 'addr': r[4], 'kw': r[6], 'n': r[7],
+                      'ccs': bool(fl & 1), 'cha': bool(fl & 2), 'mcs': bool(fl & 4), 'term': bool(fl & 8),
+                      'h24': bool(fl & 16), 'truck': False, 'rest': bool(fl & 64), 'tnear': bool(fl & 128),
+                      'hours': r[9], 'since': r[10], 'mw': r[11], 'price': None, 'src': 'osm'})
+    print('Ergänzt aus OpenStreetMap (im Register nicht vorhanden):', len(extra),
+          collections.Counter(e['op'] for e in extra).most_common(8))
+    return extra
+
+
+def write(cc, sites, stand, src, license_txt, extra=None, fallback=True):
+    if fallback:
+        sites = sites + osm_fallback(cc, sites)
     out = os.path.join(HERE, '..', 'data', cc)
     os.makedirs(out, exist_ok=True)
     opsl = sorted({s['op'] for s in sites})
@@ -117,7 +147,7 @@ def write(cc, sites, stand, src, license_txt, extra=None):
         flags = (1 if s['ccs'] else 0) | (2 if s['cha'] else 0) | (4 if s['mcs'] else 0) | (8 if s['term'] else 0) \
             | (16 if s['h24'] else 0) | (32 if s['truck'] else 0) | (64 if s['rest'] else 0) | (128 if s['tnear'] else 0)
         rows.append([s['lat'], s['lon'], opi[s['op']], s.get('name', '')[:80], s.get('addr', ''), '', s['kw'], s['n'], flags,
-                     s.get('hours', ''), s.get('since', ''), s.get('mw'), [], s.get('price'), src])
+                     s.get('hours', ''), s.get('since', ''), s.get('mw'), [], s.get('price'), s.get('src', src)])
     data = {'country': cc, 'stand': stand, 'source': src, 'license': license_txt, 'fields': FIELDS, 'ops': opsl,
             'sites': rows, 'places': [], 'axes': {}, 'opPrice': [-1] * len(opsl)}
     if extra:
@@ -125,7 +155,7 @@ def write(cc, sites, stand, src, license_txt, extra=None):
     p = os.path.join(out, 'sites.json')
     json.dump(data, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
     car = [s for s in sites if not s['truck']]
-    print('Standorte', len(sites), 'Pkw', len(car), 'Lkw', len(sites) - len(car))
+    print('Standorte', len(sites), 'Pkw', len(car), 'Lkw', len(sites) - len(car), '· davon aus OSM', sum(1 for s in sites if s.get('src') == 'osm'))
     print('Pkw ab 100 kW', sum(1 for s in car if s['kw'] >= 100), '· ≤ 3 km Autobahn',
           sum(1 for s in car if s.get('mw') is not None and s['mw'] <= 3))
     pr = sorted(s['price'] for s in sites if s.get('price') is not None)

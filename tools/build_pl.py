@@ -226,6 +226,12 @@ except (OSError, ImportError) as e:
     print('Autobahnentfernung übersprungen:', e)
     for s in sites: s['mw'] = None
 
+# ---- im Register fehlende Standorte aus OpenStreetMap ergänzen (data/PL/osm.json, z. B. Tesla)
+from registerlib import osm_fallback
+for e in osm_fallback('PL', sites):
+    e['mw'] = e.get('mw')
+    sites.append(e)
+
 # ---- schreiben
 opsl = sorted({s['op'] for s in sites})
 opi = {o: i for i, o in enumerate(opsl)}
@@ -235,7 +241,7 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
     flags = (1 if s['ccs'] else 0) | (2 if s['cha'] else 0) | (4 if s['mcs'] else 0) | (8 if s['term'] else 0) \
         | (16 if s['h24'] else 0) | (32 if s['truck'] else 0) | (64 if s['rest'] else 0) | (128 if s['tnear'] else 0)
     rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], '', s['kw'], s['n'], flags,
-                 s['hours'], '', s['mw'], [], s['price'], 'eipa'])
+                 s['hours'], s.get('since', ''), s['mw'], [], s['price'], s.get('src', 'eipa')])
 data = {'country': 'PL', 'stand': STAND, 'source': 'eipa', 'license': 'EIPA, Urząd Dozoru Technicznego (UDT)',
         'eur_pln': EUR_PLN, 'fields': FIELDS, 'ops': opsl, 'sites': rows, 'places': [], 'axes': {},
         'opPrice': [-1] * len(opsl)}

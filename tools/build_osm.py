@@ -232,7 +232,8 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
                  s['hours'], s['since'], s['mw'], [], None, 'osm'])
 data = {'country': CC, 'stand': STAND, 'source': 'osm', 'license': 'ODbL 1.0, © OpenStreetMap-Mitwirkende',
         'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': [] if LAZY else places, 'axes': {}, 'opPrice': [-1] * len(ops)}
-p = os.path.join(OUT, 'sites.json')
+# Länder mit amtlichem Register: OSM nur als Ergänzung (osm.json), die Karte lädt weiter sites.json aus dem Register
+p = os.path.join(OUT, os.environ.get('OUT_NAME') or 'sites.json')
 json.dump(data, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
 if LAZY:
     json.dump(places, open(os.path.join(OUT, 'orte.json'), 'w'), ensure_ascii=False, separators=(',', ':'))

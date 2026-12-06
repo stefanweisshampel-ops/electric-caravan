@@ -93,6 +93,9 @@
     eipa: { de: 'amtliches Register EIPA, Urząd Dozoru Technicznego (Polen)', en: 'official register EIPA, Urząd Dozoru Technicznego (Poland)', price: true },
     mpo: { de: 'amtliches Verzeichnis öffentlicher Ladestationen des tschechischen Industrieministeriums (MPO)', en: 'official list of public charging stations of the Czech Ministry of Industry and Trade (MPO)' },
     dgt: { de: 'Nationaler Zugangspunkt Spanien (DGT, Daten des Energieministeriums MITECO)', en: 'Spanish National Access Point (DGT, data from the energy ministry MITECO)' },
+    irve: { de: 'Base nationale IRVE, Nationaler Zugangspunkt Frankreich (transport.data.gouv.fr, Licence Ouverte 2.0)', en: 'Base nationale IRVE, French National Access Point (transport.data.gouv.fr, Licence Ouverte 2.0)' },
+    bfe: { de: 'Bundesamt für Energie BFE, ich-tanke-strom.ch', en: 'Swiss Federal Office of Energy SFOE, ich-tanke-strom.ch' },
+    fintraffic: { de: 'Nationaler Zugangspunkt Finnland (Fintraffic/Digitraffic, CC BY 4.0)', en: 'Finnish National Access Point (Fintraffic/Digitraffic, CC BY 4.0)', price: true },
   };
   const grid = new Map();
   const siteByKey = new Map();
@@ -608,7 +611,7 @@
     if (STAND.NL) lines.push('<b>' + L('Niederlande:', 'Netherlands:') + '</b> ' + L('offene Daten der NDW (CC0)', 'NDW open data (CC0)') +
       (sites.some((x) => x.cc === 'NL' && x.osm) ? L(', einzelne Tesla-Supercharger aus OpenStreetMap', ', some Tesla Superchargers from OpenStreetMap') : '') + L(', mit Ad-hoc-Preisen, Stand ', ', with ad hoc prices, as of ') + d(STAND.NL) + '.');
     lazy.filter((c) => REG[c.src]).sort((a, b) => cname(a).localeCompare(cname(b), L('de', 'en'))).forEach((c) => lines.push('<b>' + esc(cname(c)) + ':</b> ' +
-      L(REG[c.src].de, REG[c.src].en) + (c.src === 'eipa' ? L(', mit Ad-hoc-Preisen, aus Złoty umgerechnet', ', with ad hoc prices converted from złoty') : '') + L(', Stand ', ', as of ') + d(c.stand) + '.'));
+      L(REG[c.src].de, REG[c.src].en) + (c.src === 'eipa' ? L(', mit Ad-hoc-Preisen, aus Złoty umgerechnet', ', with ad hoc prices converted from złoty') : REG[c.src].price ? L(', mit Ad-hoc-Preisen', ', with ad hoc prices') : '') + L(', ergänzt um dort fehlende Standorte aus OpenStreetMap', ', plus sites missing there from OpenStreetMap') + L(', Stand ', ', as of ') + d(c.stand) + '.'));
     const osm = lazy.filter((c) => (c.src || 'osm') === 'osm');
     if (STAND.DK) osm.unshift({ code: 'DK', name: 'Dänemark', stand: STAND.DK });
     if (osm.length) {
@@ -1047,7 +1050,7 @@
   function priceHtml(s) {
     const p = s.price, a = s.afir && s.afir.tag != null ? s.afir : null;
     if (!p && !a && s.padhoc != null) {
-      return '<div class="sec price"><h4>' + L('Preise', 'Prices') + ' <span class="pbest' + (F.maxPrice != null && s.padhoc > F.maxPrice ? ' over' : '') + '">' + L('ab ', 'from ') + fmtEur(s.padhoc) + '</span></h4><table><tr><td>' + L('Ad hoc (Karte/QR)', 'Ad hoc (card/QR)') + '</td><td>' + esc(fmtEur(s.padhoc)) + '</td></tr></table><div class="note">' + (s.zusatz ? L('Ad-hoc-Preis laut Hinweis aus der Community, ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Ad hoc price as reported by the community, without guarantee. The price shown before charging is binding.') : s.eipa ? L('Ad-hoc-Preis laut polnischem Register EIPA, umgerechnet aus Złoty mit dem Referenzkurs der EZB, ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Ad hoc price from the Polish register EIPA, converted from złoty at the ECB reference rate, without guarantee. The price shown before charging is binding.') : L('Energiepreis inkl. MwSt. laut Meldung des Betreibers an die NDW, ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Energy price incl. VAT as reported by the operator to NDW, without guarantee. The price shown before charging is binding.')) + '</div></div>';
+      return '<div class="sec price"><h4>' + L('Preise', 'Prices') + ' <span class="pbest' + (F.maxPrice != null && s.padhoc > F.maxPrice ? ' over' : '') + '">' + L('ab ', 'from ') + fmtEur(s.padhoc) + '</span></h4><table><tr><td>' + L('Ad hoc (Karte/QR)', 'Ad hoc (card/QR)') + '</td><td>' + esc(fmtEur(s.padhoc)) + '</td></tr></table><div class="note">' + (s.zusatz ? L('Ad-hoc-Preis laut Hinweis aus der Community, ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Ad hoc price as reported by the community, without guarantee. The price shown before charging is binding.') : s.eipa ? L('Ad-hoc-Preis laut polnischem Register EIPA, umgerechnet aus Złoty mit dem Referenzkurs der EZB, ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Ad hoc price from the Polish register EIPA, converted from złoty at the ECB reference rate, without guarantee. The price shown before charging is binding.') : s.cc !== 'NL' && REG[s.src] ? L('Energiepreis inkl. MwSt. laut ' + REG[s.src].de + ', ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Energy price incl. VAT according to ' + REG[s.src].en + ', without guarantee. The price shown before charging is binding.') : L('Energiepreis inkl. MwSt. laut Meldung des Betreibers an die NDW, ohne Gewähr. Verbindlich ist der Preis vor dem Ladestart.', 'Energy price incl. VAT as reported by the operator to NDW, without guarantee. The price shown before charging is binding.')) + '</div></div>';
     }
     if (!p && a) {
       return '<div class="sec price"><h4>' + L('Preise', 'Prices') + ' <span class="pbest">' + L('ab ', 'from ') + fmtEur(a.tag) + '</span></h4><table>' +
