@@ -1,11 +1,11 @@
-# Holt zweimal pro Woche die polnischen Ladepunkte aus dem amtlichen Register EIPA (UDT)
+# Holt einmal pro Woche (montags) die polnischen Ladepunkte aus dem amtlichen Register EIPA (UDT)
 # und baut data/PL/sites.json (tools/build_pl.py). Zugang über das Secret EIPA_TOKEN.
 # Regelmäßiger Abruf ist Pflicht: EIPA löscht Konten ohne Abruf in 30 Tagen.
 name: Polen (EIPA) aktualisieren
 
 on:
   schedule:
-    - cron: '47 4 * * 1,4'
+    - cron: '47 4 * * 1'
   workflow_dispatch:
 
 permissions:
