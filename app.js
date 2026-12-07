@@ -91,7 +91,7 @@
   // Länder aus amtlichen Registern: Quelle (Spalte 14) → Angabe in Detailansicht und Infobereich
   const REG = {
     eipa: { de: 'amtliches Register EIPA, Urząd Dozoru Technicznego (Polen)', en: 'official register EIPA, Urząd Dozoru Technicznego (Poland)', price: true },
-    mpo: { de: 'amtliches Verzeichnis öffentlicher Ladestationen des tschechischen Industrieministeriums (MPO)', en: 'official list of public charging stations of the Czech Ministry of Industry and Trade (MPO)' },
+    mpo: { de: 'Ministerstvo průmyslu a obchodu (MPO), amtliches Verzeichnis öffentlicher Ladestationen', en: 'Ministerstvo průmyslu a obchodu (MPO), official list of public charging stations' },
     dgt: { de: 'Nationaler Zugangspunkt Spanien (DGT, Daten des Energieministeriums MITECO)', en: 'Spanish National Access Point (DGT, data from the energy ministry MITECO)' },
     irve: { de: 'Base nationale IRVE, Nationaler Zugangspunkt Frankreich (transport.data.gouv.fr, Licence Ouverte 2.0)', en: 'Base nationale IRVE, French National Access Point (transport.data.gouv.fr, Licence Ouverte 2.0)' },
     bfe: { de: 'Bundesamt für Energie BFE, ich-tanke-strom.ch', en: 'Swiss Federal Office of Energy SFOE, ich-tanke-strom.ch' },
