@@ -153,7 +153,7 @@ for s in SITES:
     name = re.sub(r'^[A-Z]{2}\d{3,}\s*-\s*', '', name)    # Shell-Kennungen wie „BE9137 - …“
     name = re.sub(r'\s+BE$', '', name.strip(' -–,'))
     low = name.lower()
-    if (not name or low in (city.lower(), op.lower()) or (street and street.split(' ')[0].lower() in low)
+    if (not name or low in (city.lower(), op.lower(), 'private', 'public', 'publique') or re.fullmatch(r'[\d\s_-]+', name) or (street and street.split(' ')[0].lower() in low)
             or (pc and pc in name) or re.search(r'\b(belgi[eë]|belgique)\b', low)
             or re.fullmatch(r'[\w\s\'-]+\s*,\s*[^,]*\d+\w?', name)):
         name = ''
