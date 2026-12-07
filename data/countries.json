@@ -50,14 +50,14 @@
     "file": "data/BE/sites.json",
     "lazy": true,
     "bbox": [
-      2.44,
-      49.41,
-      6.32,
-      51.56
+      2.41,
+      49.35,
+      6.44,
+      51.68
     ],
-    "n": 428,
-    "stand": "2026-12-06",
-    "src": "osm"
+    "n": 1502,
+    "stand": "2026-12-07",
+    "src": "ecomovement"
   },
   {
     "code": "BG",
