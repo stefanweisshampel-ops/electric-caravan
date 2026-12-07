@@ -1,0 +1,57 @@
+# Belgien: Ladepunkte vom Nationalen Zugangspunkt (transportdata.be) über die DATEX-II-API von Eco-Movement
+# (AFIR Art. 20, freier Zugang; Token nur zur Begrenzung der Abrufe, Secret ECOMOVEMENT_TOKEN).
+# Grenzen laut Eco-Movement: /locations 30 Abrufe je Stunde, je IP 1 Abruf alle 10 Sekunden – hier genau einer.
+# Vorerst nur Handstart mit „probe“: legt die Rohdaten gepackt auf einen Branch daten-probe-be-<Lauf> (danach löschen).
+name: Belgien (Eco-Movement) Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Standorte laden
+        env:
+          TOKEN: ${{ secrets.ECOMOVEMENT_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::Secret ECOMOVEMENT_TOKEN fehlt"; exit 1; fi
+          mkdir -p out
+          curl -sS --retry 2 --retry-delay 15 -A "gespann-lader.de/1.0 (info@gespann-lader.de)" \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" -H "Accept-Encoding: gzip" --compressed \
+            -D out/headers.txt -o out/be-locations.json -w "HTTP %{http_code}, %{size_download} Bytes\n" \
+            https://nap-be.eco-movement.com/datex2/v1/locations
+          grep -iv "authorization\|set-cookie" out/headers.txt || true
+          head -c 600 out/be-locations.json; echo
+          python3 - <<'EOF'
+          import json, collections
+          d = json.load(open('out/be-locations.json'))
+          def walk(o, p=''):
+              if isinstance(o, dict):
+                  for k, v in o.items():
+                      yield p + '/' + k
+                      yield from walk(v, p + '/' + k)
+              elif isinstance(o, list):
+                  for v in o:
+                      yield from walk(v, p)
+          c = collections.Counter(walk(d))
+          sites = [x for x in c if x.endswith('/energyInfrastructureSite')]
+          print('Pfade:', len(c), '· Standorte-Pfade:', sites, [c[s] for s in sites])
+          EOF
+          gzip -9 out/be-locations.json
+          ls -l out
+      - name: Ablegen
+        run: |
+          cd out
+          rm -f headers.txt
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b daten-probe
+          git add -A
+          git commit -q -m "Datenprobe Belgien (Eco-Movement)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:daten-probe-be-${{ github.run_id }}
