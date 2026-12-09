@@ -49,6 +49,18 @@ def dc_points(s):
             pts.append((best, plugs))
     return pts
 
+# Korrekturen einzelner Registereinträge (data/DE/korrekturen.json, nur mit Quelle)
+_kf = os.path.join(OUT, 'DE', 'korrekturen.json')
+KORR = {str(e['id']): e for e in json.load(open(_kf, encoding='utf-8'))['eintraege']} if os.path.exists(_kf) else {}
+for s in rows:
+    e = KORR.get(str(s.get('id')))
+    if e:
+        if 'lat' in e:
+            s['geo'] = {'lat': e['lat'], 'lon': e['lon']}
+        if 'street' in e:
+            s['addr']['street'] = e['street']
+print('Korrekturen angewendet', sum(str(s.get('id')) in KORR for s in rows), 'von', len(KORR))
+
 cand = []
 for s in rows:
     if s.get('status') != 'operational':

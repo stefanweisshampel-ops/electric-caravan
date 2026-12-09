@@ -1,0 +1,11 @@
+{
+  "_info": "Korrekturen an einzelnen Einträgen des Ladesäulenregisters (Schlüssel = Register-ID), z. B. falsche Koordinaten oder vertauschte Fahrtrichtung. Nur mit Quelle (Luftbild, Ortsbesuch). Wird in tools/build_de.py vor dem Zusammenfassen angewendet.",
+  "eintraege": [
+    {"id": "1133636", "lat": 54.366169, "lon": 9.670622, "street": "Raststätte Hüttener Berge Ost", "grund": "Register: „West“ mit Koordinaten der Ostseite; Lader steht laut Luftbild an der Ostseite", "quelle": "Luftbild, Stefan, 09.12.2026"},
+    {"id": "1049653", "lat": 54.366169, "lon": 9.670622, "grund": "Ostseite, Koordinaten bestätigt", "quelle": "Luftbild, Stefan, 09.12.2026"},
+    {"id": "1106541", "lat": 54.366169, "lon": 9.670622, "grund": "alte 50-kW-Säule Ost (2017), Register-Koordinaten zwischen beiden Seiten", "quelle": "Luftbild, Stefan, 09.12.2026"},
+    {"id": "1106542", "lat": 54.363373, "lon": 9.671024, "grund": "alte 50-kW-Säule West (2017) zur Westseite", "quelle": "Luftbild, Stefan, 09.12.2026"},
+    {"id": "1049562", "lat": 54.363373, "lon": 9.671024, "quelle": "Luftbild, Stefan, 09.12.2026"},
+    {"id": "1049572", "lat": 54.363373, "lon": 9.671024, "quelle": "Luftbild, Stefan, 09.12.2026"}
+  ]
+}
