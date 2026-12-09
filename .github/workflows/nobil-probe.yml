@@ -1,0 +1,51 @@
+# Einmaliger Probeabruf NOBIL (Norwegen + Schweden) zum Entwickeln von tools/build_nobil.py.
+# NOBIL-Datenexport (datadump.php), Secret NOBIL_API_KEY, Lizenz CC BY 4.0.
+# Nutzungsbedingungen: API nur serverseitig, Daten verarbeitet/zwischengespeichert ausliefern – so wie hier.
+# Legt die Rohdaten gepackt auf einen Branch daten-probe-nobil-<Lauf> (danach in der GitHub-Oberfläche löschen).
+name: NOBIL Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Datenexport laden
+        env:
+          KEY: ${{ secrets.NOBIL_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Secret NOBIL_API_KEY fehlt"; exit 1; fi
+          mkdir -p out
+          for CC in NOR SWE; do
+            curl -sS --retry 2 --retry-delay 20 --get -A "gespann-lader.de/1.0 (info@gespann-lader.de)" \
+              --data-urlencode "apikey=$KEY" --data-urlencode "countrycode=$CC" \
+              --data-urlencode "format=json" --data-urlencode "file=false" \
+              -o out/nobil-$CC.json -w "$CC: HTTP %{http_code}, %{size_download} Bytes\n" \
+              https://nobil.no/api/server/datadump.php
+            head -c 300 out/nobil-$CC.json; echo
+            sleep 5
+          done
+          python3 - <<'EOF'
+          import json
+          for cc in ('NOR', 'SWE'):
+              d = json.load(open(f'out/nobil-{cc}.json'))
+              cs = d.get('chargerstations') or []
+              print(cc, list(d.keys()), 'Stationen', len(cs))
+          EOF
+          gzip -9 out/*.json
+          ls -l out
+      - name: Ablegen
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b daten-probe
+          git add -A
+          git commit -q -m "Datenprobe NOBIL"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:daten-probe-nobil-${{ github.run_id }}
