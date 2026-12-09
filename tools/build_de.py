@@ -64,6 +64,15 @@ for s in rows:
 print('candidate rows', len(cand), 'truck rows', sum(c['truck'] for c in cand))
 
 # ---- cluster rows into sites (same operator + same truck flag, within 120 m)
+# Betreiber, die im Register unter mehreren Firmennamen melden, gelten beim Zusammenfassen als einer
+# (sonst stehen z. B. alte und neue E.ON-Säulen am selben Rastplatz als zwei Standorte auf der Karte).
+OP_ALIAS = {
+    'e.on drive infrastructure gmbh': 'e.on drive germany gmbh',
+    'egt energie gmbh': 'egt energy solutions gmbh',
+}
+def opkey(o):
+    o = re.sub(r'\s+', ' ', (o or '').strip().lower())
+    return OP_ALIAS.get(o, o)
 parent = list(range(len(cand)))
 def find(i):
     while parent[i] != i:
@@ -90,9 +99,36 @@ for (gy, gx), idxs in grid.items():
             if j <= i: continue
             cj = cand[j]
             if ci['truck'] != cj['truck']: continue
-            if ci['s']['operator'] != cj['s']['operator']: continue
+            if opkey(ci['s']['operator']) != opkey(cj['s']['operator']): continue
             if km(ci['s']['geo']['lat'], ci['s']['geo']['lon'], cj['s']['geo']['lat'], cj['s']['geo']['lon']) <= 0.12:
                 union(i, j)
+
+# Zweiter Durchgang: gleiche Raststätte mit Fahrtrichtung (z. B. „Gudow Süd“ und „Raststätte Gudow Süd“) bis 300 m,
+# damit alte und neue Säulen desselben Betreibers an einer Raststättenseite ein Standort bleiben.
+def rastkey(c):
+    a = c['s'].get('addr') or {}
+    for x in (c['s'].get('location_name'), a.get('street'), a.get('address_extra')):
+        k = _rastkey(x)
+        if k:
+            return k
+    return None
+def _rastkey(x):
+    x = str(x or '').lower()
+    x = re.sub(r'tank- und rastanlage|raststätte|rastanlage|autobahntankstelle|\bbab\s*\d+|\bufc\s*\d+|\ba\s?\d+\b|nordrhein-westfalen', ' ', x)
+    x = re.sub(r'[^a-zäöüß]+', ' ', x).split()
+    if not x or x[-1] not in ('nord', 'süd', 'ost', 'west'):
+        return None
+    return ' '.join(x)
+rk = collections.defaultdict(list)
+for i, c in enumerate(cand):
+    k = rastkey(c)
+    if k:
+        rk[(opkey(c['s']['operator']), c['truck'], k)].append(i)
+for idxs in rk.values():
+    for a in idxs:
+        for b in idxs:
+            if a < b and km(cand[a]['s']['geo']['lat'], cand[a]['s']['geo']['lon'], cand[b]['s']['geo']['lat'], cand[b]['s']['geo']['lon']) <= 0.3:
+                union(a, b)
 
 clusters = collections.defaultdict(list)
 for i in range(len(cand)):
@@ -118,6 +154,7 @@ def human(x):
 
 sites = []
 for members in clusters.values():
+    members.sort(key=lambda m: m['s']['charging'].get('commissioning_date') or '', reverse=True)
     lat = sum(m['s']['geo']['lat'] for m in members) / len(members)
     lon = sum(m['s']['geo']['lon'] for m in members) / len(members)
     s0 = members[0]['s']
