@@ -157,6 +157,11 @@ for members in clusters.values():
     members.sort(key=lambda m: m['s']['charging'].get('commissioning_date') or '', reverse=True)
     lat = sum(m['s']['geo']['lat'] for m in members) / len(members)
     lon = sum(m['s']['geo']['lon'] for m in members) / len(members)
+    # Weit auseinanderliegende Gruppen (über die Raststätten-Regel) nicht in die Mitte setzen – die läge evtl.
+    # auf der Fahrbahn –, sondern an den stärksten (bei Gleichstand neuesten) Lader.
+    if max(km(lat, lon, m['s']['geo']['lat'], m['s']['geo']['lon']) for m in members) > 0.12:
+        best = max(members, key=lambda m: (max(p[0] for p in m['pts']), m['s']['charging'].get('commissioning_date') or ''))
+        lat, lon = best['s']['geo']['lat'], best['s']['geo']['lon']
     s0 = members[0]['s']
     ops = collections.Counter(short_op(m['s']) for m in members)
     op = ops.most_common(1)[0][0]
