@@ -96,6 +96,7 @@
     irve: { de: 'Base nationale IRVE, Nationaler Zugangspunkt Frankreich (transport.data.gouv.fr, Licence Ouverte 2.0)', en: 'Base nationale IRVE, French National Access Point (transport.data.gouv.fr, Licence Ouverte 2.0)' },
     bfe: { de: 'Bundesamt für Energie BFE, ich-tanke-strom.ch', en: 'Swiss Federal Office of Energy SFOE, ich-tanke-strom.ch' },
     lakd: { de: 'Nationaler Zugangspunkt Litauen (Via Lietuva/LAKD); ohne Adressen, angegeben ist der nächste Ort', en: 'Lithuanian National Access Point (Via Lietuva/LAKD); no addresses, the nearest town is shown' },
+    nobil: { de: 'NOBIL – Ladestationsdatenbank für Norwegen und Schweden (Norsk elbilforening im Auftrag von Enova; Energimyndigheten), CC BY 4.0', en: 'NOBIL – charging station database for Norway and Sweden (Norwegian EV Association for Enova; Swedish Energy Agency), CC BY 4.0' },
     ecomovement: { de: 'Nationaler Zugangspunkt Belgien (transportdata.be), Daten ausgewählter Betreiber über Eco-Movement', en: 'Belgian National Access Point (transportdata.be), data of selected operators via Eco-Movement', price: true },
     fintraffic: { de: 'Nationaler Zugangspunkt Finnland (Fintraffic/Digitraffic, CC BY 4.0)', en: 'Finnish National Access Point (Fintraffic/Digitraffic, CC BY 4.0)', price: true },
   };
