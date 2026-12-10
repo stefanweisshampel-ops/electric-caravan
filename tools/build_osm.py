@@ -5,7 +5,7 @@ Aufruf:   python3 build_osm.py <ISO2>          (z. B. PL)
 Eingabe:  OSM_FILE (Overpass: DC-Ladestationen im Land), ORTE_FILE (GeoNames <ISO2>.txt),
           ADM1_FILE (GeoNames admin1CodesASCII.txt), ne/*.geojson (Natural Earth 10m)
 Ausgabe:  ../data/<ISO2>/sites.json (Format wie NL/DK; Spalte 13 = Preis (leer), 14 = 'osm')
-          ../data/<ISO2>/orte.json  (Ortsverzeichnis für die Suche, wird erst bei Bedarf geladen)
+          ../data/<ISO2>/orte.json  (Ortsverzeichnis für die Suche, wird erst bei Bedarf geladen, alle Länder)
 Lizenz:   ODbL 1.0, © OpenStreetMap-Mitwirkende; Orte: GeoNames (CC BY 4.0)
 """
 import json, math, re, collections, os, datetime
@@ -15,7 +15,7 @@ import sys
 
 CC = sys.argv[1].upper()
 ISO3 = {'DK':'DNK','PL':'POL','CZ':'CZE','SK':'SVK','HU':'HUN','SI':'SVN','HR':'HRV','BE':'BEL','LU':'LUX','IT':'ITA','ES':'ESP','PT':'PRT','SE':'SWE','NO':'NOR','FI':'FIN','IE':'IRL','GB':'GBR','RO':'ROU','BG':'BGR','GR':'GRC','EE':'EST','LV':'LVA','LT':'LTU','CH':'CHE','FR':'FRA','LI':'LIE','RS':'SRB','BA':'BIH','ME':'MNE','MK':'MKD','AL':'ALB'}[CC]
-LAZY = CC != 'DK'  # große Länder: Ortsverzeichnis getrennt, Karte lädt nach Ausschnitt
+LAZY = CC != 'DK'  # große Länder: Kleinstorte weglassen, Karte lädt nach Ausschnitt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'data', CC)
@@ -231,12 +231,12 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
     rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], '', s['kw'], s['n'], flags,
                  s['hours'], s['since'], s['mw'], [], None, 'osm'])
 data = {'country': CC, 'stand': STAND, 'source': 'osm', 'license': 'ODbL 1.0, © OpenStreetMap-Mitwirkende',
-        'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': [] if LAZY else places, 'axes': {}, 'opPrice': [-1] * len(ops)}
+        'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': [], 'axes': {}, 'opPrice': [-1] * len(ops)}
 # Länder mit amtlichem Register: OSM nur als Ergänzung (osm.json), die Karte lädt weiter sites.json aus dem Register
 p = os.path.join(OUT, os.environ.get('OUT_NAME') or 'sites.json')
 json.dump(data, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
-if LAZY:
-    json.dump(places, open(os.path.join(OUT, 'orte.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+# Ortsverzeichnis getrennt in orte.json: die App lädt es erst, wenn jemand die Suche benutzt.
+json.dump(places, open(os.path.join(OUT, 'orte.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 
 car = [s for s in sites if not s['truck']]
 print('Stand', STAND)

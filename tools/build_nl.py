@@ -313,9 +313,11 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
     rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], '', s['kw'], s['n'], flags,
                  s['hours'], '', s['mw'], [], s['price'], s['src']])
 data = {'country': 'NL', 'stand': STAND, 'source': 'ndw', 'license': 'CC0 1.0, NDW (DOT-NL)' + ('; einzelne Tesla-Supercharger: ODbL 1.0, © OpenStreetMap-Mitwirkende' if n_osm else ''),
-        'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': places, 'axes': {}, 'opPrice': [-1] * len(ops)}
+        'fields': FIELDS, 'ops': ops, 'sites': rows, 'places': [], 'axes': {}, 'opPrice': [-1] * len(ops)}
 p = os.path.join(OUT, 'sites.json')
 json.dump(data, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
+# Ortsverzeichnis getrennt in orte.json: die App lädt es erst, wenn jemand die Suche benutzt.
+json.dump(places, open(os.path.join(OUT, 'orte.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 
 car = [s for s in sites if not s['truck']]
 print('Stand', STAND)

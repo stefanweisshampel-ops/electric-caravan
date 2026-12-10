@@ -76,7 +76,7 @@ jobs:
       - name: Übernehmen
         if: steps.check.outputs.code == '0' || steps.check.outputs.code == '3'
         run: |
-          git add data/NL/sites.json
+          git add data/NL/sites.json data/NL/orte.json
           if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
