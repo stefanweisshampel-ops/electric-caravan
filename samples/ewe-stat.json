@@ -1,0 +1,915 @@
+{
+ "path": "/payload/aegiEnergyInfrastructureTablePublication/energyInfrastructureTable[]",
+ "tableKeys": {
+  "idG": "b5970c24-7ecf-4690-9770-6a34ff706a7f",
+  "versionG": "1",
+  "tableName": "DE*EWE"
+ },
+ "site": {
+  "idG": "71269d48-98c9-42cb-b8c0-eb9eabd72a9d",
+  "versionG": "1",
+  "name": {
+   "values": [
+    {
+     "lang": "de",
+     "value": "012741"
+    }
+   ]
+  },
+  "lastUpdated": "2026-12-10T00:29:04.142Z",
+  "typeOfSite": {
+   "value": "openSpace"
+  },
+  "locationReference": {
+   "locAreaLocation": {
+    "coordinatesForDisplay": {
+     "latitude": 53.49965,
+     "longitude": 11.09661
+    },
+    "locLocationExtensionG": {
+     "FacilityLocation": {
+      "timeZone": "+01:00",
+      "address": {
+       "postcode": "19243",
+       "city": {
+        "values": [
+         {
+          "lang": "de",
+          "value": "Wittenburg"
+         }
+        ]
+       },
+       "countryCode": "DE",
+       "addressLine": [
+        {
+         "order": 0,
+         "type": {
+          "value": "street"
+         },
+         "text": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Rudolf-Diesel-Straße"
+           }
+          ]
+         }
+        },
+        {
+         "order": 1,
+         "type": {
+          "value": "houseNumber"
+         },
+         "text": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "4"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "nutsArea": [
+       {
+        "nutsCodeType": {
+         "value": "nuts1Code"
+        },
+        "nutsCode": "DE8"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "operatingHours": {
+   "afacOpenAllHours": {}
+  },
+  "supplementalFacility": [
+   {
+    "afacSupplementalServiceFacility": {
+     "idG": "71269d48-98c9-42cb-b8c0-eb9eabd72a9d:facility:RESTAURANT",
+     "versionG": "1",
+     "serviceFacilityType": {
+      "value": "restaurant"
+     }
+    }
+   },
+   {
+    "afacSupplementalServiceFacility": {
+     "idG": "71269d48-98c9-42cb-b8c0-eb9eabd72a9d:facility:CAFE",
+     "versionG": "1",
+     "serviceFacilityType": {
+      "value": "cafe"
+     }
+    }
+   }
+  ],
+  "operator": {
+   "afacAnOrganisation": {
+    "name": {
+     "values": [
+      {
+       "lang": "de",
+       "value": "DE*EWE"
+      }
+     ]
+    },
+    "legalName": {
+     "values": [
+      {
+       "lang": "de",
+       "value": "EWE Go GmbH"
+      }
+     ]
+    },
+    "organisationUnit": [
+     {
+      "contactInformation": [
+       {
+        "afacContactInformation": {
+         "eMail": "info@ewe-go.de",
+         "telephoneNumber": "+49 441361520"
+        }
+       }
+      ]
+     }
+    ],
+    "externalIdentifier": [
+     {
+      "identifier": "DE*EWE",
+      "typeOfIdentifier": {
+       "value": "extendedG",
+       "extendedValueG": "operatorId"
+      }
+     },
+     {
+      "identifier": "BNA000317",
+      "typeOfIdentifier": {
+       "value": "extendedG",
+       "extendedValueG": "operatorIdBNetzA"
+      }
+     }
+    ]
+   }
+  },
+  "energyInfrastructureStation": [
+   {
+    "idG": "c4d32528-f5d8-4403-9768-fad8f056c8ae",
+    "versionG": "1",
+    "lastUpdated": "2026-12-09T19:12:50.704Z",
+    "totalMaximumPower": 400000,
+    "numberOfRefillPoints": 2,
+    "serviceType": [
+     {
+      "serviceType": {
+       "value": "unattended"
+      }
+     }
+    ],
+    "operatingHours": {
+     "afacOpenAllHours": {}
+    },
+    "locationReference": {
+     "locPointLocation": {
+      "coordinatesForDisplay": {
+       "latitude": 53.49965,
+       "longitude": 11.09661
+      },
+      "locLocationExtensionG": {
+       "FacilityLocation": {
+        "timeZone": "+01:00",
+        "address": {
+         "postcode": "19243",
+         "city": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Wittenburg"
+           }
+          ]
+         },
+         "countryCode": "DE",
+         "addressLine": [
+          {
+           "order": 0,
+           "type": {
+            "value": "street"
+           },
+           "text": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "Rudolf-Diesel-Straße"
+             }
+            ]
+           }
+          },
+          {
+           "order": 1,
+           "type": {
+            "value": "houseNumber"
+           },
+           "text": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "4"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        "nutsArea": [
+         {
+          "nutsCodeType": {
+           "value": "nuts1Code"
+          },
+          "nutsCode": "DE8"
+         }
+        ]
+       }
+      },
+      "pointByCoordinates": {
+       "pointCoordinates": {
+        "latitude": 53.49965,
+        "longitude": 11.09661
+       }
+      }
+     }
+    },
+    "amenities": {
+     "roofed": false,
+     "illuminated": true
+    },
+    "externalIdentifier": [
+     {
+      "identifier": "1121213",
+      "typeOfIdentifier": {
+       "value": "extendedG",
+       "extendedValueG": "stationIdBNetzA"
+      }
+     }
+    ],
+    "authenticationAndIdentificationMethods": [
+     {
+      "value": "apps"
+     },
+     {
+      "value": "rfid"
+     },
+     {
+      "value": "creditCard"
+     },
+     {
+      "value": "debitCard"
+     }
+    ],
+    "dedicatedParkingSpaces": [
+     {
+      "idG": "c4d32528-f5d8-4403-9768-fad8f056c8ae:parking",
+      "versionG": "1",
+      "numberOfSpaces": 2,
+      "amenities": {
+       "roofed": false,
+       "illuminated": true
+      }
+     },
+     {
+      "idG": "c4d32528-f5d8-4403-9768-fad8f056c8ae:parking-disabled",
+      "versionG": "1",
+      "numberOfSpaces": 0,
+      "userSpecific": [
+       {
+        "value": "personsWithDisabilities"
+       }
+      ],
+      "amenities": {
+       "roofed": false,
+       "illuminated": true
+      }
+     }
+    ],
+    "userInterfaceLanguage": [
+     "de",
+     "en"
+    ],
+    "applicableForVehicles": [
+     {
+      "comVehicleCharacteristicsExtensionG": {
+       "VehicleCharacteristicsExtended": {
+        "euVehicleCategory": [
+         {
+          "value": "m1"
+         },
+         {
+          "value": "n1"
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "operator": {
+     "afacAnOrganisation": {
+      "name": {
+       "values": [
+        {
+         "lang": "de",
+         "value": "DE*EWE"
+        }
+       ]
+      },
+      "legalName": {
+       "values": [
+        {
+         "lang": "de",
+         "value": "EWE Go GmbH"
+        }
+       ]
+      },
+      "organisationUnit": [
+       {
+        "contactInformation": [
+         {
+          "afacContactInformation": {
+           "eMail": "info@ewe-go.de",
+           "telephoneNumber": "+49 441361520"
+          }
+         }
+        ]
+       }
+      ],
+      "externalIdentifier": [
+       {
+        "identifier": "DE*EWE",
+        "typeOfIdentifier": {
+         "value": "extendedG",
+         "extendedValueG": "operatorId"
+        }
+       },
+       {
+        "identifier": "BNA000317",
+        "typeOfIdentifier": {
+         "value": "extendedG",
+         "extendedValueG": "operatorIdBNetzA"
+        }
+       }
+      ]
+     }
+    },
+    "refillPoint": [
+     {
+      "aegiElectricChargingPoint": {
+       "idG": "f81c1cb0-6cf3-4d61-be85-b02e68703ee1",
+       "versionG": "1",
+       "lastUpdated": "2026-12-09T18:40:50.543Z",
+       "deliveryUnit": {
+        "value": "kWh"
+       },
+       "currentType": {
+        "value": "dc"
+       },
+       "usageType": [
+        {
+         "value": "electricVehicle"
+        }
+       ],
+       "numberOfConnectors": 1,
+       "availableVoltage": [
+        600
+       ],
+       "availableChargingPower": [
+        300000
+       ],
+       "externalIdentifier": [
+        {
+         "identifier": "DE*EWE*E012741S01*02",
+         "typeOfIdentifier": {
+          "value": "extendedG",
+          "extendedValueG": "evseId"
+         }
+        }
+       ],
+       "connector": [
+        {
+         "connectorType": {
+          "value": "iec62196T2COMBO"
+         },
+         "maxPowerAtSocket": 300000
+        }
+       ],
+       "electricEnergy": [
+        {
+         "energyRate": [
+          {
+           "idG": "2265e095-2970-480e-be9e-243243ef5026",
+           "ratePolicy": {
+            "value": "adHoc"
+           },
+           "lastUpdated": "2026-08-27T14:59:03.005Z",
+           "applicableCurrency": [
+            "EUR"
+           ],
+           "energyPrice": [
+            {
+             "priceType": {
+              "value": "pricePerKWh"
+             },
+             "value": 0.85,
+             "taxIncluded": true,
+             "taxRate": 19,
+             "overallPeriod": {
+              "overallStartTime": "2026-08-12T09:25:02.612Z",
+              "validPeriod": [
+               {
+                "recurringDayWeekMonthPeriod": [
+                 {
+                  "comDayWeekMonth": {
+                   "applicableDay": [
+                    {
+                     "value": "monday"
+                    },
+                    {
+                     "value": "tuesday"
+                    },
+                    {
+                     "value": "wednesday"
+                    },
+                    {
+                     "value": "thursday"
+                    },
+                    {
+                     "value": "friday"
+                    },
+                    {
+                     "value": "saturday"
+                    },
+                    {
+                     "value": "sunday"
+                    }
+                   ]
+                  }
+                 }
+                ]
+               }
+              ]
+             }
+            }
+           ],
+           "rateName": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "EWE AdHoc HPC"
+             }
+            ]
+           },
+           "payment": {
+            "paymentMeans": [
+             {
+              "value": "paymentCreditCard"
+             },
+             {
+              "value": "paymentDebitCard"
+             }
+            ],
+            "brandsAccepted": [
+             {
+              "value": "visa"
+             },
+             {
+              "value": "masterCard"
+             },
+             {
+              "value": "giroCard"
+             },
+             {
+              "value": "applePay"
+             },
+             {
+              "value": "other"
+             }
+            ]
+           }
+          }
+         ],
+         "isGreenEnergy": true,
+         "energyProductName": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Strom Naturwatt pro"
+           }
+          ]
+         },
+         "carbonDioxideImpact": 0,
+         "nuclearWasteImpact": 0
+        }
+       ]
+      }
+     },
+     {
+      "aegiElectricChargingPoint": {
+       "idG": "1af65df8-cbe6-4ed7-a636-6483c14a2c16",
+       "versionG": "1",
+       "lastUpdated": "2026-12-09T19:12:50.704Z",
+       "deliveryUnit": {
+        "value": "kWh"
+       },
+       "currentType": {
+        "value": "dc"
+       },
+       "usageType": [
+        {
+         "value": "electricVehicle"
+        }
+       ],
+       "numberOfConnectors": 1,
+       "availableVoltage": [
+        600
+       ],
+       "availableChargingPower": [
+        300000
+       ],
+       "externalIdentifier": [
+        {
+         "identifier": "DE*EWE*E012741S01*01",
+         "typeOfIdentifier": {
+          "value": "extendedG",
+          "extendedValueG": "evseId"
+         }
+        }
+       ],
+       "connector": [
+        {
+         "connectorType": {
+          "value": "iec62196T2COMBO"
+         },
+         "maxPowerAtSocket": 300000
+        }
+       ],
+       "electricEnergy": [
+        {
+         "energyRateByReference": [
+          {
+           "targetClass": "aegiEnergyRate",
+           "idG": "2265e095-2970-480e-be9e-243243ef5026"
+          }
+         ],
+         "isGreenEnergy": true,
+         "energyProductName": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Strom Naturwatt pro"
+           }
+          ]
+         },
+         "carbonDioxideImpact": 0,
+         "nuclearWasteImpact": 0
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "idG": "7fef19b2-80b5-44e8-88ce-99b8ec317d47",
+    "versionG": "1",
+    "lastUpdated": "2026-12-10T00:29:04.464Z",
+    "totalMaximumPower": 400000,
+    "numberOfRefillPoints": 2,
+    "serviceType": [
+     {
+      "serviceType": {
+       "value": "unattended"
+      }
+     }
+    ],
+    "operatingHours": {
+     "afacOpenAllHours": {}
+    },
+    "locationReference": {
+     "locPointLocation": {
+      "coordinatesForDisplay": {
+       "latitude": 53.49965,
+       "longitude": 11.09661
+      },
+      "locLocationExtensionG": {
+       "FacilityLocation": {
+        "timeZone": "+01:00",
+        "address": {
+         "postcode": "19243",
+         "city": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Wittenburg"
+           }
+          ]
+         },
+         "countryCode": "DE",
+         "addressLine": [
+          {
+           "order": 0,
+           "type": {
+            "value": "street"
+           },
+           "text": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "Rudolf-Diesel-Straße"
+             }
+            ]
+           }
+          },
+          {
+           "order": 1,
+           "type": {
+            "value": "houseNumber"
+           },
+           "text": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "4"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        "nutsArea": [
+         {
+          "nutsCodeType": {
+           "value": "nuts1Code"
+          },
+          "nutsCode": "DE8"
+         }
+        ]
+       }
+      },
+      "pointByCoordinates": {
+       "pointCoordinates": {
+        "latitude": 53.49965,
+        "longitude": 11.09661
+       }
+      }
+     }
+    },
+    "amenities": {
+     "roofed": false,
+     "illuminated": true
+    },
+    "externalIdentifier": [
+     {
+      "identifier": "1121215",
+      "typeOfIdentifier": {
+       "value": "extendedG",
+       "extendedValueG": "stationIdBNetzA"
+      }
+     }
+    ],
+    "authenticationAndIdentificationMethods": [
+     {
+      "value": "apps"
+     },
+     {
+      "value": "rfid"
+     },
+     {
+      "value": "creditCard"
+     },
+     {
+      "value": "debitCard"
+     }
+    ],
+    "dedicatedParkingSpaces": [
+     {
+      "idG": "7fef19b2-80b5-44e8-88ce-99b8ec317d47:parking",
+      "versionG": "1",
+      "numberOfSpaces": 2,
+      "amenities": {
+       "roofed": false,
+       "illuminated": true
+      }
+     },
+     {
+      "idG": "7fef19b2-80b5-44e8-88ce-99b8ec317d47:parking-disabled",
+      "versionG": "1",
+      "numberOfSpaces": 0,
+      "userSpecific": [
+       {
+        "value": "personsWithDisabilities"
+       }
+      ],
+      "amenities": {
+       "roofed": false,
+       "illuminated": true
+      }
+     }
+    ],
+    "userInterfaceLanguage": [
+     "de",
+     "en"
+    ],
+    "applicableForVehicles": [
+     {
+      "comVehicleCharacteristicsExtensionG": {
+       "VehicleCharacteristicsExtended": {
+        "euVehicleCategory": [
+         {
+          "value": "m1"
+         },
+         {
+          "value": "n1"
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "operator": {
+     "afacAnOrganisation": {
+      "name": {
+       "values": [
+        {
+         "lang": "de",
+         "value": "DE*EWE"
+        }
+       ]
+      },
+      "legalName": {
+       "values": [
+        {
+         "lang": "de",
+         "value": "EWE Go GmbH"
+        }
+       ]
+      },
+      "organisationUnit": [
+       {
+        "contactInformation": [
+         {
+          "afacContactInformation": {
+           "eMail": "info@ewe-go.de",
+           "telephoneNumber": "+49 441361520"
+          }
+         }
+        ]
+       }
+      ],
+      "externalIdentifier": [
+       {
+        "identifier": "DE*EWE",
+        "typeOfIdentifier": {
+         "value": "extendedG",
+         "extendedValueG": "operatorId"
+        }
+       },
+       {
+        "identifier": "BNA000317",
+        "typeOfIdentifier": {
+         "value": "extendedG",
+         "extendedValueG": "operatorIdBNetzA"
+        }
+       }
+      ]
+     }
+    },
+    "refillPoint": [
+     {
+      "aegiElectricChargingPoint": {
+       "idG": "afa096e6-f4bb-4ce5-9221-68135cf3532a",
+       "versionG": "1",
+       "lastUpdated": "2026-12-10T00:29:04.142Z",
+       "deliveryUnit": {
+        "value": "kWh"
+       },
+       "currentType": {
+        "value": "dc"
+       },
+       "usageType": [
+        {
+         "value": "electricVehicle"
+        }
+       ],
+       "numberOfConnectors": 1,
+       "availableVoltage": [
+        600
+       ],
+       "availableChargingPower": [
+        300000
+       ],
+       "externalIdentifier": [
+        {
+         "identifier": "DE*EWE*E012741S02*02",
+         "typeOfIdentifier": {
+          "value": "extendedG",
+          "extendedValueG": "evseId"
+         }
+        }
+       ],
+       "connector": [
+        {
+         "connectorType": {
+          "value": "iec62196T2COMBO"
+         },
+         "maxPowerAtSocket": 300000
+        }
+       ],
+       "electricEnergy": [
+        {
+         "energyRateByReference": [
+          {
+           "targetClass": "aegiEnergyRate",
+           "idG": "2265e095-2970-480e-be9e-243243ef5026"
+          }
+         ],
+         "isGreenEnergy": true,
+         "energyProductName": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Strom Naturwatt pro"
+           }
+          ]
+         },
+         "carbonDioxideImpact": 0,
+         "nuclearWasteImpact": 0
+        }
+       ]
+      }
+     },
+     {
+      "aegiElectricChargingPoint": {
+       "idG": "aaab796d-6c51-4efe-99cf-24f056d88da8",
+       "versionG": "1",
+       "lastUpdated": "2026-12-10T00:29:04.142Z",
+       "deliveryUnit": {
+        "value": "kWh"
+       },
+       "currentType": {
+        "value": "dc"
+       },
+       "usageType": [
+        {
+         "value": "electricVehicle"
+        }
+       ],
+       "numberOfConnectors": 1,
+       "availableVoltage": [
+        600
+       ],
+       "availableChargingPower": [
+        300000
+       ],
+       "externalIdentifier": [
+        {
+         "identifier": "DE*EWE*E012741S02*01",
+         "typeOfIdentifier": {
+          "value": "extendedG",
+          "extendedValueG": "evseId"
+         }
+        }
+       ],
+       "connector": [
+        {
+         "connectorType": {
+          "value": "iec62196T2COMBO"
+         },
+         "maxPowerAtSocket": 300000
+        }
+       ],
+       "electricEnergy": [
+        {
+         "energyRateByReference": [
+          {
+           "targetClass": "aegiEnergyRate",
+           "idG": "2265e095-2970-480e-be9e-243243ef5026"
+          }
+         ],
+         "isGreenEnergy": true,
+         "energyProductName": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Strom Naturwatt pro"
+           }
+          ]
+         },
+         "carbonDioxideImpact": 0,
+         "nuclearWasteImpact": 0
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

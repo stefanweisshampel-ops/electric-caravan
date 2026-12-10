@@ -1,0 +1,93 @@
+{
+ "path": "/messageContainer/payload[]/aegiEnergyInfrastructureStatusPublication",
+ "tableKeys": {
+  "lang": "en",
+  "publicationTime": "2026-12-10T08:00:18Z",
+  "tableReference": "list",
+  "publicationCreator": "dict"
+ },
+ "site": {
+  "reference": {
+   "idG": "7b237cca-061e-4aeb-98fb-7197f805df35",
+   "versionG": "2026-12-08 22:43:10.803 +0000 UTC",
+   "targetClass": "FacilityObject"
+  },
+  "lastUpdated": "2026-12-10T08:00:17Z",
+  "energyInfrastructureStationStatus": [
+   {
+    "reference": {
+     "idG": "7b237cca-061e-4aeb-98fb-7197f805df35",
+     "versionG": "2026-12-08 22:43:10.803 +0000 UTC",
+     "targetClass": "FacilityObject"
+    },
+    "lastUpdated": "2026-12-10T08:00:17Z",
+    "refillPointStatus": [
+     {
+      "aegiElectricChargingPointStatus": {
+       "reference": {
+        "idG": "DE*TSL*E0P16X9",
+        "versionG": "2026-12-10 08:00:18.498373106 +0000 UTC m=+33123.878581411",
+        "targetClass": "FacilityObject"
+       },
+       "lastUpdated": "2026-12-10T08:00:17Z",
+       "openingStatus": {
+        "value": "open"
+       },
+       "operationStatus": {
+        "value": "inOperation"
+       },
+       "statusDescription": {
+        "values": [
+         {
+          "lang": "en",
+          "value": "EVSE Status: AVAILABLE"
+         }
+        ]
+       },
+       "status": {
+        "value": "available"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "reference": {
+     "idG": "7b237cca-061e-4aeb-98fb-7197f805df35",
+     "versionG": "2026-12-08 22:43:10.803 +0000 UTC",
+     "targetClass": "FacilityObject"
+    },
+    "lastUpdated": "2026-12-10T08:00:17Z",
+    "refillPointStatus": [
+     {
+      "aegiElectricChargingPointStatus": {
+       "reference": {
+        "idG": "DE*TSL*E0P169N",
+        "versionG": "2026-12-10 08:00:18.498373106 +0000 UTC m=+33123.878581411",
+        "targetClass": "FacilityObject"
+       },
+       "lastUpdated": "2026-12-10T08:00:17Z",
+       "openingStatus": {
+        "value": "open"
+       },
+       "operationStatus": {
+        "value": "inOperation"
+       },
+       "statusDescription": {
+        "values": [
+         {
+          "lang": "en",
+          "value": "EVSE Status: AVAILABLE"
+         }
+        ]
+       },
+       "status": {
+        "value": "available"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

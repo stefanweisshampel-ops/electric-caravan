@@ -1,0 +1,12 @@
+== chargecloud-dyn: HTTP 200, 9804913 Bytes, Standorte 0, Fahrzeugeignung 0, Abmessungen 0
+== eclearing-dyn: HTTP 200, 32046182 Bytes, Standorte 0, Fahrzeugeignung 0, Abmessungen 0
+== eclearing-stat: HTTP 200, 59733954 Bytes, Standorte 15283, Fahrzeugeignung 0, Abmessungen 0
+== enbw-dyn: HTTP 200, 3739065 Bytes, Standorte 0, Fahrzeugeignung 0, Abmessungen 0
+== enbw-stat: HTTP 200, 25214927 Bytes, Standorte 2456, Fahrzeugeignung 5471, Abmessungen 0
+   vehicleType: [('car', 5471)]
+== ewe-dyn: HTTP 200, 2905919 Bytes, Standorte 0, Fahrzeugeignung 0, Abmessungen 0
+== ewe-stat: HTTP 200, 7871201 Bytes, Standorte 1144, Fahrzeugeignung 1561, Abmessungen 0
+== tesla-dyn: HTTP 200, 2485622 Bytes, Standorte 0, Fahrzeugeignung 0, Abmessungen 0
+== tesla-stat: HTTP 200, 2379666 Bytes, Standorte 333, Fahrzeugeignung 0, Abmessungen 0
+== vw-dyn: HTTP 200, 1892 Bytes, Standorte 0, Fahrzeugeignung 0, Abmessungen 0
+== vw-stat: HTTP 200, 15810149 Bytes, Standorte 4718, Fahrzeugeignung 0, Abmessungen 0

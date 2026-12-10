@@ -1,0 +1,275 @@
+{
+ "path": "/payload/aegiEnergyInfrastructureTablePublication/energyInfrastructureTable[]",
+ "tableKeys": {
+  "idG": "500df9e0-67ad-5bfd-84df-f7c0a234b1a7",
+  "versionG": "2022-08-31T18:03:06.166Z",
+  "tableName": "ESS Stations"
+ },
+ "site": {
+  "idG": "89ef8d9d-938a-5b35-b0e7-e41d92c548da",
+  "versionG": "2022-08-31T18:03:06.166Z",
+  "lastUpdated": "2022-08-31T18:03:06.166Z",
+  "name": {
+   "values": [
+    {
+     "lang": "de",
+     "value": "Autohaus Ladestation"
+    }
+   ]
+  },
+  "typeOfSite": {
+   "value": "other"
+  },
+  "locationReference": {
+   "locPointLocation": {
+    "coordinatesForDisplay": {
+     "latitude": 48.65199,
+     "longitude": 9.29369
+    },
+    "pointByCoordinates": {
+     "pointCoordinates": {
+      "latitude": 48.65199,
+      "longitude": 9.29369
+     }
+    },
+    "supplementaryPositionalDescription": {
+     "locationDescription": {
+      "values": [
+       {
+        "lang": "de",
+        "value": "Zwei Lademöglichkeiten am Autohaus Gottfried Maier."
+       }
+      ]
+     }
+    },
+    "locLocationExtensionG": {
+     "facilityLocation": {
+      "address": {
+       "postcode": "72649",
+       "city": {
+        "values": [
+         {
+          "lang": "de",
+          "value": "Wolfschlugen"
+         }
+        ]
+       },
+       "countryCode": "DE",
+       "addressLine": [
+        {
+         "order": 0,
+         "type": {
+          "value": "street"
+         },
+         "text": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Nürtinger Str."
+           }
+          ]
+         }
+        },
+        {
+         "order": 1,
+         "type": {
+          "value": "houseNumber"
+         },
+         "text": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "33"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "energyInfrastructureStation": [
+   {
+    "idG": "83a22876-1775-5a1b-a7ef-50b368fc547b",
+    "versionG": "2022-08-31T18:03:06.166Z",
+    "lastUpdated": "2022-08-31T18:03:06.166Z",
+    "name": {
+     "values": [
+      {
+       "lang": "de",
+       "value": "Wallbox"
+      }
+     ]
+    },
+    "totalMaximumPower": 0,
+    "numberOfRefillPoints": 1,
+    "serviceType": [
+     {
+      "serviceType": {
+       "value": "unattended"
+      }
+     }
+    ],
+    "authenticationAndIdentificationMethods": [
+     {
+      "value": "rfid"
+     },
+     {
+      "value": "apps"
+     }
+    ],
+    "userInterfaceLanguage": [
+     "de"
+    ],
+    "locationReference": {
+     "locPointLocation": {
+      "coordinatesForDisplay": {
+       "latitude": 48.65199,
+       "longitude": 9.29369
+      },
+      "pointByCoordinates": {
+       "pointCoordinates": {
+        "latitude": 48.65199,
+        "longitude": 9.29369
+       }
+      },
+      "supplementaryPositionalDescription": {
+       "locationDescription": {
+        "values": [
+         {
+          "lang": "de",
+          "value": "Zwei Lademöglichkeiten am Autohaus Gottfried Maier."
+         }
+        ]
+       }
+      },
+      "locLocationExtensionG": {
+       "facilityLocation": {
+        "address": {
+         "postcode": "72649",
+         "city": {
+          "values": [
+           {
+            "lang": "de",
+            "value": "Wolfschlugen"
+           }
+          ]
+         },
+         "countryCode": "DE",
+         "addressLine": [
+          {
+           "order": 0,
+           "type": {
+            "value": "street"
+           },
+           "text": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "Nürtinger Str."
+             }
+            ]
+           }
+          },
+          {
+           "order": 1,
+           "type": {
+            "value": "houseNumber"
+           },
+           "text": {
+            "values": [
+             {
+              "lang": "de",
+              "value": "33"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "operator": {
+     "afacAnOrganisation": {
+      "name": {
+       "values": [
+        {
+         "lang": "de",
+         "value": "Wallbox"
+        }
+       ]
+      },
+      "legalName": {
+       "values": [
+        {
+         "lang": "de",
+         "value": "Wallbox"
+        }
+       ]
+      },
+      "externalIdentifier": [
+       {
+        "identifier": "GCE",
+        "typeOfIdentifier": {
+         "value": "extendedG",
+         "extendedValueG": "operatorId"
+        }
+       }
+      ]
+     }
+    },
+    "refillPoint": [
+     {
+      "aegiElectricChargingPoint": {
+       "idG": "DEGCEEACEITCRBBKM1",
+       "versionG": "2022-08-31T18:03:06.166Z",
+       "lastUpdated": "2022-08-31T18:03:06.166Z",
+       "currentType": {
+        "value": "ac"
+       },
+       "deliveryUnit": {
+        "value": "kWh"
+       },
+       "numberOfConnectors": 1,
+       "connector": [
+        {
+         "connectorType": {
+          "value": "iec62196T2"
+         },
+         "connectorFormat": {
+          "value": "otherCable"
+         },
+         "maxPowerAtSocket": 0
+        }
+       ],
+       "chargingMode": {
+        "value": "mode3AC3p"
+       },
+       "usageType": [
+        {
+         "value": "electricVehicle"
+        }
+       ],
+       "availableChargingPower": [
+        0
+       ],
+       "externalIdentifier": [
+        {
+         "identifier": "DEGCEEACEITCRBBKM1",
+         "typeOfIdentifier": {
+          "value": "extendedG",
+          "extendedValueG": "evseId"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "path": "/messageContainer/payload[]/aegiEnergyInfrastructureStatusPublication",
+ "tableKeys": {
+  "lang": "de",
+  "publicationTime": "2026-12-09T02:28:14.953+01:00",
+  "publicationCreator": "dict",
+  "tableReference": "list"
+ },
+ "site": {
+  "reference": {
+   "targetClass": "FacilityObject",
+   "versionG": "2026-12-08T22:03:50.858+01:00",
+   "idG": "800000002"
+  },
+  "lastUpdated": "2026-12-09T02:27:40.734+01:00",
+  "energyInfrastructureStationStatus": [
+   {
+    "reference": {
+     "targetClass": "FacilityObject",
+     "versionG": "2026-12-08T22:03:50.858+01:00",
+     "idG": "13519"
+    },
+    "refillPointStatus": [
+     {
+      "aegiRefillPointStatus": {
+       "reference": {
+        "targetClass": "FacilityObject",
+        "versionG": "2026-12-08T22:03:50.858+01:00",
+        "idG": "DE*EBW*E904644*1"
+       },
+       "lastUpdated": "2026-12-08T22:03:50.858+01:00",
+       "status": {
+        "value": "available"
+       }
+      }
+     },
+     {
+      "aegiRefillPointStatus": {
+       "reference": {
+        "targetClass": "FacilityObject",
+        "versionG": "2026-12-08T22:28:51.308+01:00",
+        "idG": "DE*EBW*E904644*2"
+       },
+       "lastUpdated": "2026-12-08T22:28:51.308+01:00",
+       "status": {
+        "value": "available"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

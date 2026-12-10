@@ -1,0 +1,69 @@
+{
+ "path": "/messageContainer/payload[]/aegiEnergyInfrastructureStatusPublication",
+ "tableKeys": {
+  "lang": "de",
+  "publicationTime": "2026-12-10T09:08:03.558Z",
+  "publicationCreator": "dict",
+  "headerInformation": "dict",
+  "tableReference": "list"
+ },
+ "site": {
+  "reference": {
+   "targetClass": "EnergyInfrastructureSite",
+   "idG": "485f7bce-035d-53ba-b26c-71aa5c5d5eea",
+   "versionG": "2026-12-10T09:08:03.683Z"
+  },
+  "lastUpdated": "2026-12-10T09:08:03.558Z",
+  "openingStatus": {
+   "value": "open"
+  },
+  "operationStatus": {
+   "value": "inOperation"
+  },
+  "energyInfrastructureStationStatus": [
+   {
+    "reference": {
+     "targetClass": "EnergyInfrastructureStation",
+     "idG": "4b928e8b-6df5-52ae-931f-df0b8b8c08cf",
+     "versionG": "2026-12-10T09:08:03.683Z"
+    },
+    "lastUpdated": "2026-12-10T09:08:03.558Z",
+    "operationStatus": {
+     "value": "inOperation"
+    },
+    "openingStatus": {
+     "value": "open"
+    },
+    "isAvailable": false,
+    "serviceType": [
+     {
+      "serviceType": {
+       "value": "unattended"
+      }
+     }
+    ],
+    "refillPointStatus": [
+     {
+      "aegiElectricChargingPointStatus": {
+       "reference": {
+        "targetClass": "ElectricChargingPoint",
+        "idG": "DEGCEEACCA255882",
+        "versionG": "2026-12-10T09:08:03.683Z"
+       },
+       "lastUpdated": "2026-12-10T09:08:03.558Z",
+       "status": {
+        "value": "occupied"
+       },
+       "openingStatus": {
+        "value": "open"
+       },
+       "operationStatus": {
+        "value": "inOperation"
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
