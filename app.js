@@ -45,6 +45,8 @@
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/ß/g, 'ss').replace(/æ/g, 'a').replace(/ø/g, 'o').replace(/aa/g, 'a').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ı/g, 'i').replace(/œ/g, 'o')  // DK: Køge = Koge, Århus = Aarhus
     .replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+  // Adresssuche: „Hauptstraße“, „Hauptstr.“ und „Hauptstr“ werden zu „hauptstr“ (Straßburg bleibt Straßburg)
+  const streetNorm = (t) => t.replace(/strasse\b/g, 'str').replace(/str\./g, 'str');
   const DEC = (x) => (LANG === 'en' ? String(x) : String(x).replace('.', ','));
   const fmtKm = (v) => (v < 10 ? DEC(v.toFixed(1)) : Math.round(v)) + ' km';
   const fmtEur = (v) => (LANG === 'en' ? '€' + v.toFixed(2) : v.toFixed(2).replace('.', ',') + ' €');
@@ -1255,9 +1257,10 @@
     }
     // Stationen nach Betreiber, Name oder Adresse (ab 3 Zeichen, alle Suchwörter müssen passen)
     if (nv.length >= 3) {
-      const words = nv.split(/\s+/).filter(Boolean), hits = [];
+      // „Straße“ und „Str.“ gleich behandeln (das Register kürzt meist ab); ein angefangenes „Stra…“ zählt schon als „Str“
+      const words = streetNorm(nv).split(/\s+/).filter(Boolean).map((w) => w.replace(/str(a|as|ass)?$/, 'str')), hits = [];
       for (const s of sites) {
-        const t = s.findText || (s.findText = norm(s.op + ' ' + s.name + ' ' + s.addr));
+        const t = s.findText || (s.findText = streetNorm(norm(s.op + ' ' + s.name + ' ' + s.addr)));
         if (words.every((w) => t.includes(w))) { hits.push(s); if (hits.length >= 40) break; }
       }
       const nPl = items.filter((it) => it.type === 'p').length;
