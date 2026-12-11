@@ -398,12 +398,14 @@ for (c, st), (la, lo, n, _) in gz.items():
 places.sort(key=lambda p: -p[4])
 
 import prices as PR
-data = {'stand': STAND, 'fields': FIELDS, 'ops': ops, 'sites': out_rows, 'places': places,
+data = {'stand': STAND, 'fields': FIELDS, 'ops': ops, 'sites': out_rows, 'places': [],
         'axes': {a: axes[a][4] for a in axes},
         'prices': PR.export(), 'adac': PR.ADAC, 'motion': PR.MOTION, 'enbwm': PR.ENBW_M, 'opPrice': [PR.price_index(o) for o in ops],
         'priceStand': PR.PRICE_STAND}
 data['country'] = 'DE'
 json.dump(data, open(os.path.join(OUT, 'DE', 'sites.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+# Ortsverzeichnis getrennt in orte.json: die App lädt es erst, wenn jemand die Suche benutzt.
+json.dump(places, open(os.path.join(OUT, 'DE', 'orte.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 
 # ---- Autobahnlinien zum Hervorheben einer gewählten Autobahn
 def coords_lines(g):

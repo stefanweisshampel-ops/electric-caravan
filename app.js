@@ -87,7 +87,7 @@
   if ('stat' in F) { F.hide = ({ ja: 'eng,nein,ungeeignet,open', offen: 'ja,eng,nein,ungeeignet', 'ohne-nein': 'nein,ungeeignet' })[F.stat] || ''; delete F.stat; }
   let HIDs = null, HID = new Set();
   function hidden() { if (HIDs !== F.hide) { HIDs = F.hide; HID = new Set(F.hide ? F.hide.split(',') : []); } return HID; }
-  let sites = [], places = [], axes = {}, MW = [], STAND = {}, PSTAND = '';
+  let sites = [], places = [], placesIn = new Set(), axes = {}, MW = [], STAND = {}, PSTAND = '';
   // Länder aus amtlichen Registern: Quelle (Spalte 14) → Angabe in Detailansicht und Infobereich
   const REG = {
     eipa: { de: 'amtliches Register EIPA, Urząd Dozoru Technicznego (Polen)', en: 'official register EIPA, Urząd Dozoru Technicznego (Poland)', price: true },
@@ -120,7 +120,7 @@
     PSTAND = d.priceStand || PSTAND;
     Object.assign(axes, d.axes || {});
     const prices = d.prices || [], adac = d.adac || {}, motion = d.motion || {}, enbwm = d.enbwm || {}, opPrice = d.opPrice || [];
-    d.places.forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], cc]));
+    if (d.places && d.places.length) { placesIn.add(cc); d.places.forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], cc])); }
     d.sites.forEach((r) => {
       if (removed && removed.has(keyOf(cc, r[0], r[1]))) return;  // laut Nutzermeldung abgebaut
       const fl = r[8];
@@ -465,7 +465,7 @@
   let atBusy = false, atLog = [], atErr = false, atHinted = false, atZoomHint = false;
   // Autobahnen/Schnellstraßen in Österreich (Natural Earth, Europastraßen) für Entfernung und Autobahn-Filter
   let atMw = null;
-  const atMwLoad = () => atMw || (atMw = fetch('data/AT/autobahn.json?v=' + (window.GL_VERSION || '')).then((r) => r.json()).then((d) => d.linien).catch(() => []));
+  const atMwLoad = () => atMw || (atMw = fetch('data/AT/autobahn.json' + V).then((r) => r.json()).then((d) => d.linien).catch(() => []));
   function atMwDist(lines, lat, lon) {
     const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;
     let best = Infinity, lab = '';
@@ -569,15 +569,21 @@
   }
   // Weitere Länder (OpenStreetMap): Stationen erst laden, wenn der Kartenausschnitt das Land erreicht,
   // Ortsverzeichnis erst, wenn jemand sucht. So bleibt der Start schnell.
+  // Datenformat: nur erhöhen, wenn app.js neue Daten-Dateien braucht, die alte Browser-Kopien nicht ersetzen dürfen.
+  // Bei normalen App- oder Datenänderungen NICHT erhöhen, sonst lädt jeder Besucher alle Daten (~1,5 MB) neu.
+  const DATA_FORMAT = 2;
   let LAZY = [], COUNTRIES = [], lazyExtra = {}, lazyPlacesDone = false, V = '';
   const lazyState = {};
+  const LAZY_ZOOM = 6;
   function lazyLoad() {
     if (!mapReady || !LAZY.length) return;
-    const b = map.getBounds();
+    const b = map.getBounds(), z = map.getZoom(), ctr = map.getCenter();
     LAZY.forEach((c) => {
       const [w, so, e, n] = c.bbox;
       if (b.getWest() > e || b.getEast() < w || b.getSouth() > n || b.getNorth() < so) return;
-      // auch auf der Übersicht laden: alle nachgeladenen Länder zusammen sind gepackt nur ~0,3 MB (graue Punkte überall)
+      // Auf der Übersicht (Zoom < 6) nur das Land unter der Kartenmitte laden: Der Startausschnitt berührt sonst
+      // ein Dutzend Länder (zusammen rund 0,8 MB gepackt), obwohl man meist nur in einem davon unterwegs ist.
+      if (z < LAZY_ZOOM && !(ctr.lng >= w && ctr.lng <= e && ctr.lat >= so && ctr.lat <= n)) return;
       loadLazy(c);
     });
   }
@@ -585,7 +591,7 @@
   function loadLazy(c) {
     if (lazyPromise[c.code]) return lazyPromise[c.code];
     lazyState[c.code] = 'laden';
-    return (lazyPromise[c.code] = fetchJson(c.file + V + '&d=' + new Date().toISOString().slice(0, 7), 60000).then((d) => {
+    return (lazyPromise[c.code] = fetchJson(c.file + V, 60000).then((d) => {
       lazyState[c.code] = 'da';
       decodeCountry(c.code, Object.assign({}, d, { places: [] }), lazyExtra.removed || new Set());
       applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList);
@@ -628,11 +634,14 @@
   function lazyPlaces() {
     if (lazyPlacesDone) return;
     lazyPlacesDone = true;
-    LAZY.forEach((c) => fetchJson(c.file.replace('sites.json', 'orte.json') + V + '&d=' + new Date().toISOString().slice(0, 7)).then((d) => {
-      (d || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], c.code]));
+    // Ortsverzeichnisse aller Länder (orte.json neben sites.json) erst laden, wenn jemand die Suche benutzt
+    const add = (cc, list) => {
+      (list || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], cc]));
       places.sort((a, b) => b[4] - a[4]);
       if (q.value) renderSugg();
-    }, () => {}));
+    };
+    COUNTRIES.filter((c) => !placesIn.has(c.code)).forEach((c) => fetchJson(c.file.replace('sites.json', 'orte.json') + V).then((d) => add(c.code, d), () => {}));
+    if (AT_KEY) fetchJson('data/AT/orte.json' + V).then((d) => add('AT', d && d.orte), () => {});
   }
 
   function atLoad() {
@@ -1333,14 +1342,15 @@
   // ---------- boot ----------
   async function boot() {
     try {
-      V = '?v=' + (window.GL_VERSION || Date.now());
-      // regelmäßig neu laden: der Europa-Workflow trägt neue Länder ohne Versionswechsel ein
-      const countries = await fetchJson('data/countries.json' + V + '&d=' + new Date().toISOString().slice(0, 13));  // stündlich: Datei ist nur ~2 KB
-      const day = new Date().toISOString().slice(0, 10);
+      // Daten-URLs ohne App-Version und ohne Datum: GitHub Pages liefert ETag/Last-Modified und max-age=600,
+      // der Browser fragt also spätestens nach 10 Minuten nach und bekommt bei unveränderten Dateien nur
+      // „304 Not Modified“. Neue Daten der Workflows kommen so von selbst an, ein App-Update lädt keine Daten neu.
+      V = '?f=' + DATA_FORMAT;
+      const countries = await fetchJson('data/countries.json' + V);
       const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz] = await Promise.all([
         Promise.all(countries.filter((c) => !c.lazy).map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
         fetchJson('data/mw.json' + V).catch(() => []),
-        fetchJson('data/DE/afir.json' + V + '&d=' + day).catch(() => null),
+        fetchJson('data/DE/afir.json' + V).catch(() => null),
         fetchJson('data/DE/removed.json' + V).catch(() => null),
         fetchJson('data/DE/lkw-ausnahmen.json' + V).catch(() => null),
         fetchJson('data/DE/betreiber-angaben.json' + V).catch(() => null),
@@ -1362,8 +1372,6 @@
       applyAfir(afir);
       MW = mw;
       places.sort((a, b) => b[4] - a[4]);
-      // Österreich: Ortsverzeichnis (GeoNames) für die Suche nachladen, ohne den Start aufzuhalten
-      if (AT_KEY) fetchJson('data/AT/orte.json' + V).then((d) => { (d.orte || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], 'AT'])); places.sort((a, b) => b[4] - a[4]); }, () => {});
     } catch (e) {
       $('#loading').textContent = L('Die Ladesäulendaten konnten nicht geladen werden.', 'The charging station data could not be loaded.');
       return;
