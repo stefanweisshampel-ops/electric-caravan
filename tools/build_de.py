@@ -383,18 +383,22 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
                      s['hours'], s['since'], s['mw'], [[a, s['pos'][a]] for a in s['A']]])
 
 # gazetteer from the whole register (all stations, so small towns are found too)
-gz = collections.defaultdict(lambda: [0.0, 0.0, 0, ''])
+# Schreibweisen, die sich nur in Groß-/Kleinschreibung (oder ß/ss) unterscheiden, zählen als ein Ort
+# („hamburg“, „HEidelberg“, „Giessen“); angezeigt wird die häufigste Schreibweise.
+gz = collections.defaultdict(lambda: [0.0, 0.0, 0, collections.Counter()])
 for s in rows:
     a = s['addr']; c = clean(a.get('city'))
     if not c: continue
-    k = (c, a.get('state') or '')
-    g = gz[k]; g[0] += s['geo']['lat']; g[1] += s['geo']['lon']; g[2] += 1; g[3] = a.get('state') or ''
+    k = (c.casefold(), a.get('state') or '')
+    g = gz[k]; g[0] += s['geo']['lat']; g[1] += s['geo']['lon']; g[2] += 1; g[3][c] += 1
 STATE = {'Baden-Württemberg': 'BW', 'Bayern': 'BY', 'Berlin': 'BE', 'Brandenburg': 'BB', 'Bremen': 'HB', 'Hamburg': 'HH', 'Hessen': 'HE',
          'Mecklenburg-Vorpommern': 'MV', 'Niedersachsen': 'NI', 'Nordrhein-Westfalen': 'NW', 'Rheinland-Pfalz': 'RP', 'Saarland': 'SL',
          'Sachsen': 'SN', 'Sachsen-Anhalt': 'ST', 'Schleswig-Holstein': 'SH', 'Thüringen': 'TH'}
 places = []
-for (c, st), (la, lo, n, _) in gz.items():
-    places.append([c, STATE.get(st, ''), round(la / n, 4), round(lo / n, 4), n])
+def spelling(names):  # häufigste Schreibweise, bei Gleichstand eine normal geschriebene (Großbuchstabe vorn, nicht alles groß)
+    return max(names, key=lambda c: (names[c], c[:1].isupper() and not c.isupper()))
+for (_, st), (la, lo, n, names) in gz.items():
+    places.append([spelling(names), STATE.get(st, ''), round(la / n, 4), round(lo / n, 4), n])
 places.sort(key=lambda p: -p[4])
 
 import prices as PR
