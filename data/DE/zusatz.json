@@ -19,7 +19,8 @@
  ],
  "ops": [
   "Nanuq",
-  "NEW Energie"
+  "NEW Energie",
+  "ChargePool GmbH"
  ],
  "meta": [
   {
@@ -42,6 +43,13 @@
    "url": "https://www.electrive.net/2026/09/25/new-energie-lkw-ladepark/",
    "hinweis": "Als Durchfahrtslösung für Lkw mit Auflieger gebaut. Laut Betreiber dürfen hier auch Pkw mit Anhänger laden, etwa Wohnwagengespanne.",
    "quelle_kurz": "Pressemitteilung der NEW vom 24.09.2026"
+  },
+  {
+   "betreiber": [
+    "chargepool"
+   ],
+   "quelle": "Ladesäulenregister der Bundesnetzagentur, Stand 08.12.2026 (ChargePool GmbH, 2 Ladeeinrichtungen mit je 2 Ladepunkten bis 400 kW, in Betrieb seit 07.11.2026); Ad-hoc-Preis und Stellplätze laut GoingElectric (Stand 11.12.2026)",
+   "url": "https://www.goingelectric.de/stromtankstellen/Deutschland/Schweitenkirchen/tankpool24-Tankstelle-Otto-Hahn-Ring-5/113446/"
   }
  ],
  "sites": [
@@ -87,6 +95,28 @@
     ]
    ],
    null,
+   "zusatz"
+  ],
+  [
+   48.5075,
+   11.5789,
+   2,
+   "tankpool24 Tankstelle Schweitenkirchen (ChargePool)",
+   "Otto-Hahn-Ring 5, 85301 Schweitenkirchen",
+   "Schnelllader an der tankpool24-Tankstelle nahe der A9, öffentlich und rund um die Uhr. Steht seit dem Registerstand vom 08.12.2026 im Ladesäulenregister; die Karte nutzt bis zur nächsten Aktualisierung noch den Stand vom 12.11.2026.",
+   400,
+   4,
+   17,
+   "",
+   "2026-11-07",
+   1.3,
+   [
+    [
+     "A9",
+     -197.3
+    ]
+   ],
+   0.49,
    "zusatz"
   ]
  ]
