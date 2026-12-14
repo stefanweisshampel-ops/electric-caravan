@@ -107,7 +107,7 @@ Die Stationsdaten stammen aus dem Ladesäulenregister der Bundesnetzagentur. Neu
 
 ## Quellen und Lizenzen
 
-- Ladestationen: Ladesäulenregister der Bundesnetzagentur, CC BY 4.0 (aufbereitet über ratopi/ladesaeule)
+- Ladestationen: Ladesäulenregister der Bundesnetzagentur, CC BY 4.0 (direkt von der Bundesnetzagentur; Rückfall: ratopi/ladesaeule)
 - Hintergrundkarte: OpenFreeMap, Kartendaten © OpenStreetMap-Mitwirkende (ODbL)
 - Autobahnachsen: Natural Earth (gemeinfrei)
 - MapLibre GL JS (BSD-3-Clause), supabase-js (MIT) – Lizenztexte in `vendor/`
