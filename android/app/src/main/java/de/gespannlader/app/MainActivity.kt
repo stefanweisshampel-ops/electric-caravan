@@ -5,13 +5,19 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.ComponentName
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.GeolocationPermissions
@@ -19,6 +25,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,12 +39,17 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
@@ -64,6 +76,23 @@ class MainActivity : ComponentActivity() {
             pendingGeo = null
             // „Genau“ oder „Ungefähr“ reicht beides.
             callback.invoke(origin, result.values.any { it }, false)
+        }
+
+    // ---------- Widget „Durchfahrt in der Nähe“: Zustand ----------
+    /** true, solange der „Aktualisieren“-Knopf des Widgets abgearbeitet wird (danach zurück zum Startbildschirm). */
+    private var widgetRefresh = false
+    /** Standort, für den die Website noch nach den nächsten Ladern gefragt werden muss. */
+    private var widgetLocation: Location? = null
+    /** Standort, nach dem die Website gerade gefragt wurde (Antwort kommt über GLNative). */
+    private var widgetAsked: Location? = null
+    private var pageReady = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val widgetTimeout = Runnable { if (widgetRefresh) finishWidgetRefresh(false) }
+
+    private val askLocationForWidget =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            if (result.values.any { it }) locateForWidget(fresh = true)
+            else { Toast.makeText(this, R.string.widget_no_location, Toast.LENGTH_LONG).show(); widgetRefresh = false }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,17 +130,30 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl(urlFromIntent(intent) ?: START_URL)
         }
+        if (savedInstanceState == null) startWidgetRefreshIfAsked(intent)
+        pinWidgetIfAsked(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         urlFromIntent(intent)?.let { open(it) }
+        startWidgetRefreshIfAsked(intent)
+        pinWidgetIfAsked(intent)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         // Nur in der Debug-Version: Seite mit chrome://inspect am PC untersuchen können.
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+        if (isDebug()) WebView.setWebContentsDebuggingEnabled(true)
+        // Nur in der Debug-Version: app.js auch dann ersetzen, wenn der Service Worker der Website die Anfrage stellt.
+        if (isDebug() && WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+        ) {
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? = testAppJs(request.url)
+            })
+        }
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -132,8 +174,12 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
                 handleNavigation(url.toUri())
 
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                testAppJs(request.url)
+
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 mainFrameFailed = false
+                pageReady = false
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -142,6 +188,8 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 offline.visibility = if (mainFrameFailed) View.VISIBLE else View.GONE
+                pageReady = !mainFrameFailed && url != null && isOwn(url.toUri())
+                if (pageReady) askWebForWidget()
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -180,10 +228,10 @@ class MainActivity : ComponentActivity() {
                 WebViewCompat.addWebMessageListener(web, "GLNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
                     if (!isMainFrame) return@addWebMessageListener
                     val data = message.data
-                    if (data != null && data.contains("\"type\":\"clip\"")) {
-                        reply.postMessage(JSONObject().put("type", "clip").put("text", codeFromClipboard()).toString())
-                    } else {
-                        shareFromWeb(data)
+                    when (try { JSONObject(data ?: "").optString("type") } catch (e: Exception) { "" }) {
+                        "clip" -> reply.postMessage(JSONObject().put("type", "clip").put("text", codeFromClipboard()).toString())
+                        "nearby" -> onWidgetAnswer(data)
+                        else -> shareFromWeb(data)
                     }
                 }
                 WebViewCompat.addDocumentStartJavaScript(web, BRIDGE_SCRIPT, setOf(ORIGIN))
@@ -321,6 +369,130 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) { /* Kurzbefehle sind nur ein Extra */ }
     }
 
+    // ---------- Widget „Durchfahrt in der Nähe“ ----------
+    // Ablauf: Standort holen (nur jetzt, App im Vordergrund) → Website fragen (window.glNearby) →
+    // Antwort über GLNative → kleine Liste speichern (WidgetStore) → Widget neu zeichnen.
+    // Keine Ortung im Hintergrund: Ohne App-Nutzung bleibt das Widget beim letzten Stand.
+
+    private fun hasWidget(): Boolean = try {
+        AppWidgetManager.getInstance(this).getAppWidgetIds(ComponentName(this, NearbyWidgetReceiver::class.java)).isNotEmpty()
+    } catch (e: Exception) { false }
+
+    /** Knopf „Aktualisieren“ im Widget: Standort holen, Liste neu berechnen, danach zurück zum Startbildschirm. */
+    private fun startWidgetRefreshIfAsked(intent: Intent?) {
+        if (intent?.action != NearbyWidget.ACTION_REFRESH) return
+        widgetRefresh = true
+        handler.removeCallbacks(widgetTimeout)
+        handler.postDelayed(widgetTimeout, 45_000)
+        if (hasLocationPermission()) locateForWidget(fresh = true)
+        else askLocationForWidget.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    /** Bei normaler App-Nutzung: nur wenn ein Widget auf dem Startbildschirm liegt und der Standort ohnehin erlaubt ist. */
+    private fun updateWidgetOnUse() {
+        if (widgetRefresh || !hasWidget() || !hasLocationPermission()) return
+        locateForWidget(fresh = false)
+    }
+
+    /**
+     * Standort einmalig holen, nur solange die App offen ist.
+     * fresh = false: ein höchstens 15 Minuten alter, schon bekannter Standort reicht.
+     */
+    @SuppressLint("MissingPermission")
+    private fun locateForWidget(fresh: Boolean) {
+        val lm = getSystemService(LocationManager::class.java) ?: return finishWidgetRefresh(false)
+        try {
+            val last = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            if (!fresh && last != null && System.currentTimeMillis() - last.time < 15 * 60_000) { onWidgetLocation(last); return }
+            val providers = lm.getProviders(true)
+            val provider = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in providers -> LocationManager.FUSED_PROVIDER
+                LocationManager.NETWORK_PROVIDER in providers -> LocationManager.NETWORK_PROVIDER
+                LocationManager.GPS_PROVIDER in providers -> LocationManager.GPS_PROVIDER
+                else -> { if (last != null) onWidgetLocation(last) else finishWidgetRefresh(false); return }
+            }
+            LocationManagerCompat.getCurrentLocation(lm, provider, CancellationSignal(), ContextCompat.getMainExecutor(this)) { loc ->
+                when {
+                    loc != null -> onWidgetLocation(loc)
+                    last != null -> onWidgetLocation(last)
+                    else -> finishWidgetRefresh(false)
+                }
+            }
+        } catch (e: SecurityException) { finishWidgetRefresh(false) }
+    }
+
+    private fun onWidgetLocation(loc: Location) {
+        if (!widgetRefresh) {
+            // Bei normaler Nutzung nicht ständig neu rechnen: nur wenn älter als 10 Minuten oder mehr als 1 km entfernt.
+            val snap = WidgetStore.load(this)
+            if (snap != null && System.currentTimeMillis() - snap.time < 10 * 60_000) {
+                val d = FloatArray(1)
+                Location.distanceBetween(snap.lat, snap.lon, loc.latitude, loc.longitude, d)
+                if (d[0] < 1000) return
+            }
+        }
+        widgetLocation = loc
+        askWebForWidget()
+    }
+
+    /** Fragt die geladene Website nach den 5 nächsten grünen Ladern. Die Antwort kommt in onWidgetAnswer an. */
+    private fun askWebForWidget() {
+        val loc = widgetLocation ?: return
+        if (!pageReady || webDestroyed) return
+        widgetLocation = null
+        widgetAsked = loc
+        val js = "(function(){if(!window.glNearby||!window.GLNative)return 'no';" +
+            "glNearby(${loc.latitude},${loc.longitude},5).then(function(r){GLNative.postMessage(JSON.stringify({type:'nearby',r:r}));});" +
+            "return 'ok';})()"
+        web.evaluateJavascript(js) { result ->
+            // 'no': Website kennt die Funktion (noch) nicht, z. B. auf einer Unterseite wie /autobahn/
+            if (result != "\"ok\"") { widgetAsked = null; if (widgetRefresh) finishWidgetRefresh(false) }
+        }
+    }
+
+    private fun onWidgetAnswer(json: String?) {
+        val loc = widgetAsked ?: return   // nur Antworten auf eine eigene Frage annehmen
+        widgetAsked = null
+        val r = try { JSONObject(json ?: return).getJSONObject("r") } catch (e: Exception) { finishWidgetRefresh(false); return }
+        if (!WidgetStore.save(this, loc.latitude, loc.longitude, r)) { finishWidgetRefresh(false); return }
+        lifecycleScope.launch {
+            try { NearbyWidget.refreshAll(applicationContext) } catch (e: Exception) { /* Widget zeichnet sich beim nächsten Mal */ }
+            if (widgetRefresh) finishWidgetRefresh(true)
+        }
+    }
+
+    private fun finishWidgetRefresh(ok: Boolean) {
+        if (!widgetRefresh) return
+        widgetRefresh = false
+        handler.removeCallbacks(widgetTimeout)
+        Toast.makeText(this, if (ok) R.string.widget_updated else R.string.widget_failed, Toast.LENGTH_SHORT).show()
+        if (ok) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
+    }
+
+    // ---------- Nur Debug-Version: Testhilfen ----------
+
+    private fun isDebug() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    /**
+     * Debug-Version: https://gespann-lader.de/app.js durch die mitgelieferte Fassung aus dem Repo ersetzen
+     * (assets/webtest/app.js, siehe app/build.gradle). Alles andere kommt weiter live von gespann-lader.de.
+     * Die Release-Version hat diese Datei nicht und lädt immer die Live-Fassung.
+     */
+    private fun testAppJs(uri: Uri): WebResourceResponse? {
+        if (!isDebug() || !isOwn(uri) || uri.path != "/app.js") return null
+        return try {
+            WebResourceResponse("text/javascript", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), assets.open("webtest/app.js"))
+        } catch (e: Exception) { null }
+    }
+
+    /** Debug-Version, vom PC aus: adb shell am start -a de.gespannlader.app.PIN_WIDGET … → „Widget hinzufügen?“ */
+    private fun pinWidgetIfAsked(intent: Intent?) {
+        if (!isDebug() || intent?.action != ACTION_PIN_WIDGET || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            AppWidgetManager.getInstance(this).requestPinAppWidget(ComponentName(this, NearbyWidgetReceiver::class.java), null, null)
+        } catch (e: Exception) { /* Launcher kann das nicht */ }
+    }
+
     // ---------- Hilfsfunktionen und Lebenszyklus ----------
 
     private fun hasLocationPermission() =
@@ -340,6 +512,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!webDestroyed) web.onResume()
+        updateWidgetOnUse()
     }
 
     override fun onPause() {
@@ -348,6 +521,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(widgetTimeout)
         if (!webDestroyed) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
@@ -360,6 +534,7 @@ class MainActivity : ComponentActivity() {
         private const val HOST = "gespann-lader.de"
         private const val ORIGIN = "https://$HOST"
         const val START_URL = "$ORIGIN/?app=1"
+        private const val ACTION_PIN_WIDGET = "de.gespannlader.app.PIN_WIDGET"
         private val LINK = Regex("""https?://(www\.)?gespann-lader\.de[^\s"'<>]*""", RegexOption.IGNORE_CASE)
 
         /** Anmeldecode: 6–10 Ziffern, auch mit Leerzeichen/Bindestrich dazwischen (z. B. „123 456“). */

@@ -1,4 +1,7 @@
 plugins {
     // Android-Plugin 9 bringt Kotlin selbst mit (kein eigenes Kotlin-Plugin nötig).
     id 'com.android.application' version '9.5.3' apply false
+    // Nur für das Widget (Jetpack Glance): Compose-Compiler, passend zur Kotlin-Version im Android-Plugin (2.2.10).
+    // Ein Bauwerkzeug von JetBrains (Apache 2.0), es kommt nicht in die App.
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10' apply false
 }

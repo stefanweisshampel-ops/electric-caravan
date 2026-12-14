@@ -15,4 +15,23 @@
     <string name="shortcut_near_long">Lader in der Nähe</string>
     <string name="shortcut_here_short">Hier bewerten</string>
     <string name="shortcut_here_long">Ich bin an einem Lader</string>
+
+    <!-- Widget „Durchfahrt in der Nähe“ -->
+    <string name="widget_name">Durchfahrt in der Nähe</string>
+    <string name="widget_description">Die 5 nächsten Lader mit Durchfahrt für Gespanne, vom letzten Standort in der App</string>
+    <string name="widget_title">Durchfahrt in der Nähe</string>
+    <string name="widget_refresh">Aktualisieren</string>
+    <string name="widget_here">Ich bin an einem Lader</string>
+    <string name="widget_empty">Tippe auf „Aktualisieren“. Die App holt dann einmal deinen Standort und zeigt hier die nächsten Lader mit Durchfahrt.</string>
+    <string name="widget_none">Keine Lader mit Durchfahrt bekannt.</string>
+    <string name="widget_at">Österreich nur in der App</string>
+    <string name="widget_stand">Stand %1$s</string>
+    <string name="widget_km">%1$d km</string>
+    <string name="widget_km_less1">&lt; 1 km</string>
+    <string name="widget_kw">%1$d kW</string>
+    <string name="widget_price">ab %1$.2f €</string>
+    <string name="widget_price_unknown">Preis ?</string>
+    <string name="widget_updated">Widget aktualisiert</string>
+    <string name="widget_failed">Das Widget ließ sich gerade nicht aktualisieren. Versuch es gleich noch einmal.</string>
+    <string name="widget_no_location">Ohne Standort kann das Widget keine Lader in der Nähe zeigen.</string>
 </resources>

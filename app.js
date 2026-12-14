@@ -1055,6 +1055,33 @@
   }
   window.addEventListener('hashchange', applyHash);
 
+  // Android-App, Widget „Durchfahrt in der Nähe“: Die App fragt hier nach den nächsten grünen Ladern
+  // zu ihrem Standort, damit das Widget dieselben Farben und Preise zeigt wie die Karte.
+  // Ohne Österreich: E-Control-Daten dürfen nicht gespeichert werden. Der Standort bleibt auf dem Gerät.
+  if (IS_APP) window.glNearby = async function (la, lo, n) {
+    const until = (ok, ms) => new Promise((res) => { const t0 = Date.now(); (function w() { if (ok() || Date.now() - t0 > ms) res(); else setTimeout(w, 250); })(); });
+    await until(() => COUNTRIES.length, 30000);
+    await until(() => lastStats || backend !== 'supabase', 10000);
+    await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return la > so - 1 && la < no + 1 && lo > w - 1.5 && lo < e + 1.5; }).map((c) => loadLazy(c).catch(() => {})));
+    const kx = 111.32 * Math.cos(la * Math.PI / 180);
+    const list = sites.filter((s) => s.cc !== 'AT' && !s.atPh && !isTruckOnly(s) && effStatus(s) === 'ja')
+      .map((s) => [s, Math.hypot((s.lat - la) * KY, (s.lon - lo) * kx)]).sort((a, b) => a[1] - b[1]).slice(0, n || 5)
+      .map(([s, d]) => ({ k: s.key, t: s.name || s.op, o: s.name ? s.op : '', c: s.city || '', kw: s.kw, p: bestPrice(s), d: Math.round(d * 10) / 10 }));
+    return { at: await glInAT(la, lo, kx), list };
+  };
+  // Liegt der Standort in Österreich? Das Rechteck AT_BOX reicht bis München, darum im Zweifel der nächste Ort
+  // aus den Ortsverzeichnissen (GeoNames) von Österreich und den Nachbarländern – nur geladen, wenn nötig.
+  let glPlaces = null;
+  async function glInAT(la, lo, kx) {
+    if (!inAT(la, lo)) return false;
+    glPlaces = glPlaces || Promise.all(['AT', 'DE', 'CH', 'IT', 'SI', 'CZ', 'SK', 'HU'].map((cc) => fetchJson('data/' + cc + '/orte.json' + V)
+      .then((d) => (Array.isArray(d) ? d : (d && d.orte) || []).map((p) => [p[2], p[3], cc]), () => []))).then((a) => [].concat(...a));
+    // Österreich hat ein dichteres Verzeichnis (auch kleine Dörfer): an der Grenze im Zweifel nicht Österreich.
+    let dAt = Infinity, dOther = Infinity;
+    (await glPlaces).forEach(([pa, po, cc]) => { const d = Math.hypot((pa - la) * KY, (po - lo) * kx); if (cc === 'AT') dAt = Math.min(dAt, d); else dOther = Math.min(dOther, d); });
+    return dAt < 0.6 * dOther;
+  }
+
   const ICON = {
     share: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
     sat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>',
