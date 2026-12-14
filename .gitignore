@@ -3,3 +3,12 @@ tools/osm_at.json
 tools/orte_at.json
 tools/lad.json.gz
 __pycache__/
+# Android-Build (lokal)
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.jks
+*.keystore

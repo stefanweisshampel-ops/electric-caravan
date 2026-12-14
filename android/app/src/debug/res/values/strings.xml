@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nur in der Debug-Version: anderer Name, damit man sie neben der echten App erkennt -->
+    <string name="app_name" translatable="false">Gespann-Lader (Test)</string>
+</resources>
