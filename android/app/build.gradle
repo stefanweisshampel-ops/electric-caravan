@@ -1,41 +1,52 @@
-// Android-Hülle für gespann-lader.de (Trusted Web Activity).
-// Gebaut wird nur in GitHub Actions (.github/workflows/android.yml); der Signierschlüssel kommt aus den GitHub Secrets.
-plugins { id 'com.android.application' }
+// Native Android-App für gespann-lader.de: eine WebView, die immer die Live-Website lädt,
+// plus Standortabfrage, App-Links, Teilen und Kurzbefehle. Regeln: siehe android/CLAUDE.md.
+// Release-Builds entstehen nur in GitHub Actions (.github/workflows/android.yml); der Signierschlüssel kommt aus den Secrets.
+plugins {
+    id 'com.android.application'
+}
 
 android {
-    namespace 'de.gespannlader.app'
-    compileSdk 35
+    namespace = 'de.gespannlader.app'
+    compileSdk = 37
 
     defaultConfig {
-        applicationId 'de.gespannlader.app'
-        minSdk 23
-        targetSdk 35
-        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
-        versionName System.getenv('VERSION_NAME') ?: '1.0'
+        applicationId = 'de.gespannlader.app'   // nie ändern – sonst kein Update für bestehende Nutzer
+        minSdk = 23
+        targetSdk = 36
+        versionCode = Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName = System.getenv('VERSION_NAME') ?: '2.0-dev'
     }
 
     signingConfigs {
         release {
-            storeFile file(System.getenv('KEYSTORE_FILE') ?: 'release.jks')
-            storePassword System.getenv('KEYSTORE_PASSWORD')
-            keyAlias 'gespannlader'
-            keyPassword System.getenv('KEYSTORE_PASSWORD')
+            storeFile = file(System.getenv('KEYSTORE_FILE') ?: 'release.jks')
+            storePassword = System.getenv('KEYSTORE_PASSWORD')
+            keyAlias = 'gespannlader'
+            keyPassword = System.getenv('KEYSTORE_PASSWORD')
         }
     }
 
     buildTypes {
+        debug {
+            // Testversion läuft neben der installierten App (eigener Name in src/debug/res)
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = '-debug'
+        }
         release {
-            minifyEnabled false
-            signingConfig signingConfigs.release
+            minifyEnabled = false
+            signingConfig = signingConfigs.release
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
+// Nur AndroidX (Apache 2.0). Kein Tracking, kein Firebase, keine Werbung.
 dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'androidx.core:core-ktx:1.19.1'
+    implementation 'androidx.activity:activity-ktx:1.13.0'
+    implementation 'androidx.webkit:webkit:1.14.0'   // neuere Versionen brauchen Android 7 (minSdk 24)
 }

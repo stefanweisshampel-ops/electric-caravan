@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_target">Open with Gespann-Lader</string>
+    <string name="share_chooser">Share station</string>
+    <string name="no_link_found">The shared text contains no link to gespann-lader.de.</string>
+    <string name="no_app_for_link">No app found that can open this link.</string>
+    <string name="offline_title">No connection right now</string>
+    <string name="offline_text">Gespann-Lader needs internet on first start. Once you are back online, tap “Reload”.</string>
+    <string name="reload">Reload</string>
+
+    <string name="shortcut_map_short">Map</string>
+    <string name="shortcut_map_long">Open map</string>
+    <string name="shortcut_near_short">Nearby</string>
+    <string name="shortcut_near_long">Chargers nearby</string>
+    <string name="shortcut_here_short">Rate here</string>
+    <string name="shortcut_here_long">I am at a charger</string>
+</resources>

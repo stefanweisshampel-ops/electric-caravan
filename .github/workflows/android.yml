@@ -1,20 +1,26 @@
-# Baut die Android-App (Trusted Web Activity für gespann-lader.de).
-# - Bei Änderungen an android/: nur Probebau mit Wegwerf-Schlüssel, nichts wird veröffentlicht.
+# Baut die Android-App (native Kotlin-App mit WebView für gespann-lader.de, Regeln: android/CLAUDE.md).
+# - Bei Änderungen an android/ (Push oder Pull Request): Probebau mit Wegwerf-Schlüssel, nichts wird veröffentlicht.
+#   Die Debug-APK liegt dann zum Herunterladen am Workflow-Lauf („Artifacts“).
 # - Von Hand („Run workflow“ mit Versionsnummer): signierter Bau mit dem echten Schlüssel aus den
-#   Secrets ANDROID_KEYSTORE_B64 und ANDROID_KEYSTORE_PASSWORD und Veröffentlichung als GitHub Release.
+#   Secrets ANDROID_KEYSTORE_B64 und ANDROID_KEYSTORE_PASSWORD:
+#     APK  → GitHub Release (für Obtainium / direkte Installation)
+#     AAB  → Artifact am Workflow-Lauf (zum Hochladen in die Play Console, nicht öffentlich)
 # Der Schlüssel muss immer derselbe bleiben, sonst lassen sich Updates nicht installieren.
+# VERSION_CODE ist die laufende Nummer dieses Workflows und steigt damit bei jedem Bau.
 name: Android-App bauen
 
 on:
   push:
     branches: [main, android-app]
     paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versionsnummer, z. B. 1.0'
+        description: 'Versionsnummer, z. B. 2.0'
         required: true
-        default: '1.0'
+        default: '2.0'
 
 permissions:
   contents: write
@@ -28,10 +34,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
 
       - name: Schlüssel bereitstellen
         env:
@@ -44,6 +48,7 @@ jobs:
               exit 1
             fi
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "::add-mask::$KS_PW"
             echo "KEYSTORE_PASSWORD=$KS_PW" >> "$GITHUB_ENV"
           else
             PW=$(openssl rand -hex 16)
@@ -58,8 +63,33 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ github.event.inputs.version || '0.0-probe' }}
         run: |
-          gradle -p android assembleRelease --no-daemon
-          ls -la android/app/build/outputs/apk/release/
+          chmod +x android/gradlew
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ./android/gradlew -p android assembleRelease bundleRelease --no-daemon
+          else
+            ./android/gradlew -p android assembleRelease bundleRelease assembleDebug --no-daemon
+          fi
+          ls -la android/app/build/outputs/apk/*/ android/app/build/outputs/bundle/release/
+
+      - name: Schlüsseldatei löschen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Debug-APK ablegen (Probebau)
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gespann-lader-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: AAB für den Play Store ablegen
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gespann-lader-${{ github.event.inputs.version }}-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
 
       - name: Veröffentlichen
         if: github.event_name == 'workflow_dispatch'

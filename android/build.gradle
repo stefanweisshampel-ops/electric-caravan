@@ -1,3 +1,4 @@
 plugins {
-    id 'com.android.application' version '8.7.3' apply false
+    // Android-Plugin 9 bringt Kotlin selbst mit (kein eigenes Kotlin-Plugin nötig).
+    id 'com.android.application' version '9.5.3' apply false
 }

@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gespann-Lader</string>
-    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://gespann-lader.de\" } }]</string>
+    <string name="app_name" translatable="false">Gespann-Lader</string>
+    <string name="share_target">Mit Gespann-Lader öffnen</string>
+    <string name="share_chooser">Station teilen</string>
+    <string name="no_link_found">In dem geteilten Text ist kein Link auf gespann-lader.de.</string>
+    <string name="no_app_for_link">Keine App gefunden, die diesen Link öffnen kann.</string>
+    <string name="offline_title">Gerade keine Verbindung</string>
+    <string name="offline_text">Gespann-Lader braucht beim ersten Start Internet. Sobald du wieder Netz hast, tippe auf „Neu laden“.</string>
+    <string name="reload">Neu laden</string>
+
+    <string name="shortcut_map_short">Karte</string>
+    <string name="shortcut_map_long">Karte öffnen</string>
+    <string name="shortcut_near_short">In der Nähe</string>
+    <string name="shortcut_near_long">Lader in der Nähe</string>
+    <string name="shortcut_here_short">Hier bewerten</string>
+    <string name="shortcut_here_long">Ich bin an einem Lader</string>
 </resources>
