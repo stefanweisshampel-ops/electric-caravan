@@ -1,7 +1,7 @@
 """Baut die Ladesäulendaten für Deutschland (Gespann-Lader).
 
 Eingabe:  lad.json.gz  – Ladesäulenregister der Bundesnetzagentur (CC BY 4.0),
-                         aufbereitet von https://github.com/ratopi/ladesaeule
+                         erzeugt von bnetza_register.py (Format wie https://github.com/ratopi/ladesaeule)
           ne/*.geojson – Natural Earth 10m (gemeinfrei): roads, admin_0_countries
 Ausgabe:  ../data/DE/sites.json, ../data/mw.json
 

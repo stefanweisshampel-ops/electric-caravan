@@ -1,6 +1,6 @@
-# Holt jede Woche das aktuelle Ladesäulenregister der Bundesnetzagentur
-# (aufbereitet von github.com/ratopi/ladesaeule) und übernimmt neue, geänderte und
-# gestrichene Ladepunkte in data/DE/sites.json.
+# Holt jede Woche das aktuelle Ladesäulenregister direkt bei der Bundesnetzagentur
+# (tools/bnetza_register.py; Rückfall: Aufbereitung von github.com/ratopi/ladesaeule)
+# und übernimmt neue, geänderte und gestrichene Ladepunkte in data/DE/sites.json.
 # Schutz: tools/register_update.py hält die Schlüssel leicht verschobener Standorte
 # (damit Bewertungen erhalten bleiben) und bricht bei auffälligen Sprüngen ab.
 # Bei Abbruch oder wenn bewertete Standorte wegfallen, wird ein Issue angelegt –
@@ -34,8 +34,11 @@ jobs:
 
       - name: Register holen
         run: |
-          git fetch --depth 1 https://github.com/ratopi/ladesaeule gh-pages
-          git show FETCH_HEAD:ladesaeulen.json.gz > tools/lad.json.gz
+          if ! python3 tools/bnetza_register.py tools/lad.json.gz; then
+            echo "::warning::Direkter Abruf bei der Bundesnetzagentur fehlgeschlagen, nehme ratopi/ladesaeule"
+            git fetch --depth 1 https://github.com/ratopi/ladesaeule gh-pages
+            git show FETCH_HEAD:ladesaeulen.json.gz > tools/lad.json.gz
+          fi
           ls -la tools/lad.json.gz
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache

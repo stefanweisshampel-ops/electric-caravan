@@ -7,7 +7,9 @@ Die Website braucht diese Skripte nicht – sie sind nur zum Aktualisieren von `
 - Python 3.10 oder neuer
 - `pip install shapely`
 - In diesem Ordner (`tools/`):
-  - `lad.json.gz` – Ladesäulenregister der Bundesnetzagentur, aufbereitet:
+  - `lad.json.gz` – Ladesäulenregister der Bundesnetzagentur, erzeugt mit
+    `python3 tools/bnetza_register.py tools/lad.json.gz` (lädt die aktuelle CSV direkt
+    bei der Bundesnetzagentur). Rückfall, gleiches Format:
     https://ratopi.github.io/ladesaeule/ladesaeulen.json.gz
   - Ordner `ne/` mit zwei Natural-Earth-Dateien (10m, als GeoJSON):
     `ne_10m_roads.geojson` und `ne_10m_admin_0_countries.geojson`
