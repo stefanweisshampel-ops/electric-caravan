@@ -2,7 +2,7 @@
 <resources>
     <string name="share_target">Open with Gespann-Lader</string>
     <string name="share_chooser">Share station</string>
-    <string name="no_link_found">The shared text contains no link to gespann-lader.de.</string>
+    <string name="no_link_found">The shared text contains no place and no link to gespann-lader.de.</string>
     <string name="no_app_for_link">No app found that can open this link.</string>
     <string name="offline_title">No connection right now</string>
     <string name="offline_text">Gespann-Lader needs internet on first start. Once you are back online, tap “Reload”.</string>
@@ -29,4 +29,5 @@
     <string name="widget_updated">Widget updated</string>
     <string name="widget_failed">The widget could not be updated right now. Please try again in a moment.</string>
     <string name="widget_no_location">Without your location the widget cannot show chargers nearby.</string>
+    <string name="place_resolving">Looking up the place from Google Maps …</string>
 </resources>

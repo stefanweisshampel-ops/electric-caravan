@@ -49,7 +49,9 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -280,13 +282,11 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             Intent.ACTION_VIEW -> return intent.data?.takeIf { isOwn(it) }?.let { appUrl(it) }
             Intent.ACTION_SEND -> {
-                val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                val text = sharedText(intent)
                 val link = LINK.find(text)?.value?.trimEnd('.', ',', ';', ':', '!', '?', ')', ']')
-                if (link == null) {
-                    Toast.makeText(this, R.string.no_link_found, Toast.LENGTH_LONG).show()
-                    return null
-                }
-                return appUrl(link.toUri())
+                if (link != null) return appUrl(link.toUri())
+                openSharedPlace(text)   // z. B. aus Google Maps geteilt
+                return null
             }
         }
         return null
@@ -467,6 +467,56 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacks(widgetTimeout)
         Toast.makeText(this, if (ok) R.string.widget_updated else R.string.widget_failed, Toast.LENGTH_SHORT).show()
         if (ok) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
+    }
+
+    // ---------- Aus Google Maps teilen ----------
+
+    /**
+     * Geteilter Text: Google Maps schickt ihn als formatierten Text (CharSequence), nicht als String –
+     * getStringExtra liefert dann nichts. Darum Text, Betreff und ClipData zusammennehmen.
+     */
+    private fun sharedText(intent: Intent): String {
+        val parts = mutableListOf<String>()
+        intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { parts += it.toString() }
+        intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.let { parts += it.toString() }
+        intent.clipData?.let { clip -> for (i in 0 until clip.itemCount) clip.getItemAt(i).coerceToText(this)?.let { parts += it.toString() } }
+        val text = parts.filter { it.isNotBlank() }.distinct().joinToString("\n")
+        if (isDebug()) android.util.Log.d("GLShare", "geteilt: " + text.replace("\n", " | "))
+        return text
+    }
+
+    /**
+     * Geteilter Ort: Koordinaten erkennen (bei Kurzlinks über die Weiterleitungen von Google) und die Karte mit
+     * #at=Breite,Länge öffnen – liegt dort eine Station, öffnet die Website direkt ihre Bewertung.
+     * Ohne Koordinaten (Google gibt sie ohne Cookies oft nicht heraus): Adresse und Namen als #such=… an die
+     * Website geben – sie sucht die Station über Betreiber/Name und Postleitzahl/Ort.
+     */
+    private fun openSharedPlace(text: String) {
+        MapsLink.coords(text)?.let { showPlace(it); return }
+        val short = MapsLink.shortLink(text)
+        if (short == null) { findByText(null, text); return }
+        Toast.makeText(this, R.string.place_resolving, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val (place, name) = withContext(Dispatchers.IO) {
+                try { MapsLink.resolve(short) } catch (e: Exception) { null to null }
+            }
+            if (place != null) showPlace(place) else findByText(name, text)
+        }
+    }
+
+    private fun showPlace(p: MapsLink.Place) =
+        showUrl("$START_URL#at=" + String.format(java.util.Locale.ROOT, "%.5f,%.5f", p.lat, p.lon))
+
+    /** [address] z. B. „Mer, A9, 06682 Stößen“ aus der Maps-Adresse, dazu der Name aus dem geteilten Text. */
+    private fun findByText(address: String?, text: String) {
+        val query = listOfNotNull(address, MapsLink.textName(text)).distinct().joinToString(", ").take(250)
+        if (query.isBlank()) { Toast.makeText(this, R.string.no_link_found, Toast.LENGTH_LONG).show(); return }
+        showUrl("$START_URL#such=" + Uri.encode(query))
+    }
+
+    private fun showUrl(url: String) {
+        // post: erst nach dem Start-Laden in onCreate, damit die Startseite den Ort nicht überschreibt
+        if (pageReady) open(url) else web.post { if (!webDestroyed) web.loadUrl(url) }
     }
 
     // ---------- Nur Debug-Version: Testhilfen ----------

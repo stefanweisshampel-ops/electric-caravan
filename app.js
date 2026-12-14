@@ -921,7 +921,7 @@
   function renderNearPick() {
     $('#sheethead').innerHTML = '<button class="backbtn" id="back">‹ ' + L('Liste', 'List') + '</button><h2>' + L('Welcher Lader?', 'Which charger?') + '</h2>';
     $('#back').addEventListener('click', () => { nearPick = null; renderList(); });
-    $('#body').innerHTML = nearPick.map(([x, d]) => rowHtml(x, Math.round(d * 1000) + L(' m entfernt', ' m away'))).join('');
+    $('#body').innerHTML = nearPick.map(([x, d]) => rowHtml(x, d == null ? '' : Math.round(d * 1000) + L(' m entfernt', ' m away'))).join('');
     $('#body').querySelectorAll('.row').forEach((b) => b.addEventListener('click', () => openForRating(sites[+b.dataset.i])));
   }
   function openForRating(s) {
@@ -1040,6 +1040,10 @@
     const am = /^a\s*(\d{1,3})$/i.exec(h);
     if (am && AS.has('A' + am[1])) { q.value = 'A' + am[1]; startRoute('A' + am[1]); return; }
     if (h === 'hier') { setTimeout(iAmHere, 300); return; }
+    const gm = /^at=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(h);  // z. B. aus Google Maps geteilt (Android-App)
+    if (gm) { openAt(+gm[1], +gm[2]); return; }
+    const tm = /^such=(.{2,300})$/.exec(h);  // geteilter Ort ohne Koordinaten, z. B. „Mer, A9, 06682 Stößen“
+    if (tm) { findByText(tm[1]); return; }
     const om = /^op=(.{2,40})$/.exec(h);  // z. B. #op=Tesla von den Betreiberseiten
     if (om) { F.op = om[1].trim(); $('#fop').value = F.op; filterChanged(); toast(L('Filter: Betreiber enthält „' + F.op + '“', 'Filter: operator contains “' + F.op + '”')); return; }
     const sm = /^s=([A-Z]{2}-[-0-9.]+_[-0-9.]+)$/.exec(h);
@@ -1054,14 +1058,57 @@
     }
   }
   window.addEventListener('hashchange', applyHash);
+  // #at=Breite,Länge: Karte dorthin; liegt dort (≤ 300 m) eine bekannte Station, direkt ihre Bewertung öffnen.
+  const waitFor = (ok, ms) => new Promise((res) => { const t0 = Date.now(); (function w() { if (ok() || Date.now() - t0 > ms) res(); else setTimeout(w, 250); })(); });
+  async function openAt(la, lo) {
+    if (!(Math.abs(la) <= 90 && Math.abs(lo) <= 180)) return;
+    await waitFor(() => COUNTRIES.length && mapReady, 30000);  // Stationsdaten und Karte müssen da sein
+    if (mapReady) map.easeTo({ center: [lo, la], zoom: 15 });
+    await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return la >= so && la <= no && lo >= w && lo <= e; }).map((c) => loadLazy(c).catch(() => {})));
+    if (inAT(la, lo)) await atFetch(Math.round(la * 100) / 100, Math.round(lo * 100) / 100);
+    const s = nearestSite(la, lo, 0.3);
+    if (s) { toast(L('Gefunden: ', 'Found: ') + (s.name || s.op), 3000); openForRating(s); }
+    else toast(L('An diesem Ort ist kein Schnelllader bekannt.', 'No known fast charger at this place.'), 5000);
+  }
+  // #such=Text: Station aus einem geteilten Ort finden, wenn keine Koordinaten mitkommen (Google Maps gibt sie
+  // ohne Cookies nicht heraus). Treffer = Betreiber/Name passt UND Postleitzahl oder Ort passt.
+  const FIND_STOP = new Set(['ladestation', 'ladestationen', 'ladepark', 'ladesaule', 'schnellladestation', 'schnelllader', 'station',
+    'charging', 'charger', 'gmbh', 'germany', 'deutschland', 'und', 'the', 'strasse', 'str', 'raststatte', 'autohof']);
+  async function findByText(t) {
+    await waitFor(() => COUNTRIES.length && mapReady, 30000);
+    const plz = (/\b(\d{4,5})\b/.exec(t) || [])[1];
+    const words = [...new Set(norm(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !/^a\d+$/.test(w) && !FIND_STOP.has(w)))];
+    const has = (hay, w) => new RegExp('(^|[^a-z0-9])' + w + '([^a-z0-9]|$)').test(hay);
+    const scored = [];
+    sites.forEach((s) => {
+      if (s.atPh) return;
+      const byOp = words.filter((w) => has(s.search, w)).length;
+      if (!byOp) return;
+      const addr = norm(s.addr);
+      const byPlace = (plz && s.addr.includes(plz) ? 2 : 0) + words.filter((w) => w.length >= 4 && has(addr, w)).length;
+      if (byPlace) scored.push([s, byOp + byPlace]);
+    });
+    scored.sort((a, b) => b[1] - a[1]);
+    const best = scored.length ? scored.filter((x) => x[1] === scored[0][1]).map((x) => x[0]) : [];
+    if (best.length === 1) { toast(L('Gefunden: ', 'Found: ') + (best[0].name || best[0].op), 3000); openForRating(best[0]); return; }
+    if (best.length > 1 && best.length <= 8) {
+      detail = null; nearPick = best.map((s) => [s, null]); if (sheetSize() === 'small') setSheet('mid');
+      renderNearPick(); fitTo(best.map((s) => [s.lat, s.lon]));
+      return;
+    }
+    // Nichts Eindeutiges: den Ort (Teil mit Postleitzahl, ohne sie) in die Suche geben
+    const part = t.split(',').find((x) => /\b\d{4,5}\b/.test(x)) || t.split(',')[0];
+    q.value = part.replace(/\b\d{4,5}\b/, '').trim();
+    lazyPlaces(); renderSugg(); q.focus();
+    toast(L('Station nicht eindeutig gefunden – wähle den Ort.', 'Station not found exactly – pick the place.'), 5000);
+  }
 
   // Android-App, Widget „Durchfahrt in der Nähe“: Die App fragt hier nach den nächsten grünen Ladern
   // zu ihrem Standort, damit das Widget dieselben Farben und Preise zeigt wie die Karte.
   // Ohne Österreich: E-Control-Daten dürfen nicht gespeichert werden. Der Standort bleibt auf dem Gerät.
   if (IS_APP) window.glNearby = async function (la, lo, n) {
-    const until = (ok, ms) => new Promise((res) => { const t0 = Date.now(); (function w() { if (ok() || Date.now() - t0 > ms) res(); else setTimeout(w, 250); })(); });
-    await until(() => COUNTRIES.length, 30000);
-    await until(() => lastStats || backend !== 'supabase', 10000);
+    await waitFor(() => COUNTRIES.length, 30000);
+    await waitFor(() => lastStats || backend !== 'supabase', 10000);
     await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return la > so - 1 && la < no + 1 && lo > w - 1.5 && lo < e + 1.5; }).map((c) => loadLazy(c).catch(() => {})));
     const kx = 111.32 * Math.cos(la * Math.PI / 180);
     const list = sites.filter((s) => s.cc !== 'AT' && !s.atPh && !isTruckOnly(s) && effStatus(s) === 'ja')

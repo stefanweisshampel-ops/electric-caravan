@@ -18,6 +18,11 @@ und vor größeren Änderungen nachfragen.
   App-Nutzung oder über „Aktualisieren“ (öffnet kurz die App). Tipp auf einen Lader → Route in Google Maps.
   Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). WorkManager-Rechte für Vordergrund-Dienst
   und Start nach dem Hochfahren sind im Manifest entfernt.
+- Aus Google Maps teilen (`MapsLink.kt`): geteilter Text mit `geo:`, Maps-Adresse mit Koordinaten oder Kurzlink.
+  Kurzlinks: nur Googles Weiterleitungen lesen, ohne Cookies. Mit Koordinaten → `#at=Breite,Länge` (Station ≤ 300 m
+  öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
+  `#such=Adresse, Name`: Die Website sucht über Betreiber/Name + Postleitzahl/Ort. Google Maps schickt den Text als
+  CharSequence (nicht String), darum `getCharSequenceExtra`.
 - Nur Debug-Version: `app.js` aus dem Repo ersetzt die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
