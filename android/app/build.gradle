@@ -3,6 +3,7 @@
 // Release-Builds entstehen nur in GitHub Actions (.github/workflows/android.yml); der Signierschlüssel kommt aus den Secrets.
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'   // für das Widget (Glance)
 }
 
 android {
@@ -14,7 +15,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
-        versionName = System.getenv('VERSION_NAME') ?: '2.0-dev'
+        versionName = System.getenv('VERSION_NAME') ?: '2.1-dev'
     }
 
     signingConfigs {
@@ -38,15 +39,30 @@ android {
         }
     }
 
+    buildFeatures {
+        compose = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
+// Nur zum Testen (Debug-Version): app.js aus diesem Repo mitliefern. Die Debug-App lädt weiter die Live-Website,
+// ersetzt aber nur app.js durch diese Fassung – so lassen sich Website-Änderungen testen, bevor sie online gehen.
+// Die Release-Version enthält das nicht.
+def webTest = tasks.register('copyWebTestAppJs', Copy) {
+    from(rootProject.file('../app.js'))
+    into(layout.buildDirectory.dir('webtest/webtest'))
+}
+android.sourceSets.debug.assets.srcDir(layout.buildDirectory.dir('webtest').get().asFile)
+tasks.named('preBuild') { dependsOn(webTest) }
+
 // Nur AndroidX (Apache 2.0). Kein Tracking, kein Firebase, keine Werbung.
 dependencies {
     implementation 'androidx.core:core-ktx:1.19.1'
     implementation 'androidx.activity:activity-ktx:1.13.0'
     implementation 'androidx.webkit:webkit:1.14.0'   // neuere Versionen brauchen Android 7 (minSdk 24)
+    implementation 'androidx.glance:glance-appwidget:1.2.0'   // Startbildschirm-Widget „Durchfahrt in der Nähe“
 }

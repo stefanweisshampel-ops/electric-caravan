@@ -18,9 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versionsnummer, z. B. 2.0'
+        description: 'Versionsnummer, z. B. 2.1'
         required: true
-        default: '2.0'
+        default: '2.1'
 
 permissions:
   contents: write

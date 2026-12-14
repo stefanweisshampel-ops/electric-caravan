@@ -12,6 +12,20 @@ und vor größeren Änderungen nachfragen.
   (`window.glReadClipboard()`, gibt nur 6–10 Ziffern aus der Zwischenablage weiter, nur auf Knopfdruck), App-Links und „Mit Gespann-Lader öffnen“
   (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie,
   fremde Links öffnen außerhalb der App.
+- Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen Lader vom letzten
+  Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
+  nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Keine Ortung im Hintergrund: Standort nur bei
+  App-Nutzung oder über „Aktualisieren“ (öffnet kurz die App). Tipp auf einen Lader → Route in Google Maps.
+  Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). WorkManager-Rechte für Vordergrund-Dienst
+  und Start nach dem Hochfahren sind im Manifest entfernt.
+- Aus Google Maps teilen (`MapsLink.kt`): geteilter Text mit `geo:`, Maps-Adresse mit Koordinaten oder Kurzlink.
+  Kurzlinks: nur Googles Weiterleitungen lesen, ohne Cookies. Mit Koordinaten → `#at=Breite,Länge` (Station ≤ 300 m
+  öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
+  `#such=Adresse, Name`: Die Website sucht über Betreiber/Name + Postleitzahl/Ort. Google Maps schickt den Text als
+  CharSequence (nicht String), darum `getCharSequenceExtra`.
+- Nur Debug-Version: `app.js` aus dem Repo ersetzt die Live-Fassung (assets/webtest), damit Website-Änderungen vor
+  dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
+  -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
 - Offline übernimmt der Service Worker der Website (`/sw.js`), nicht die App.
 
 ## Feste Regeln
