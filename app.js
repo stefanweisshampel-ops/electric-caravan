@@ -280,14 +280,18 @@
     loadMine();
     if (detail) { notesCache.delete(detail.statKey || detail.key); renderDetail(); loadNotes(detail); }
   }
-  // Anmeldung per E-Mail-Link
+  // Anmeldung per E-Mail: Website → Mail mit Link und Code; App → Mail nur mit Code
+  // (der Link würde über die Weiterleitung des Mailversands im Browser landen statt in der App).
+  // Die Mailvorlage in Supabase erkennt die App an der Rücksprung-Adresse …/?app=1 ({{ .RedirectTo }}).
+  const LOGIN_IN_APP = /[?&]app=1/.test(location.search) || /GespannLaderApp\//.test(navigator.userAgent) || document.referrer.startsWith('android-app://');
+  const LOGIN_REDIRECT = LOGIN_IN_APP ? location.origin + '/?app=1' : location.origin + location.pathname;
   let loginSent = null, loginBusy = false;
   async function sendLogin(email) {
     email = (email || '').trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast(L('Bitte eine gültige E-Mail-Adresse eingeben.', 'Please enter a valid email address.')); return; }
     if (loginBusy) return;
     loginBusy = true;
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: LOGIN_REDIRECT } });
     loginBusy = false;
     if (error) {
       const m = /(\d+)\s*second/i.exec(error.message || '');
@@ -323,11 +327,27 @@
     if (error) { toast(L('Der Code passt nicht oder ist abgelaufen. Nimm den Code aus der neuesten Mail – oder fordere eine neue an.', 'The code is wrong or has expired. Use the code from the most recent email – or request a new one.'), 7000); return; }
     toast(L('Angemeldet', 'Signed in'));
   }
+  // „Einfügen“-Knopf: In der App liest die App die Zwischenablage (window.glReadClipboard, ab App-Version mit Code-Anmeldung).
+  // Im Browser nur, wo er das Lesen erlaubt (fragt dann selbst nach). Sonst: lange ins Feld tippen → Einfügen.
+  function canPaste() {
+    if (typeof window.glReadClipboard === 'function') return true;
+    return !LOGIN_IN_APP && !!(navigator.clipboard && navigator.clipboard.readText) && /Android/i.test(navigator.userAgent);
+  }
+  async function readClipboard() {
+    try {
+      if (typeof window.glReadClipboard === 'function') return await window.glReadClipboard();
+      return await navigator.clipboard.readText();
+    } catch (e) { return ''; }
+  }
   function loginHtml(p, intro) {
     if (loginSent) {
       return '<div class="sent"><b>' + L('Mail verschickt an ', 'Email sent to ') + esc(loginSent.email) + '.</b><br>' +
-        L('Tippe auf den Link in der Mail – oder gib hier den Code aus der Mail ein:', 'Tap the link in the email – or enter the code from the email here:') +
-        '<div class="login"><input id="' + p + 'code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="' + L('Code aus der Mail', 'Code from the email') + '"><button class="btn" id="' + p + 'verify">' + L('Anmelden', 'Sign in') + '</button></div>' +
+        (LOGIN_IN_APP
+          ? L('Gib hier den Anmeldecode aus der Mail ein' + (canPaste() ? ' – oder kopiere ihn und tippe auf „Einfügen“' : '') + ':', 'Enter the sign-in code from the email here' + (canPaste() ? ' – or copy it and tap “Paste”' : '') + ':')
+          : L('Tippe auf den Link in der Mail – oder gib hier den Code aus der Mail ein:', 'Tap the link in the email – or enter the code from the email here:')) +
+        '<div class="login"><input id="' + p + 'code" class="otp" inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" enterkeyhint="go" maxlength="14" aria-label="' + L('Anmeldecode', 'Sign-in code') + '" placeholder="' + L('Code', 'Code') + '">' +
+        (canPaste() ? '<button class="btn ghost" id="' + p + 'paste">' + L('Einfügen', 'Paste') + '</button>' : '') +
+        '<button class="btn" id="' + p + 'verify">' + L('Anmelden', 'Sign in') + '</button></div>' +
         '<div class="loginhint">' + L('Die Mail kann <b>ein paar Minuten</b> brauchen. Bitte nicht mehrfach anfordern: Mit jeder neuen Mail wird der Code der vorherigen ungültig – es gilt immer nur der Code aus der <b>neuesten</b> Mail.', 'The email can take <b>a few minutes</b>. Please don’t request it several times: each new email makes the previous code invalid – only the code from the <b>most recent</b> email works.') + '</div>' +
         '<div style="margin-top:8px">' + L('Nichts angekommen? Schau bitte auch im <b>Spam- oder Werbung-Ordner</b> nach. Falls sie dort liegt, markiere sie als „kein Spam“, dann kommen die nächsten Mails sicher an.', 'Nothing arrived? Please also check your <b>spam or promotions folder</b>. If it’s there, mark it as “not spam” so future emails arrive reliably.') +
         '</div><div class="act"><button class="btn ghost" data-resend id="' + p + 'resend">' + L('Erneut senden', 'Send again') + '</button><button class="btn link" id="' + p + 'other">' + L('Andere Adresse', 'Different address') + '</button></div></div>';
@@ -342,7 +362,23 @@
     on('send', () => sendLogin(el('email').value));
     on('resend', () => sendLogin(loginSent && loginSent.email));
     on('verify', () => verifyLogin(el('code').value));
-    if (el('code')) el('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); verifyLogin(el('code').value); } });
+    if (el('code')) {
+      el('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); verifyLogin(el('code').value); } });
+      // Eingefügt oder vom Handy vorgeschlagen (Autofill): nur die Ziffern behalten und gleich anmelden
+      el('code').addEventListener('input', (e) => {
+        const f = e.target, digits = f.value.replace(/\D/g, '');
+        const whole = !e.inputType || e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText';
+        if (whole && /^\d{6,10}$/.test(digits)) { f.value = digits; verifyLogin(digits); }
+      });
+    }
+    on('paste', async () => {
+      const t = await readClipboard();
+      const m = /(?:^|\D)(\d(?:[ -]?\d){5,9})(?!\d)/.exec(t || '');
+      if (!m) { toast(L('In der Zwischenablage ist kein Code. Kopiere zuerst den Code aus der Mail.', 'There is no code on the clipboard. Copy the code from the email first.'), 4000); return; }
+      const code = m[1].replace(/\D/g, '');
+      el('code').value = code;
+      verifyLogin(code);
+    });
     on('other', () => { loginSent = null; rerenderLogin(); });
     if (el('email')) el('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendLogin(el('email').value); } });
   }

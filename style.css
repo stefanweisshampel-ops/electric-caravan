@@ -115,6 +115,11 @@ textarea.n{width:100%;margin-top:10px;border:1.5px solid var(--line);border-radi
 .price td:last-child{text-align:right;white-space:nowrap;font-weight:600;padding-left:10px}
 .login{display:flex;gap:8px;margin-top:8px}
 .login input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:15px}
+.sent .login{flex-wrap:wrap}
+.sent .login .btn{padding:10px 12px}
+.sent .login .btn.ghost{border:1px solid var(--line);background:#fff}
+.login input.otp{min-width:6.5em;font:600 22px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.18em;text-align:center;padding:8px 6px}
+.login input.otp::placeholder{font:400 15px system-ui,sans-serif;letter-spacing:0}
 
 /* dialogs */
 .modal{position:fixed;inset:0;z-index:2000;background:rgba(20,25,30,.35);display:none;align-items:flex-end;justify-content:center}
