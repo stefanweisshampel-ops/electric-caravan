@@ -1,8 +1,11 @@
 package de.gespannlader.app
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.core.os.ConfigurationCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Speicher für das Widget „Durchfahrt in der Nähe“: nur die kleine Liste der 5 nächsten grünen Lader
@@ -18,7 +21,31 @@ object WidgetStore {
 
     private const val PREFS = "widget"
     private const val KEY = "snapshot"
+    private const val KEY_LANG = "lang"
     private val SITE_KEY = Regex("""^[A-Z]{2}-[-0-9.]+_[-0-9.]+$""")
+
+    /** In der App gewählte Sprache ("de"/"en") merken, null = wie das Handy. Gibt true zurück, wenn sie sich geändert hat. */
+    fun saveLanguage(context: Context, lang: String?): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_LANG, null) == lang) return false
+        prefs.edit().putString(KEY_LANG, lang).apply()
+        return true
+    }
+
+    /**
+     * Context mit der Sprache des Widgets, gleiche Regel wie die Website (LANG in app.js):
+     * Wahl in der App, sonst Deutsch auf deutschen Handys und Englisch auf allen anderen.
+     */
+    fun localized(context: Context): Context {
+        val phone = ConfigurationCompat.getLocales(context.resources.configuration)[0] ?: Locale.getDefault()
+        val lang = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, null)
+            ?: if (phone.language == "de") "de" else "en"
+        // Passt die Sprache zum Handy, dessen Region behalten (Datumsformat); sonst UK: Tag vor Monat.
+        val locale = if (phone.language == lang) phone else if (lang == "de") Locale.GERMANY else Locale.UK
+        val config = Configuration(context.resources.configuration)
+        config.setLocale(locale)
+        return context.createConfigurationContext(config)
+    }
 
     /** Antwort der Website (window.glNearby) prüfen und speichern. Gibt false zurück, wenn sie unbrauchbar war. */
     fun save(context: Context, lat: Double, lon: Double, answer: JSONObject): Boolean {

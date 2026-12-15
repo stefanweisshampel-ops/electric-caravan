@@ -88,13 +88,15 @@ class MainActivity : ComponentActivity() {
     /** Standort, nach dem die Website gerade gefragt wurde (Antwort kommt über GLNative). */
     private var widgetAsked: Location? = null
     private var pageReady = false
+    /** true, wenn für dieses „Aktualisieren“ die Kartenseite schon neu geladen wurde (nur ein Versuch). */
+    private var widgetPageLoaded = false
     private val handler = Handler(Looper.getMainLooper())
     private val widgetTimeout = Runnable { if (widgetRefresh) finishWidgetRefresh(false) }
 
     private val askLocationForWidget =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             if (result.values.any { it }) locateForWidget(fresh = true)
-            else { Toast.makeText(this, R.string.widget_no_location, Toast.LENGTH_LONG).show(); widgetRefresh = false }
+            else { Toast.makeText(this, widgetText(R.string.widget_no_location), Toast.LENGTH_LONG).show(); widgetRefresh = false }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,6 +135,8 @@ class MainActivity : ComponentActivity() {
             web.loadUrl(urlFromIntent(intent) ?: START_URL)
         }
         if (savedInstanceState == null) startWidgetRefreshIfAsked(intent)
+        else if (refreshAfterRecreate) startWidgetRefresh()
+        refreshAfterRecreate = false
         pinWidgetIfAsked(intent)
     }
 
@@ -182,6 +186,9 @@ class MainActivity : ComponentActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 mainFrameFailed = false
                 pageReady = false
+                // Seite lädt neu, bevor sie geantwortet hat: Die Antwort kommt nicht mehr, also danach noch einmal fragen.
+                widgetAsked?.let { if (widgetLocation == null) widgetLocation = it }
+                widgetAsked = null
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -191,7 +198,8 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 offline.visibility = if (mainFrameFailed) View.VISIBLE else View.GONE
                 pageReady = !mainFrameFailed && url != null && isOwn(url.toUri())
-                if (pageReady) askWebForWidget()
+                if (pageReady) { syncWidgetLanguage(); askWebForWidget() }
+                else if (mainFrameFailed) finishWidgetRefresh(false)
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -203,6 +211,8 @@ class MainActivity : ComponentActivity() {
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
                 webDestroyed = true
+                // Läuft gerade „Aktualisieren“, macht die neu aufgebaute Activity damit weiter.
+                if (widgetRefresh) { refreshAfterRecreate = true; widgetRefresh = false; handler.removeCallbacks(widgetTimeout) }
                 recreate()
                 return true
             }
@@ -380,12 +390,27 @@ class MainActivity : ComponentActivity() {
 
     /** Knopf „Aktualisieren“ im Widget: Standort holen, Liste neu berechnen, danach zurück zum Startbildschirm. */
     private fun startWidgetRefreshIfAsked(intent: Intent?) {
-        if (intent?.action != NearbyWidget.ACTION_REFRESH) return
+        if (intent?.action == NearbyWidget.ACTION_REFRESH) startWidgetRefresh()
+    }
+
+    private fun startWidgetRefresh() {
+        if (webDestroyed) { refreshAfterRecreate = true; return }   // wird gerade neu aufgebaut, siehe onRenderProcessGone
         widgetRefresh = true
+        widgetPageLoaded = false
+        widgetLocation = null
+        widgetAsked = null
+        if (mainFrameFailed) loadMapForWidget()   // zuletzt ohne Netz: Seite neu laden statt auf sie zu warten
         handler.removeCallbacks(widgetTimeout)
         handler.postDelayed(widgetTimeout, 45_000)
         if (hasLocationPermission()) locateForWidget(fresh = true)
         else askLocationForWidget.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    private fun loadMapForWidget() {
+        widgetPageLoaded = true
+        pageReady = false
+        offline.visibility = View.GONE
+        web.loadUrl(START_URL)
     }
 
     /** Bei normaler App-Nutzung: nur wenn ein Widget auf dem Startbildschirm liegt und der Standort ohnehin erlaubt ist. */
@@ -396,14 +421,16 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Standort einmalig holen, nur solange die App offen ist.
-     * fresh = false: ein höchstens 15 Minuten alter, schon bekannter Standort reicht.
+     * fresh = false: ein höchstens 15 Minuten alter, schon bekannter Standort reicht; sonst höchstens 2 Minuten
+     * (eine neue Ortung kann im Gebäude bis zu 30 Sekunden dauern).
      */
     @SuppressLint("MissingPermission")
     private fun locateForWidget(fresh: Boolean) {
         val lm = getSystemService(LocationManager::class.java) ?: return finishWidgetRefresh(false)
         try {
             val last = lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
-            if (!fresh && last != null && System.currentTimeMillis() - last.time < 15 * 60_000) { onWidgetLocation(last); return }
+            val maxAge = (if (fresh) 2 else 15) * 60_000L
+            if (last != null && System.currentTimeMillis() - last.time < maxAge) { onWidgetLocation(last); return }
             val providers = lm.getProviders(true)
             val provider = when {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in providers -> LocationManager.FUSED_PROVIDER
@@ -442,11 +469,17 @@ class MainActivity : ComponentActivity() {
         widgetLocation = null
         widgetAsked = loc
         val js = "(function(){if(!window.glNearby||!window.GLNative)return 'no';" +
-            "glNearby(${loc.latitude},${loc.longitude},5).then(function(r){GLNative.postMessage(JSON.stringify({type:'nearby',r:r}));});" +
+            "glNearby(${loc.latitude},${loc.longitude},5).then(function(r){GLNative.postMessage(JSON.stringify({type:'nearby',r:r}));}," +
+            "function(){GLNative.postMessage(JSON.stringify({type:'nearby',r:null}));});" +
             "return 'ok';})()"
         web.evaluateJavascript(js) { result ->
-            // 'no': Website kennt die Funktion (noch) nicht, z. B. auf einer Unterseite wie /autobahn/
-            if (result != "\"ok\"") { widgetAsked = null; if (widgetRefresh) finishWidgetRefresh(false) }
+            if (result == "\"ok\"" || widgetAsked !== loc || webDestroyed) return@evaluateJavascript
+            // 'no': Nur die Karte mit ?app=1 kennt die Funktion, Unterseiten wie /autobahn/ nicht.
+            // Beim „Aktualisieren“ dann einmal die Karte laden; onPageFinished fragt danach erneut.
+            widgetAsked = null
+            if (!widgetRefresh) return@evaluateJavascript
+            if (widgetPageLoaded) finishWidgetRefresh(false)
+            else { widgetLocation = loc; loadMapForWidget() }
         }
     }
 
@@ -465,8 +498,21 @@ class MainActivity : ComponentActivity() {
         if (!widgetRefresh) return
         widgetRefresh = false
         handler.removeCallbacks(widgetTimeout)
-        Toast.makeText(this, if (ok) R.string.widget_updated else R.string.widget_failed, Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, widgetText(if (ok) R.string.widget_updated else R.string.widget_failed), Toast.LENGTH_SHORT).show()
         if (ok) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
+    }
+
+    private fun widgetText(id: Int): String = WidgetStore.localized(this).getString(id)
+
+    /** Sprachwahl der Website (DE/EN-Knopf, localStorage „gl-lang“) für das Widget übernehmen. */
+    private fun syncWidgetLanguage() {
+        web.evaluateJavascript("(function(){try{return JSON.parse(localStorage.getItem('gl-lang'));}catch(e){return null;}})()") { result ->
+            val lang = result?.trim('"')?.takeIf { it == "de" || it == "en" }   // null = wie das Handy
+            if (!WidgetStore.saveLanguage(this, lang) || !hasWidget()) return@evaluateJavascript
+            lifecycleScope.launch {
+                try { NearbyWidget.refreshAll(applicationContext) } catch (e: Exception) { /* Widget zeichnet sich beim nächsten Mal */ }
+            }
+        }
     }
 
     // ---------- Aus Google Maps teilen ----------
@@ -581,6 +627,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** „Aktualisieren“ nach einem Absturz der WebView fortsetzen (bewusst nur im Speicher, nicht über einen Neustart). */
+        private var refreshAfterRecreate = false
+
         private const val HOST = "gespann-lader.de"
         private const val ORIGIN = "https://$HOST"
         const val START_URL = "$ORIGIN/?app=1"

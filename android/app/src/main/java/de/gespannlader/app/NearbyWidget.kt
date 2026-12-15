@@ -13,7 +13,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
@@ -45,6 +44,9 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Date
 
 /**
@@ -63,13 +65,12 @@ class NearbyWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             currentState<Preferences>()[STAMP]   // nur lesen: Ändert sich der Stempel, wird neu gezeichnet
-            Content(WidgetStore.load(context))
+            Content(WidgetStore.localized(context), WidgetStore.load(context))
         }
     }
 
     @Composable
-    private fun Content(snap: WidgetStore.Snapshot?) {
-        val ctx = LocalContext.current
+    private fun Content(ctx: Context, snap: WidgetStore.Snapshot?) {
         val height = LocalSize.current.height.value
         // Flaches Widget (z. B. Handy quer): kein Fußbereich, „Ich bin an einem Lader“ wandert nach oben.
         val compact = height < 170f
@@ -221,4 +222,13 @@ class NearbyWidget : GlanceAppWidget() {
 
 class NearbyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NearbyWidget()
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_LOCALE_CHANGED) { super.onReceive(context, intent); return }
+        // Handysprache geändert: Die Texte stehen fest im Widget, darum neu zeichnen.
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try { NearbyWidget.refreshAll(context.applicationContext) } catch (e: Exception) { /* beim nächsten Mal */ } finally { pending.finish() }
+        }
+    }
 }

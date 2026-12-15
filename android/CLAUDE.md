@@ -18,6 +18,8 @@ und vor größeren Änderungen nachfragen.
   App-Nutzung oder über „Aktualisieren“ (öffnet kurz die App). Tipp auf einen Lader → Route in Google Maps.
   Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). WorkManager-Rechte für Vordergrund-Dienst
   und Start nach dem Hochfahren sind im Manifest entfernt.
+  `glNearby` gibt es nur auf der Karte mit `?app=1`; ist eine andere Seite offen, lädt „Aktualisieren“ erst die Karte.
+  Sprache wie die Website: DE/EN-Wahl in der App (`gl-lang`), sonst Handysprache (Deutsch, alle anderen Englisch).
 - Aus Google Maps teilen (`MapsLink.kt`): geteilter Text mit `geo:`, Maps-Adresse mit Koordinaten oder Kurzlink.
   Kurzlinks: nur Googles Weiterleitungen lesen, ohne Cookies. Mit Koordinaten → `#at=Breite,Länge` (Station ≤ 300 m
   öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
