@@ -14,10 +14,15 @@ und vor größeren Änderungen nachfragen.
   fremde Links öffnen außerhalb der App.
 - Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen Lader vom letzten
   Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
-  nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Keine Ortung im Hintergrund: Standort nur bei
-  App-Nutzung oder über „Aktualisieren“ (öffnet kurz die App). Tipp auf einen Lader → Route in Google Maps.
-  Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). WorkManager-Rechte für Vordergrund-Dienst
-  und Start nach dem Hochfahren sind im Manifest entfernt.
+  nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Standort nur bei App-Nutzung, über „Aktualisieren“
+  (öffnet kurz die App) oder im Fahrmodus (siehe unten). Tipp auf einen Lader → Route in Google Maps.
+  Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). Das WorkManager-Recht für den Start nach
+  dem Hochfahren ist im Manifest entfernt.
+- Fahrmodus (`DriveService.kt`): „Fahrt starten“ im Widget öffnet kurz die App, speichert alle grünen Lader ohne
+  Österreich (`glNearby(…, true)`, Datei `fahrt.json`, wird am Ende gelöscht) und startet einen Vordergrund-Dienst
+  (Typ location, mit Benachrichtigung). Regel (`DriveRules`): über 80 km/h alle 5 Minuten die 5 nächsten Lader
+  (Luftlinie) ins Widget; nach 30 Minuten ohne schnelle Fahrt Ende. Nie von selbst starten. Braucht den genauen Standort.
+  Testen (Debug): Fahrt starten, dann `adb shell am start -a de.gespannlader.app.DRIVE_TEST -n … --ef lat 48.1 --ef lon 11.6 --ef kmh 95`.
   `glNearby` gibt es nur auf der Karte mit `?app=1`; ist eine andere Seite offen, lädt „Aktualisieren“ erst die Karte.
   Sprache wie die Website: DE/EN-Wahl in der App (`gl-lang`), sonst Handysprache (Deutsch, alle anderen Englisch).
 - Aus Google Maps teilen (`MapsLink.kt`): geteilter Text mit `geo:`, Maps-Adresse mit Koordinaten oder Kurzlink.
@@ -38,7 +43,8 @@ und vor größeren Änderungen nachfragen.
   Grund: Die E-Control-API (Österreich) prüft den Referer gespann-lader.de. Kein `no-referrer` setzen.
 - E-Control-Daten (Österreich) nie speichern oder zwischenspeichern, auch nicht für offline. Nur live.
 - Kein Tracking, keine Analyse-Bibliotheken, kein Firebase, keine Werbung, kein Push,
-  keine Hintergrund-Ortung (`ACCESS_BACKGROUND_LOCATION` nie eintragen).
+  keine Hintergrund-Ortung (`ACCESS_BACKGROUND_LOCATION` nie eintragen). Einzige Ausnahme vom „nur bei offener App“:
+  der vom Nutzer gestartete Fahrmodus mit sichtbarer Benachrichtigung.
   Nur Bibliotheken von AndroidX/Google mit freier Lizenz.
 - Schlüssel, Passwörter und Secrets nie ins Repo und nie ausgeben.
 - Debug-Builds haben `applicationIdSuffix ".debug"` und heißen „Gespann-Lader (Test)“,

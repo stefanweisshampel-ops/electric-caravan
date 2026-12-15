@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
     // ---------- Widget „Durchfahrt in der Nähe“: Zustand ----------
     /** true, solange der „Aktualisieren“-Knopf des Widgets abgearbeitet wird (danach zurück zum Startbildschirm). */
     private var widgetRefresh = false
+    /** true, wenn dieses „Aktualisieren“ von „Fahrt starten“ kommt: danach den Fahrmodus einschalten. */
+    private var driveStart = false
     /** Standort, für den die Website noch nach den nächsten Ladern gefragt werden muss. */
     private var widgetLocation: Location? = null
     /** Standort, nach dem die Website gerade gefragt wurde (Antwort kommt über GLNative). */
@@ -95,7 +97,9 @@ class MainActivity : ComponentActivity() {
 
     private val askLocationForWidget =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-            if (result.values.any { it }) locateForWidget(fresh = true)
+            // Nicht „result“ auswerten: Darin kann auch die Frage nach Benachrichtigungen stecken (Fahrmodus läuft auch ohne).
+            if (driveStart && !DriveService.hasPreciseLocation(this)) failDrive(R.string.drive_precise)
+            else if (hasLocationPermission()) locateForWidget(fresh = true)
             else { Toast.makeText(this, widgetText(R.string.widget_no_location), Toast.LENGTH_LONG).show(); widgetRefresh = false }
         }
 
@@ -135,8 +139,8 @@ class MainActivity : ComponentActivity() {
             web.loadUrl(urlFromIntent(intent) ?: START_URL)
         }
         if (savedInstanceState == null) startWidgetRefreshIfAsked(intent)
-        else if (refreshAfterRecreate) startWidgetRefresh()
-        refreshAfterRecreate = false
+        else refreshAfterRecreate?.let { startWidgetRefresh(drive = it == NearbyWidget.ACTION_DRIVE) }
+        refreshAfterRecreate = null
         pinWidgetIfAsked(intent)
     }
 
@@ -146,6 +150,7 @@ class MainActivity : ComponentActivity() {
         urlFromIntent(intent)?.let { open(it) }
         startWidgetRefreshIfAsked(intent)
         pinWidgetIfAsked(intent)
+        testDriveIfAsked(intent)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -212,7 +217,11 @@ class MainActivity : ComponentActivity() {
                 view.destroy()
                 webDestroyed = true
                 // Läuft gerade „Aktualisieren“, macht die neu aufgebaute Activity damit weiter.
-                if (widgetRefresh) { refreshAfterRecreate = true; widgetRefresh = false; handler.removeCallbacks(widgetTimeout) }
+                if (widgetRefresh) {
+                    refreshAfterRecreate = if (driveStart) NearbyWidget.ACTION_DRIVE else NearbyWidget.ACTION_REFRESH
+                    widgetRefresh = false
+                    handler.removeCallbacks(widgetTimeout)
+                }
                 recreate()
                 return true
             }
@@ -390,20 +399,41 @@ class MainActivity : ComponentActivity() {
 
     /** Knopf „Aktualisieren“ im Widget: Standort holen, Liste neu berechnen, danach zurück zum Startbildschirm. */
     private fun startWidgetRefreshIfAsked(intent: Intent?) {
-        if (intent?.action == NearbyWidget.ACTION_REFRESH) startWidgetRefresh()
+        when (intent?.action) {
+            NearbyWidget.ACTION_REFRESH -> startWidgetRefresh(drive = false)
+            // Aus der Liste der letzten Apps geöffnet: nicht ungefragt noch einmal losfahren.
+            NearbyWidget.ACTION_DRIVE -> if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) startWidgetRefresh(drive = true)
+        }
     }
 
-    private fun startWidgetRefresh() {
-        if (webDestroyed) { refreshAfterRecreate = true; return }   // wird gerade neu aufgebaut, siehe onRenderProcessGone
+    private fun startWidgetRefresh(drive: Boolean) {
+        if (webDestroyed) { refreshAfterRecreate = if (drive) NearbyWidget.ACTION_DRIVE else NearbyWidget.ACTION_REFRESH; return }   // wird gerade neu aufgebaut, siehe onRenderProcessGone
         widgetRefresh = true
+        driveStart = drive
         widgetPageLoaded = false
         widgetLocation = null
         widgetAsked = null
         if (mainFrameFailed) loadMapForWidget()   // zuletzt ohne Netz: Seite neu laden statt auf sie zu warten
         handler.removeCallbacks(widgetTimeout)
-        handler.postDelayed(widgetTimeout, 45_000)
-        if (hasLocationPermission()) locateForWidget(fresh = true)
-        else askLocationForWidget.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        handler.postDelayed(widgetTimeout, if (drive) 90_000 else 45_000)   // Fahrmodus lädt die Lader aller Länder
+        val ask = mutableListOf<String>()
+        if (if (drive) !DriveService.hasPreciseLocation(this) else !hasLocationPermission()) {
+            ask += Manifest.permission.ACCESS_FINE_LOCATION
+            ask += Manifest.permission.ACCESS_COARSE_LOCATION
+        }
+        // Für die Benachrichtigung „Fahrmodus läuft“ mit dem Knopf „Beenden“
+        if (drive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) ask += Manifest.permission.POST_NOTIFICATIONS
+        if (ask.isEmpty()) locateForWidget(fresh = true) else askLocationForWidget.launch(ask.toTypedArray())
+    }
+
+    private fun failDrive(message: Int) {
+        widgetRefresh = false
+        driveStart = false
+        if (!DriveService.running) WidgetStore.clearStations(this)
+        handler.removeCallbacks(widgetTimeout)
+        Toast.makeText(this, widgetText(message), Toast.LENGTH_LONG).show()
     }
 
     private fun loadMapForWidget() {
@@ -469,7 +499,8 @@ class MainActivity : ComponentActivity() {
         widgetLocation = null
         widgetAsked = loc
         val js = "(function(){if(!window.glNearby||!window.GLNative)return 'no';" +
-            "glNearby(${loc.latitude},${loc.longitude},5).then(function(r){GLNative.postMessage(JSON.stringify({type:'nearby',r:r}));}," +
+            // Fahrmodus: alle grünen Lader aller Länder, damit die App unterwegs selbst die nächsten findet
+            "glNearby(${loc.latitude},${loc.longitude},${if (driveStart) "${WidgetStore.MAX_STATIONS},true" else "5"}).then(function(r){GLNative.postMessage(JSON.stringify({type:'nearby',r:r}));}," +
             "function(){GLNative.postMessage(JSON.stringify({type:'nearby',r:null}));});" +
             "return 'ok';})()"
         web.evaluateJavascript(js) { result ->
@@ -488,6 +519,7 @@ class MainActivity : ComponentActivity() {
         widgetAsked = null
         val r = try { JSONObject(json ?: return).getJSONObject("r") } catch (e: Exception) { finishWidgetRefresh(false); return }
         if (!WidgetStore.save(this, loc.latitude, loc.longitude, r)) { finishWidgetRefresh(false); return }
+        if (widgetRefresh && driveStart && !WidgetStore.saveStations(this, r)) { finishWidgetRefresh(false); return }
         lifecycleScope.launch {
             try { NearbyWidget.refreshAll(applicationContext) } catch (e: Exception) { /* Widget zeichnet sich beim nächsten Mal */ }
             if (widgetRefresh) finishWidgetRefresh(true)
@@ -496,9 +528,15 @@ class MainActivity : ComponentActivity() {
 
     private fun finishWidgetRefresh(ok: Boolean) {
         if (!widgetRefresh) return
+        if (ok && driveStart) {
+            if (DriveService.provider(this) == null) { failDrive(R.string.drive_gps_off); return }
+            if (!DriveService.start(this)) { failDrive(R.string.widget_failed); return }
+        }
+        val done = if (driveStart) R.string.drive_started else R.string.widget_updated
+        driveStart = false
         widgetRefresh = false
         handler.removeCallbacks(widgetTimeout)
-        Toast.makeText(this, widgetText(if (ok) R.string.widget_updated else R.string.widget_failed), Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, widgetText(if (ok) done else R.string.widget_failed), Toast.LENGTH_SHORT).show()
         if (ok) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
     }
 
@@ -589,6 +627,16 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) { /* Launcher kann das nicht */ }
     }
 
+    /**
+     * Debug-Version, vom PC aus, bei laufendem Fahrmodus Standort und Tempo vorgeben:
+     * adb shell am start -a de.gespannlader.app.DRIVE_TEST -n … --ef lat 48.1 --ef lon 11.6 --ef kmh 95
+     */
+    private fun testDriveIfAsked(intent: Intent?) {
+        if (!isDebug() || intent?.action != ACTION_DRIVE_TEST || !DriveService.running) return
+        DriveService.start(this, intent)
+        moveTaskToBack(true)
+    }
+
     // ---------- Hilfsfunktionen und Lebenszyklus ----------
 
     private fun hasLocationPermission() =
@@ -628,11 +676,12 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         /** „Aktualisieren“ nach einem Absturz der WebView fortsetzen (bewusst nur im Speicher, nicht über einen Neustart). */
-        private var refreshAfterRecreate = false
+        private var refreshAfterRecreate: String? = null
 
         private const val HOST = "gespann-lader.de"
         private const val ORIGIN = "https://$HOST"
         const val START_URL = "$ORIGIN/?app=1"
+        private const val ACTION_DRIVE_TEST = "de.gespannlader.app.DRIVE_TEST"
         private const val ACTION_PIN_WIDGET = "de.gespannlader.app.PIN_WIDGET"
         private val LINK = Regex("""https?://(www\.)?gespann-lader\.de[^\s"'<>]*""", RegexOption.IGNORE_CASE)
 

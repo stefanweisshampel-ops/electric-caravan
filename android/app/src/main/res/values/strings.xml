@@ -34,5 +34,17 @@
     <string name="widget_updated">Widget aktualisiert</string>
     <string name="widget_failed">Das Widget ließ sich gerade nicht aktualisieren. Versuch es gleich noch einmal.</string>
     <string name="widget_no_location">Ohne Standort kann das Widget keine Lader in der Nähe zeigen.</string>
+
+    <!-- Fahrmodus -->
+    <string name="drive_start">Fahrt starten</string>
+    <string name="drive_stop_short">Fahrt beenden</string>
+    <string name="drive_stop">Beenden</string>
+    <string name="drive_channel">Fahrmodus</string>
+    <string name="drive_title">Fahrmodus läuft</string>
+    <string name="drive_text">Ab 80 km/h zeigt das Widget alle 5 Minuten die nächsten Lader. Endet nach 30 Minuten ohne schnelle Fahrt.</string>
+    <string name="drive_started">Fahrmodus läuft. Ab 80 km/h aktualisiert sich das Widget alle 5 Minuten.</string>
+    <string name="drive_precise">Der Fahrmodus braucht den genauen Standort, um dein Tempo zu messen.</string>
+    <string name="drive_gps_off">Bitte schalte den Standort (GPS) ein und starte die Fahrt noch einmal.</string>
+
     <string name="place_resolving">Ort aus Google Maps wird gesucht …</string>
 </resources>

@@ -6,9 +6,12 @@
     <!-- Standort nur bei Nutzung der App. Bewusst KEIN ACCESS_BACKGROUND_LOCATION. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- Kommen mit WorkManager (von Glance zum Zeichnen des Widgets genutzt), werden aber nicht gebraucht:
-         kein Vordergrund-Dienst, kein Start nach dem Hochfahren. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <!-- Fahrmodus (DriveService): läuft nur, nachdem man im Widget „Fahrt starten“ getippt hat, mit Benachrichtigung. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Kommt mit WorkManager (von Glance zum Zeichnen des Widgets genutzt), wird aber nicht gebraucht:
+         kein Start nach dem Hochfahren. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
 
     <!-- allowBackup=false: Anmeldung und Website-Daten nicht in Cloud-Backups kopieren. -->
@@ -64,6 +67,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nearby_widget_info" />
         </receiver>
+
+        <service
+            android:name=".DriveService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
     </application>
