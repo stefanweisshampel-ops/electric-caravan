@@ -19,7 +19,7 @@ und vor größeren Änderungen nachfragen.
   Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). Das WorkManager-Recht für den Start nach
   dem Hochfahren ist im Manifest entfernt.
 - Fahrt-Modus (`DriveService.kt`, Regeln in `DriveRules.kt`, Tests in `DriveRulesTest.kt`): „Fahrt starten“ im Widget
-  oder auf der Karte (`window.glDrive`, Knopf in app.js) öffnet kurz die App und startet sofort einen Vordergrund-Dienst
+  (nur dort, bewusst kein Knopf in der App) öffnet kurz die App und startet sofort einen Vordergrund-Dienst
   (Typ location, Benachrichtigung „Fahrt aktiv“ mit „Beenden“). Danach speichert die App alle grünen Lader ohne
   Österreich (`glNearby(…, true)`, Datei `fahrt.json`, wird am Ende gelöscht); wird das Laden unterbrochen, holt sie es
   beim nächsten Öffnen nach. Den Standort liefert nur der Dienst.
@@ -38,7 +38,7 @@ und vor größeren Änderungen nachfragen.
   öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
   `#such=Adresse, Name`: Die Website sucht über Betreiber/Name + Postleitzahl/Ort. Google Maps schickt den Text als
   CharSequence (nicht String), darum `getCharSequenceExtra`.
-- Nur Debug-Version: `app.js` und `style.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
+- Nur Debug-Version: `app.js` aus dem Repo ersetzt die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
 - Offline übernimmt der Service Worker der Website (`/sw.js`), nicht die App.

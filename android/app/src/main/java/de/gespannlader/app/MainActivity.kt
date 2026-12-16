@@ -86,8 +86,6 @@ class MainActivity : ComponentActivity() {
     private var widgetRefresh = false
     /** true, wenn dieses „Aktualisieren“ von „Fahrt starten“ kommt: danach den Fahrt-Modus einschalten. */
     private var driveStart = false
-    /** true, wenn „Fahrt starten“ in der App getippt wurde: danach in der App bleiben. */
-    private var driveInApp = false
     /** Standort, für den die Website noch nach den nächsten Ladern gefragt werden muss. */
     private var widgetLocation: Location? = null
     /** Standort, nach dem die Website gerade gefragt wurde (Antwort kommt über GLNative). */
@@ -147,7 +145,6 @@ class MainActivity : ComponentActivity() {
         else refreshAfterRecreate?.let { startWidgetRefresh(it == NearbyWidget.ACTION_DRIVE) }
         refreshAfterRecreate = null
         pinWidgetIfAsked(intent)
-        DriveService.onChange = onDriveChange
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -208,7 +205,7 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 offline.visibility = if (mainFrameFailed) View.VISIBLE else View.GONE
                 pageReady = !mainFrameFailed && url != null && isOwn(url.toUri())
-                if (pageReady) { syncWidgetLanguage(); syncDriveButton(); askWebForWidget() }
+                if (pageReady) { syncWidgetLanguage(); askWebForWidget() }
                 else if (mainFrameFailed) finishWidgetRefresh(false)
             }
 
@@ -257,7 +254,6 @@ class MainActivity : ComponentActivity() {
                     when (try { JSONObject(data ?: "").optString("type") } catch (e: Exception) { "" }) {
                         "clip" -> reply.postMessage(JSONObject().put("type", "clip").put("text", codeFromClipboard()).toString())
                         "nearby" -> onWidgetAnswer(data)
-                        "drive" -> onDriveButton(data)
                         else -> shareFromWeb(data)
                     }
                 }
@@ -412,12 +408,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startWidgetRefresh(driveAsked: Boolean, inApp: Boolean = false) {
+    private fun startWidgetRefresh(driveAsked: Boolean) {
         val drive = driveAsked || stationsMissing()   // „Aktualisieren“, bevor die Lader der Fahrt da sind: die zuerst
         if (webDestroyed) { refreshAfterRecreate = if (drive) NearbyWidget.ACTION_DRIVE else NearbyWidget.ACTION_REFRESH; return }   // wird gerade neu aufgebaut, siehe onRenderProcessGone
         widgetRefresh = true
         driveStart = drive
-        driveInApp = inApp
         askedAll = drive
         widgetPageLoaded = false
         widgetLocation = null
@@ -452,7 +447,7 @@ class MainActivity : ComponentActivity() {
                     !DriveService.canNotify(this@MainActivity) -> failDrive(R.string.drive_notify)
                     DriveService.provider(this@MainActivity) == null -> failDrive(R.string.drive_gps_off)
                     !DriveService.start(this@MainActivity) -> failDrive(R.string.widget_failed)
-                    else -> { if (!hasWidget()) offerWidget(); loadStations() }
+                    else -> loadStations()
                 }
             }
         }
@@ -466,20 +461,6 @@ class MainActivity : ComponentActivity() {
         widgetLocation = Location("").apply { latitude = 51.0; longitude = 10.0 }
         askedAll = true
         askWebForWidget()
-    }
-
-    /** Knopf „Fahrt starten“ / „Fahrt beenden“ auf der Karte (app.js, window.glDrive). */
-    private fun onDriveButton(json: String?) {
-        val on = try { JSONObject(json ?: return).getBoolean("on") } catch (e: Exception) { return }
-        if (on) startWidgetRefresh(true, inApp = true) else DriveService.stop(this)
-    }
-
-    private val onDriveChange: () -> Unit = { syncDriveButton() }
-
-    /** Der Website sagen, ob die Fahrt läuft, damit ihr Knopf stimmt. */
-    private fun syncDriveButton() {
-        if (webDestroyed || !pageReady) return
-        web.evaluateJavascript("(function(){if(window.glDrive){glDrive.on=${DriveService.running};if(window.glDriveChanged)glDriveChanged();}})()", null)
     }
 
     private fun failDrive(message: Int) {
@@ -601,13 +582,12 @@ class MainActivity : ComponentActivity() {
         val ended = driveStart && !DriveService.running   // während des Ladens schon wieder beendet
         if (driveStart && !ok && !ended) { failDrive(R.string.widget_failed); return }
         val done = if (driveStart) R.string.drive_started else R.string.widget_updated
-        val stay = driveStart && driveInApp
         driveStart = false
         widgetRefresh = false
         handler.removeCallbacks(widgetTimeout)
         if (ended) return
         Toast.makeText(this, widgetText(if (ok) done else R.string.widget_failed), Toast.LENGTH_SHORT).show()
-        if (ok && !stay) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
+        if (ok) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
     }
 
     private fun widgetText(id: Int): String = WidgetStore.localized(this).getString(id)
@@ -678,27 +658,20 @@ class MainActivity : ComponentActivity() {
     private fun isDebug() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /**
-     * Debug-Version: https://gespann-lader.de/app.js und style.css durch die Fassungen aus dem Repo ersetzen
-     * (assets/webtest, siehe app/build.gradle). Alles andere kommt weiter live von gespann-lader.de.
-     * Die Release-Version hat diese Dateien nicht und lädt immer die Live-Fassung.
+     * Debug-Version: https://gespann-lader.de/app.js durch die mitgelieferte Fassung aus dem Repo ersetzen
+     * (assets/webtest/app.js, siehe app/build.gradle). Alles andere kommt weiter live von gespann-lader.de.
+     * Die Release-Version hat diese Datei nicht und lädt immer die Live-Fassung.
      */
     private fun testAppJs(uri: Uri): WebResourceResponse? {
-        val type = when (uri.path) { "/app.js" -> "text/javascript"; "/style.css" -> "text/css"; else -> return null }
-        if (!isDebug() || !isOwn(uri)) return null
+        if (!isDebug() || !isOwn(uri) || uri.path != "/app.js") return null
         return try {
-            WebResourceResponse(type, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), assets.open("webtest" + uri.path))
+            WebResourceResponse("text/javascript", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), assets.open("webtest/app.js"))
         } catch (e: Exception) { null }
     }
 
     /** Debug-Version, vom PC aus: adb shell am start -a de.gespannlader.app.PIN_WIDGET … → „Widget hinzufügen?“ */
     private fun pinWidgetIfAsked(intent: Intent?) {
-        if (!isDebug() || intent?.action != ACTION_PIN_WIDGET) return
-        offerWidget()
-    }
-
-    /** Android fragt: „Widget zum Startbildschirm hinzufügen?“ (ab Android 8, nicht jeder Launcher kann das). */
-    private fun offerWidget() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!isDebug() || intent?.action != ACTION_PIN_WIDGET || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         try {
             AppWidgetManager.getInstance(this).requestPinAppWidget(ComponentName(this, NearbyWidgetReceiver::class.java), null, null)
         } catch (e: Exception) { /* Launcher kann das nicht */ }
@@ -723,7 +696,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!webDestroyed) web.onResume()
-        syncDriveButton()
         // Hat Android die App während einer Fahrt beendet, zeigt das Widget sie noch als aktiv: aufräumen.
         if (!DriveService.running && WidgetStore.hasStations(this)) {
             WidgetStore.clearStations(this)
@@ -739,7 +711,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(widgetTimeout)
-        if (DriveService.onChange === onDriveChange) DriveService.onChange = null   // nicht die einer neu geöffneten App
         if (!webDestroyed) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
@@ -764,7 +735,6 @@ class MainActivity : ComponentActivity() {
         /**
          * Läuft in der Website (nur gespann-lader.de), Verbindung zur App über GLNative:
          * - navigator.share → Android-Teilen-Menü
-         * - window.glDrive → Fahrt-Modus starten/beenden (Knopf auf der Karte)
          * - window.glReadClipboard() → Anmeldecode aus der Zwischenablage (für den „Einfügen“-Knopf)
          */
         private const val BRIDGE_SCRIPT = """
@@ -781,7 +751,6 @@ class MainActivity : ComponentActivity() {
                 try { Object.defineProperty(navigator, 'share', { value: share, configurable: true }); } catch (e) { navigator.share = share; }
                 if (!navigator.canShare) navigator.canShare = function () { return true; };
               }
-              window.glDrive = { on: false, set: function (on) { GLNative.postMessage(JSON.stringify({ type: 'drive', on: !!on })); } };
               window.glReadClipboard = function () {
                 return new Promise(function (resolve) {
                   var done = function (e) {

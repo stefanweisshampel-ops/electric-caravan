@@ -38,7 +38,7 @@ import java.util.Date
  * Fahrt-Modus: Unterwegs bekommt das Widget nach 5 Minuten oder 3 km die nächsten Lader zum aktuellen Standort.
  * Wann aktualisiert und wann beendet wird, steht in [DriveRules].
  *
- * Startet nur durch einen Tipp auf „Fahrt starten“ (App dabei sichtbar), nie von selbst. Solange er läuft, steht eine
+ * Startet nur durch einen Tipp auf „Fahrt starten“ im Widget (App dabei sichtbar), nie von selbst. Solange er läuft, steht eine
  * Benachrichtigung mit „Beenden“ da. Der Standort bleibt auf dem Gerät: Die Liste wird hier aus den gespeicherten
  * Ladern berechnet, ohne Internet. Akku: etwa eine Abfrage pro Minute mit ausgewogener Genauigkeit, GPS nur kurz,
  * wenn sonst kein brauchbarer Standort kommt.
@@ -264,16 +264,9 @@ class DriveService : Service() {
         private const val CHANNEL = "fahrt"
         private const val NOTIFICATION_ID = 1
 
-        /** Meldet der offenen App, dass die Fahrt begonnen hat oder zu Ende ist (Knopf auf der Karte). */
-        var onChange: (() -> Unit)? = null
-
         /** Läuft der Fahrt-Modus gerade? Nur im Speicher: Beendet Android die App, ist auch der Fahrt-Modus aus. */
         @Volatile var running = false
-            private set(value) {
-                if (field == value) return
-                field = value
-                onChange?.invoke()
-            }
+            private set
 
         /** Nur aufrufen, solange die App sichtbar ist (sonst erlaubt Android den Standort im Dienst nicht). */
         fun start(context: Context): Boolean = try {

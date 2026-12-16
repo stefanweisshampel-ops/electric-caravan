@@ -162,12 +162,6 @@
   }
   const isTruckOnly = (s) => s.truck && !s.pkwOk;
   const hereBtn = '<button class="here" id="here"><b>' + L('Ich bin an einem Lader', 'I’m at a charger') + '</b><span>' + L('Standort bestimmen und direkt bewerten', 'Find my location and rate it right away') + '</span></button>';
-  // Android-App ab dem Fahrt-Modus (window.glDrive kommt von der App): Das Widget zeigt unterwegs die nächsten Lader.
-  const driveBtn = () => !window.glDrive ? '' : '<button class="here drive" id="drive"><b>' +
-    (window.glDrive.on ? L('Fahrt beenden', 'End drive') : L('Fahrt starten', 'Start drive')) + '</b><span>' +
-    (window.glDrive.on ? L('Fahrt aktiv: Widget aktualisiert sich alle 5 Minuten oder 3 km', 'Drive active: widget updates every 5 minutes or 3 km')
-      : L('Das Widget zeigt unterwegs die nächsten Lader mit Durchfahrt', 'The widget shows the closest drive-through chargers on the way')) + '</span></button>';
-  window.glDriveChanged = () => { const b = document.getElementById('drive'); if (b) b.outerHTML = driveBtn(); };
   // Zeichenreihenfolge: Bei überlappenden Punkten liegt die günstigste Farbe oben.
   const DRAW_ORDER = { ja: 6, eng: 5, nein: 4, open: 3, ungeeignet: 2, truck: 1 };
   let AFIR_STAND = '';
@@ -942,7 +936,7 @@
     const inView = sites.filter((s) => passes(s) && b.contains([s.lon, s.lat]));
     head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2><span class="sub">' + inView.length.toLocaleString(L('de-DE', 'en-GB')) + L(' im Ausschnitt', ' in view') + (backend === 'demo' ? ' · Demo' : '') + '</span>';
     if (z < 8 && inView.length > 150) {
-      body.innerHTML = hereBtn + driveBtn() + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
+      body.innerHTML = hereBtn + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
         'Tippe einen Standort an, prüfe ihn per Luftbild und bewerte ihn: <b>Durchfahrt</b>, <b>nur wenn wenig los</b>, <b>abkoppeln</b> oder <b>ungeeignet</b>. ' +
         'Bisher bewertet: <b>' + ratedSites.size.toLocaleString('de-DE') + '</b> Standort' + (ratedSites.size === 1 ? '' : 'e') + (mineSites.size ? ', davon <b>' + mineSites.size + '</b> von dir' : '') + '.',
         'Search above for a <b>place</b> or a <b>German motorway</b> (e.g. “A9”), use the location button or zoom into the map.<br><br>' +
@@ -953,14 +947,13 @@
     inView.forEach((s) => { s._d = dist(c.lat, c.lng, s.lat, s.lon); });
     inView.sort((a, b2) => a._d - b2._d);
     const shown = inView.slice(0, 120);
-    body.innerHTML = hereBtn + driveBtn() + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
+    body.innerHTML = hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
       (inView.length > shown.length ? '<div class="empty">' + L('Die ' + shown.length + ' nächsten zur Kartenmitte. Zoome hinein für mehr.', 'The ' + shown.length + ' closest to the map centre. Zoom in for more.') + '</div>' : '')
       : '<div class="empty">' + L('Keine Schnelllader mit diesen Filtern im Ausschnitt.', 'No fast chargers with these filters in view.') + '</div>') + legalHtml;
     bindRows();
   }
   // ---------- Schnell-Bewerten vor Ort ----------
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#here')) iAmHere(); });
-  document.addEventListener('click', (e) => { if (window.glDrive && e.target.closest && e.target.closest('#drive')) window.glDrive.set(!window.glDrive.on); });
   function renderNearPick() {
     $('#sheethead').innerHTML = '<button class="backbtn" id="back">‹ ' + L('Liste', 'List') + '</button><h2>' + L('Welcher Lader?', 'Which charger?') + '</h2>';
     $('#back').addEventListener('click', () => { nearPick = null; renderList(); });
@@ -1149,7 +1142,7 @@
   // Android-App, Widget „Durchfahrt in der Nähe“: Die App fragt hier nach den nächsten grünen Ladern
   // zu ihrem Standort, damit das Widget dieselben Farben und Preise zeigt wie die Karte.
   // Ohne Österreich: E-Control-Daten dürfen nicht gespeichert werden. Der Standort bleibt auf dem Gerät.
-  // all = true (Fahrt-Modus): auch die nachgeladenen Länder, die weiter weg liegen.
+  // all = true (Fahrmodus): auch die nachgeladenen Länder, die weiter weg liegen.
   if (IS_APP) window.glNearby = async function (la, lo, n, all) {
     await waitFor(() => COUNTRIES.length, 30000);
     await waitFor(() => lastStats || backend !== 'supabase', 10000);
