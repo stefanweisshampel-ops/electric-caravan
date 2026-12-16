@@ -92,7 +92,7 @@ object WidgetStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, snap.toString()).apply()
     }
 
-    // ---------- Fahrmodus: alle grünen Lader, nur solange die Fahrt läuft ----------
+    // ---------- Fahrt-Modus: alle grünen Lader, nur solange die Fahrt läuft ----------
 
     private fun stationsFile(context: Context) = File(context.noBackupFilesDir, "fahrt.json")
 
@@ -101,6 +101,8 @@ object WidgetStore {
         if (list.length() == 0) return false
         return try { stationsFile(context).writeText(list.toString()); true } catch (e: IOException) { false }
     }
+
+    fun hasStations(context: Context) = stationsFile(context).exists()
 
     fun clearStations(context: Context) { stationsFile(context).delete() }
 

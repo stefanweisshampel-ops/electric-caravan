@@ -15,14 +15,22 @@ und vor größeren Änderungen nachfragen.
 - Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen Lader vom letzten
   Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
   nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Standort nur bei App-Nutzung, über „Aktualisieren“
-  (öffnet kurz die App) oder im Fahrmodus (siehe unten). Tipp auf einen Lader → Route in Google Maps.
+  (öffnet kurz die App) oder im Fahrt-Modus (siehe unten). Tipp auf einen Lader → Route in Google Maps.
   Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). Das WorkManager-Recht für den Start nach
   dem Hochfahren ist im Manifest entfernt.
-- Fahrmodus (`DriveService.kt`): „Fahrt starten“ im Widget öffnet kurz die App, speichert alle grünen Lader ohne
-  Österreich (`glNearby(…, true)`, Datei `fahrt.json`, wird am Ende gelöscht) und startet einen Vordergrund-Dienst
-  (Typ location, mit Benachrichtigung). Regel (`DriveRules`): über 80 km/h alle 5 Minuten die 5 nächsten Lader
-  (Luftlinie) ins Widget; nach 30 Minuten ohne schnelle Fahrt Ende. Nie von selbst starten. Braucht den genauen Standort.
-  Testen (Debug): Fahrt starten, dann `adb shell am start -a de.gespannlader.app.DRIVE_TEST -n … --ef lat 48.1 --ef lon 11.6 --ef kmh 95`.
+- Fahrt-Modus (`DriveService.kt`, Regeln in `DriveRules.kt`, Tests in `DriveRulesTest.kt`): „Fahrt starten“ im Widget
+  oder auf der Karte (`window.glDrive`, Knopf in app.js) öffnet kurz die App und startet sofort einen Vordergrund-Dienst
+  (Typ location, Benachrichtigung „Fahrt aktiv“ mit „Beenden“). Danach speichert die App alle grünen Lader ohne
+  Österreich (`glNearby(…, true)`, Datei `fahrt.json`, wird am Ende gelöscht); wird das Laden unterbrochen, holt sie es
+  beim nächsten Öffnen nach. Den Standort liefert nur der Dienst.
+  Widget aktualisieren: nach 5 Minuten oder 3 km (Luftlinie), **ohne Mindesttempo** (an einer Grenze von 80 km/h ist die
+  erste Fassung in der Stadt gescheitert). Ende: 20 Minuten nicht schneller als 25 km/h, spätestens nach 6 Stunden.
+  Akku: eine Abfrage pro Minute, ausgewogene Genauigkeit; GPS nur einmalig, wenn 5 Minuten nichts Brauchbares kam.
+  Braucht den genauen Standort und erlaubte Benachrichtigungen. Positionen nur im Arbeitsspeicher, nie senden.
+  Testen (Debug, `src/debug/AndroidManifest.xml`), bei laufender Fahrt: `adb shell am start-foreground-service
+  -a de.gespannlader.app.DRIVE_TEST -n de.gespannlader.app.debug/de.gespannlader.app.DriveService --ez schnell true`
+  (kurze Zeiten) und `--ef lat 48.1 --ef lon 11.6 --ef kmh 30` (Position vorgeben, echte Ortung ist dann aus).
+  Protokoll ohne Positionen: `adb shell run-as de.gespannlader.app.debug cat no_backup/fahrt-log.txt`.
   `glNearby` gibt es nur auf der Karte mit `?app=1`; ist eine andere Seite offen, lädt „Aktualisieren“ erst die Karte.
   Sprache wie die Website: DE/EN-Wahl in der App (`gl-lang`), sonst Handysprache (Deutsch, alle anderen Englisch).
 - Aus Google Maps teilen (`MapsLink.kt`): geteilter Text mit `geo:`, Maps-Adresse mit Koordinaten oder Kurzlink.
@@ -30,7 +38,7 @@ und vor größeren Änderungen nachfragen.
   öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
   `#such=Adresse, Name`: Die Website sucht über Betreiber/Name + Postleitzahl/Ort. Google Maps schickt den Text als
   CharSequence (nicht String), darum `getCharSequenceExtra`.
-- Nur Debug-Version: `app.js` aus dem Repo ersetzt die Live-Fassung (assets/webtest), damit Website-Änderungen vor
+- Nur Debug-Version: `app.js` und `style.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
 - Offline übernimmt der Service Worker der Website (`/sw.js`), nicht die App.
@@ -43,8 +51,8 @@ und vor größeren Änderungen nachfragen.
   Grund: Die E-Control-API (Österreich) prüft den Referer gespann-lader.de. Kein `no-referrer` setzen.
 - E-Control-Daten (Österreich) nie speichern oder zwischenspeichern, auch nicht für offline. Nur live.
 - Kein Tracking, keine Analyse-Bibliotheken, kein Firebase, keine Werbung, kein Push,
-  keine Hintergrund-Ortung (`ACCESS_BACKGROUND_LOCATION` nie eintragen). Einzige Ausnahme vom „nur bei offener App“:
-  der vom Nutzer gestartete Fahrmodus mit sichtbarer Benachrichtigung.
+  keine Hintergrund-Ortung (`ACCESS_BACKGROUND_LOCATION` nie eintragen). Einzige Ausnahme von „keine
+  Hintergrund-Ortung“: der vom Nutzer gestartete Fahrt-Modus mit sichtbarer Benachrichtigung und automatischem Ende.
   Nur Bibliotheken von AndroidX/Google mit freier Lizenz.
 - Schlüssel, Passwörter und Secrets nie ins Repo und nie ausgeben.
 - Debug-Builds haben `applicationIdSuffix ".debug"` und heißen „Gespann-Lader (Test)“,

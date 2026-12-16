@@ -54,7 +54,7 @@ import java.util.Date
 
 /**
  * Startbildschirm-Widget „Durchfahrt in der Nähe“: die 5 nächsten grünen Lader (Durchfahrt möglich)
- * vom letzten Standort, an dem die App benutzt wurde. Keine Ortung im Hintergrund:
+ * vom letzten Standort, an dem die App benutzt wurde, im Fahrt-Modus vom aktuellen (DriveService). Sonst keine Ortung:
  * „Aktualisieren“ öffnet kurz die App, die dann den Standort holt (siehe MainActivity).
  */
 class NearbyWidget : GlanceAppWidget() {
@@ -82,7 +82,12 @@ class NearbyWidget : GlanceAppWidget() {
         val driving = DriveService.running
         val drive = ctx.getString(if (driving) R.string.drive_stop_short else R.string.drive_start)
         val driveAction = if (driving) actionRunCallback<StopDrive>() else activity(ctx, ACTION_DRIVE)
-        val narrow = width < 300f   // „Stand“ braucht dann eine eigene Zeile
+        val narrow = width < (if (driving) 460f else 300f)   // „Stand“ braucht dann eine eigene Zeile
+        val stand = when {
+            snap == null -> if (driving) ctx.getString(R.string.drive_title) else ""
+            driving -> ctx.getString(R.string.drive_stand, stand(ctx, snap.time))
+            else -> ctx.getString(R.string.widget_stand, stand(ctx, snap.time))
+        }
         val here = ctx.getString(if (width < 380f) R.string.shortcut_here_short else R.string.widget_here)
         val rows = ((height - 20f - 36f - (if (compact) 0f else if (narrow) 56f else 40f) - (if (hint) 18f else 0f)) / ROW_DP).toInt().coerceIn(1, 5)
         Column(
@@ -92,7 +97,7 @@ class NearbyWidget : GlanceAppWidget() {
             // Kopf: Titel und „Aktualisieren“
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ctx.getString(R.string.widget_title),
+                    if (compact && driving) stand else ctx.getString(R.string.widget_title),   // flach gibt es keinen Fuß
                     modifier = GlanceModifier.defaultWeight().clickable(open(ctx, null)),
                     style = TextStyle(color = INK, fontSize = 15.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
@@ -101,7 +106,7 @@ class NearbyWidget : GlanceAppWidget() {
                     Pill(drive, driveAction, filled = driving)
                     Spacer(GlanceModifier.width(6.dp))
                 }
-                if (compact) {
+                if (compact && (!driving || width >= 480f)) {
                     Pill(ctx.getString(R.string.widget_here), open(ctx, "hier"), filled = true)
                     Spacer(GlanceModifier.width(6.dp))
                 }
@@ -127,8 +132,7 @@ class NearbyWidget : GlanceAppWidget() {
             // Fuß: Stand und „Ich bin an einem Lader“
             if (!compact) {
                 Spacer(GlanceModifier.height(4.dp))
-                val stand = if (snap != null) ctx.getString(R.string.widget_stand, stand(ctx, snap.time)) else ""
-                val standStyle = TextStyle(color = INK3, fontSize = 11.sp)
+                val standStyle = TextStyle(color = if (driving) BRAND_TEXT else INK3, fontSize = 11.sp)
                 if (narrow) Text(stand, style = standStyle, maxLines = 1)
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (narrow) "" else stand, modifier = GlanceModifier.defaultWeight(), style = standStyle, maxLines = 1)
@@ -233,7 +237,7 @@ class NearbyWidget : GlanceAppWidget() {
     }
 }
 
-/** „Fahrt beenden“ im Widget. Zeichnet auch dann neu, wenn Android den Fahrmodus schon beendet hatte. */
+/** „Fahrt beenden“ im Widget. Zeichnet auch dann neu, wenn Android den Fahrt-Modus schon beendet hatte. */
 class StopDrive : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         DriveService.stop(context)
@@ -244,7 +248,7 @@ class StopDrive : ActionCallback {
 class NearbyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NearbyWidget()
 
-    /** Letztes Widget entfernt: Der Fahrmodus hat keinen Zweck mehr. */
+    /** Letztes Widget entfernt: Der Fahrt-Modus hat keinen Zweck mehr. */
     override fun onDisabled(context: Context) {
         DriveService.stop(context)
         super.onDisabled(context)

@@ -2,6 +2,7 @@ package de.gespannlader.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,11 +14,13 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
@@ -28,40 +31,62 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Date
 
 /**
- * Fahrmodus: Wenn das Handy schneller als 80 km/h unterwegs ist, bekommt das Widget alle 5 Minuten
- * die nächsten Lader zum aktuellen Standort.
+ * Fahrt-Modus: Unterwegs bekommt das Widget nach 5 Minuten oder 3 km die nächsten Lader zum aktuellen Standort.
+ * Wann aktualisiert und wann beendet wird, steht in [DriveRules].
  *
- * Startet nur, wenn man im Widget auf „Fahrt starten“ tippt (App dabei sichtbar), nie von selbst. Solange er läuft,
- * steht eine Benachrichtigung mit „Beenden“ da. Endet von selbst nach 30 Minuten ohne schnelle Fahrt.
- * Der Standort bleibt auf dem Gerät: Die Liste wird hier aus den gespeicherten Ladern berechnet, ohne Internet.
+ * Startet nur durch einen Tipp auf „Fahrt starten“ (App dabei sichtbar), nie von selbst. Solange er läuft, steht eine
+ * Benachrichtigung mit „Beenden“ da. Der Standort bleibt auf dem Gerät: Die Liste wird hier aus den gespeicherten
+ * Ladern berechnet, ohne Internet. Akku: etwa eine Abfrage pro Minute mit ausgewogener Genauigkeit, GPS nur kurz,
+ * wenn sonst kein brauchbarer Standort kommt.
  */
 class DriveService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val handler = Handler(Looper.getMainLooper())
-    private val idleStop = Runnable { stopSelf() }
     private var rules = DriveRules(SystemClock.elapsedRealtime())
     private var listening = false
+    /** Nur Debug-Version: Positionen kommen vom PC, die echten werden dann nicht abgefragt. */
+    private var simulated = false
     private var lastFix: Location? = null
+    private var lastGps = 0L
+    private val gpsCancel = CancellationSignal()
 
     // Compat: Bis Android 10 stürzt eine App sonst ab, wenn GPS während der Fahrt ausgeschaltet wird.
     private val listener = LocationListenerCompat { onFix(it) }
 
+    private val tick = object : Runnable {
+        override fun run() {
+            if (check()) handler.postDelayed(this, rules.timing.fixMs)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        when (intent?.action) {
+            ACTION_STOP -> { log("Beenden"); stopSelf(); return START_NOT_STICKY }
+            ACTION_CHECK -> { if (!listening) stopSelf() else if (check()) setAlarm(); return START_NOT_STICKY }
+            ACTION_READY -> { if (!listening) stopSelf() else { log("Lader geladen"); showNotification(); lastFix?.let { update(it) } }; return START_NOT_STICKY }
+        }
         try {
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
         } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }   // Android erlaubt den Start gerade nicht
+        if (intent?.action == ACTION_TEST) {
+            if (BuildConfig.DEBUG && listening) test(intent) else stopSelf()   // nur bei laufender Fahrt
+            return START_NOT_STICKY
+        }
+
+        rules = DriveRules(SystemClock.elapsedRealtime())
         if (!listening && !listen()) { stopSelf(); return START_NOT_STICKY }
         running = true
-        keepAlive()
+        log("Fahrt gestartet")
+        restartTimers()
         redraw()
-        if (BuildConfig.DEBUG) testFix(intent)
         return START_NOT_STICKY   // nach einem Abbruch durch Android nicht von selbst neu starten
     }
 
@@ -69,7 +94,10 @@ class DriveService : Service() {
     private fun listen(): Boolean {
         val lm = getSystemService(LocationManager::class.java) ?: return false
         val provider = provider(this) ?: return false
-        val request = LocationRequestCompat.Builder(FIX_INTERVAL_MS).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).build()
+        val request = LocationRequestCompat.Builder(rules.timing.fixMs)
+            .setMinUpdateIntervalMillis(rules.timing.fixMs / 2)   // misst z. B. das Navi ohnehin, darf es öfter sein
+            .setQuality(LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY)
+            .build()
         return try {
             LocationManagerCompat.requestLocationUpdates(lm, provider, request, ContextCompat.getMainExecutor(this), listener)
             listening = true
@@ -77,28 +105,58 @@ class DriveService : Service() {
         } catch (e: SecurityException) { false }
     }
 
-    private fun onFix(loc: Location) {
-        val now = SystemClock.elapsedRealtime()
-        val before = lastFix
-        lastFix = loc
-        val kmh = if (loc.hasSpeed()) loc.speed * 3.6 else {
-            // Ohne Geschwindigkeit vom GPS: aus Strecke und Zeit seit dem letzten Standort
-            val s = if (before == null) 0.0 else (loc.elapsedRealtimeNanos - before.elapsedRealtimeNanos) / 1e9
-            if (before == null || s < 1) 0.0 else before.distanceTo(loc) / s * 3.6
-        }
-        when (rules.onSpeed(kmh, now)) {
-            DriveRules.Step.NOTHING -> Unit
-            DriveRules.Step.FAST -> keepAlive()
-            DriveRules.Step.UPDATE -> { keepAlive(); update(loc) }
-            DriveRules.Step.STOP -> stopSelf()
-        }
+    private fun stopListening() {
+        try { getSystemService(LocationManager::class.java)?.let { LocationManagerCompat.removeUpdates(it, listener) } } catch (e: SecurityException) { }
     }
 
-    /** Auch ohne neue Standorte (GPS aus, Parkhaus) nach 30 Minuten beenden. */
-    private fun keepAlive() {
-        handler.removeCallbacks(idleStop)
-        handler.postDelayed(idleStop, DriveRules.IDLE_MS)
+    private fun onFix(loc: Location) {
+        val fix = DriveRules.Fix(
+            lat = loc.latitude, lon = loc.longitude,
+            accuracy = if (loc.hasAccuracy()) loc.accuracy.toDouble() else 100.0,
+            time = loc.elapsedRealtimeNanos / 1_000_000,
+            kmh = if (loc.hasSpeed()) loc.speed * 3.6 else null,
+        )
+        val due = rules.onFix(fix)
+        log("Standort ±${fix.accuracy.toInt()} m, ${fix.kmh?.toInt() ?: "?"} km/h" + if (due) " → Widget" else "")
+        if (due) { lastFix = loc; update(loc) }
+        check()
     }
+
+    /** Muss die Fahrt enden oder fehlt schon lange ein Standort? Gibt false zurück, wenn sie beendet wurde. */
+    private fun check(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (rules.isOver(now)) { log("Automatisches Ende"); stopSelf(); return false }
+        if (!simulated && rules.needsGps(now) && now - lastGps >= rules.timing.updateMs) { lastGps = now; askGpsOnce() }
+        return true
+    }
+
+    /** Einmal GPS, höchstens etwa 30 Sekunden (begrenzt Android). */
+    @SuppressLint("MissingPermission")
+    private fun askGpsOnce() {
+        val lm = getSystemService(LocationManager::class.java) ?: return
+        if (LocationManager.GPS_PROVIDER !in lm.getProviders(true)) return
+        log("Kein brauchbarer Standort, einmal GPS")
+        try {
+            LocationManagerCompat.getCurrentLocation(lm, LocationManager.GPS_PROVIDER, gpsCancel, ContextCompat.getMainExecutor(this)) { loc ->
+                if (loc != null && listening) onFix(loc)
+            }
+        } catch (e: SecurityException) { }
+    }
+
+    private fun restartTimers() {
+        handler.removeCallbacks(tick)
+        handler.postDelayed(tick, rules.timing.fixMs)
+        setAlarm()
+    }
+
+    /** Der Handler steht still, solange das Handy schläft (z. B. geparkt, kein Empfang). Der Wecker beendet auch dann. */
+    private fun setAlarm() {
+        getSystemService(AlarmManager::class.java)
+            ?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + rules.timing.updateMs, checkIntent())
+    }
+
+    private fun checkIntent() =
+        PendingIntent.getService(this, 2, Intent(this, DriveService::class.java).setAction(ACTION_CHECK), PendingIntent.FLAG_IMMUTABLE)
 
     private fun update(loc: Location) {
         scope.launch(Dispatchers.Default) {
@@ -116,18 +174,26 @@ class DriveService : Service() {
         try { NearbyWidget.refreshAll(app) } catch (e: Exception) { /* Widget zeichnet sich beim nächsten Mal */ }
     }
 
+    /** Text wechseln, sobald die Lader da sind. Der Nutzer hat Benachrichtigungen erlaubt (siehe canNotify). */
+    @SuppressLint("MissingPermission")
+    private fun showNotification() {
+        try { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification()) } catch (e: SecurityException) { }
+    }
+
     private fun notification() = WidgetStore.localized(this).let { text ->
-        val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.drive_channel), NotificationManager.IMPORTANCE_LOW))
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.drive_channel), NotificationManager.IMPORTANCE_LOW))
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, DriveService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val info = text.getString(if (WidgetStore.hasStations(this)) R.string.drive_text else R.string.drive_loading)
         NotificationCompat.Builder(this, CHANNEL)
+            .setOnlyAlertOnce(true)
             .setSmallIcon(R.drawable.ic_shortcut_near)
             .setContentTitle(text.getString(R.string.drive_title))
-            .setContentText(text.getString(R.string.drive_text))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text.getString(R.string.drive_text)))
+            .setContentText(info)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(info))
             .setContentIntent(open)
             .addAction(0, text.getString(R.string.drive_stop), stop)
             .setOngoing(true)
@@ -137,80 +203,117 @@ class DriveService : Service() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(idleStop)
-        try { getSystemService(LocationManager::class.java)?.let { LocationManagerCompat.removeUpdates(it, listener) } } catch (e: SecurityException) { }
+        handler.removeCallbacks(tick)
+        getSystemService(AlarmManager::class.java)?.cancel(checkIntent())
+        stopListening()
+        listening = false
+        gpsCancel.cancel()
         scope.cancel()
+        lastFix = null
         running = false
         WidgetStore.clearStations(this)   // die große Liste wird nur während der Fahrt gebraucht
+        log("Fahrt beendet")
         redraw()
         super.onDestroy()
     }
 
-    /** Nur Debug-Version: Standort und Tempo vom PC aus vorgeben (siehe MainActivity.testDriveIfAsked). */
-    private fun testFix(intent: Intent?) {
-        if (intent?.hasExtra("kmh") != true) return
+    // ---------- Nur Debug-Version: Testhilfen ----------
+
+    /**
+     * Bei laufender Fahrt vom PC aus (src/debug/AndroidManifest.xml erlaubt das nur adb):
+     * adb shell am start-foreground-service -a de.gespannlader.app.DRIVE_TEST
+     *   -n de.gespannlader.app.debug/de.gespannlader.app.DriveService --ez schnell true
+     * „schnell“ = kurze Zeiten; --ef lat 48.1 --ef lon 11.6 --ef kmh 30 = Position vom PC.
+     */
+    private fun test(intent: Intent) {
+        if (intent.hasExtra("schnell")) {
+            val fast = intent.getBooleanExtra("schnell", true)
+            rules = DriveRules(SystemClock.elapsedRealtime(), if (fast) DriveRules.Timing.FAST else DriveRules.Timing.NORMAL)
+            lastGps = 0
+            log(if (fast) "Schnellmodus" else "Normale Zeiten")
+            if (!simulated) { stopListening(); listen() }
+            restartTimers()
+        }
+        if (!intent.hasExtra("lat") || !intent.hasExtra("lon")) return
+        if (!simulated) { simulated = true; stopListening() }
         onFix(Location("test").apply {
             latitude = intent.getFloatExtra("lat", 0f).toDouble()
             longitude = intent.getFloatExtra("lon", 0f).toDouble()
-            speed = intent.getFloatExtra("kmh", 0f) / 3.6f
+            accuracy = 10f
+            if (intent.hasExtra("kmh")) speed = intent.getFloatExtra("kmh", 0f) / 3.6f
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         })
     }
 
+    /** Nur Debug-Version: Ablauf der Fahrt ohne Positionen, zum Auslesen nach einer Testfahrt (no_backup/fahrt-log.txt). */
+    private fun log(line: String) {
+        if (!BuildConfig.DEBUG) return
+        android.util.Log.d("GLFahrt", line)
+        try {
+            val f = File(noBackupFilesDir, "fahrt-log.txt")
+            if (f.length() > 200_000) f.delete()
+            f.appendText(android.text.format.DateFormat.format("dd.MM. HH:mm:ss", Date()).toString() + "  " + line + "\n")
+        } catch (e: Exception) { /* nur ein Extra */ }
+    }
+
     companion object {
         private const val ACTION_STOP = "de.gespannlader.app.DRIVE_STOP"
+        private const val ACTION_CHECK = "de.gespannlader.app.DRIVE_CHECK"
+        private const val ACTION_READY = "de.gespannlader.app.DRIVE_READY"
+        private const val ACTION_TEST = "de.gespannlader.app.DRIVE_TEST"
         private const val CHANNEL = "fahrt"
         private const val NOTIFICATION_ID = 1
-        private const val FIX_INTERVAL_MS = 15_000L
 
-        /** Läuft der Fahrmodus gerade? Nur im Speicher: Beendet Android die App, ist auch der Fahrmodus aus. */
+        /** Meldet der offenen App, dass die Fahrt begonnen hat oder zu Ende ist (Knopf auf der Karte). */
+        var onChange: (() -> Unit)? = null
+
+        /** Läuft der Fahrt-Modus gerade? Nur im Speicher: Beendet Android die App, ist auch der Fahrt-Modus aus. */
         @Volatile var running = false
-            private set
+            private set(value) {
+                if (field == value) return
+                field = value
+                onChange?.invoke()
+            }
 
         /** Nur aufrufen, solange die App sichtbar ist (sonst erlaubt Android den Standort im Dienst nicht). */
-        fun start(context: Context, extras: Intent? = null): Boolean = try {
-            val i = Intent(context, DriveService::class.java)
-            extras?.extras?.let { i.putExtras(it) }
-            ContextCompat.startForegroundService(context, i)
+        fun start(context: Context): Boolean = try {
+            ContextCompat.startForegroundService(context, Intent(context, DriveService::class.java))
+            running = true
             true
         } catch (e: Exception) { false }
 
-        fun stop(context: Context) { context.stopService(Intent(context, DriveService::class.java)) }
+        /** Die Lader sind gespeichert: gleich mit dem inzwischen bekannten Standort rechnen. */
+        fun stationsReady(context: Context) {
+            try { context.startService(Intent(context, DriveService::class.java).setAction(ACTION_READY)) } catch (e: Exception) { /* nächster Standort */ }
+        }
 
-        /** Das Tempo braucht den genauen Standort; „Ungefähr“ reicht hier nicht. */
+        /** Als Auftrag an den Dienst: stopService direkt nach dem Start würde die App abstürzen lassen. */
+        fun stop(context: Context) {
+            val i = Intent(context, DriveService::class.java)
+            try { if (running) { context.startService(i.setAction(ACTION_STOP)); return } } catch (e: Exception) { /* dann direkt */ }
+            context.stopService(i)
+        }
+
+        /** 3 Kilometer lassen sich nur mit dem genauen Standort messen; „Ungefähr“ reicht hier nicht. */
         fun hasPreciseLocation(context: Context) =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+        /** Ohne sichtbare Benachrichtigung keine Fahrt. */
+        fun canNotify(context: Context): Boolean {
+            val nm = NotificationManagerCompat.from(context)
+            return nm.areNotificationsEnabled() && nm.getNotificationChannelCompat(CHANNEL)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+        }
+
         fun provider(context: Context): String? {
-            val on = context.getSystemService(LocationManager::class.java)?.getProviders(true) ?: return null
+            val lm = context.getSystemService(LocationManager::class.java) ?: return null
+            if (!LocationManagerCompat.isLocationEnabled(lm)) return null
+            val on = lm.getProviders(true)
             return when {
-                LocationManager.GPS_PROVIDER !in on -> null
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && LocationManager.FUSED_PROVIDER in on -> LocationManager.FUSED_PROVIDER
-                else -> LocationManager.GPS_PROVIDER
+                LocationManager.NETWORK_PROVIDER in on -> LocationManager.NETWORK_PROVIDER
+                LocationManager.GPS_PROVIDER in on -> LocationManager.GPS_PROVIDER
+                else -> null
             }
         }
-    }
-}
-
-/** Wenn-dann-Regel des Fahrmodus, ohne Android-Teile. Zeiten in Millisekunden. */
-class DriveRules(start: Long) {
-    enum class Step { NOTHING, FAST, UPDATE, STOP }
-
-    private var lastFast = start
-    private var lastUpdate: Long? = null
-
-    fun onSpeed(kmh: Double, now: Long): Step {
-        if (kmh <= MIN_KMH) return if (now - lastFast >= IDLE_MS) Step.STOP else Step.NOTHING
-        lastFast = now
-        val last = lastUpdate
-        if (last != null && now - last < UPDATE_MS) return Step.FAST
-        lastUpdate = now
-        return Step.UPDATE
-    }
-
-    companion object {
-        const val MIN_KMH = 80.0
-        const val UPDATE_MS = 5 * 60_000L
-        const val IDLE_MS = 30 * 60_000L
     }
 }

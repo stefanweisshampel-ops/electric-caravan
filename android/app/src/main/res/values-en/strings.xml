@@ -34,10 +34,13 @@
     <string name="drive_stop_short">End drive</string>
     <string name="drive_stop">End</string>
     <string name="drive_channel">Drive mode</string>
-    <string name="drive_title">Drive mode is on</string>
-    <string name="drive_text">Above 80 km/h the widget shows the closest chargers every 5 minutes. Ends after 30 minutes without fast driving.</string>
-    <string name="drive_started">Drive mode is on. Above 80 km/h the widget updates every 5 minutes.</string>
-    <string name="drive_precise">Drive mode needs your precise location to measure your speed.</string>
+    <string name="drive_title">Drive active</string>
+    <string name="drive_text">The widget shows the closest chargers every 5 minutes or 3 km. Ends by itself after a 20-minute break.</string>
+    <string name="drive_loading">Still loading the chargers. If this does not change, tap here to open the app briefly.</string>
+    <string name="drive_started">Drive active. The widget updates every 5 minutes or 3 km.</string>
+    <string name="drive_precise">Drive mode needs your precise location to measure your distance.</string>
+    <string name="drive_notify">Please allow notifications. That way you always see that the drive is active and can end it.</string>
+    <string name="drive_stand">Drive active · as of %1$s</string>
     <string name="drive_gps_off">Please turn on location (GPS) and start the drive again.</string>
 
     <string name="place_resolving">Looking up the place from Google Maps …</string>

@@ -6,7 +6,7 @@
     <!-- Standort nur bei Nutzung der App. Bewusst KEIN ACCESS_BACKGROUND_LOCATION. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- Fahrmodus (DriveService): läuft nur, nachdem man im Widget „Fahrt starten“ getippt hat, mit Benachrichtigung. -->
+    <!-- Fahrt-Modus (DriveService): läuft nur, nachdem man „Fahrt starten“ getippt hat, mit Benachrichtigung und automatischem Ende. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -52,8 +52,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Startbildschirm-Widget „Durchfahrt in der Nähe“ (Jetpack Glance). Keine Ortung im Hintergrund:
-             Die Daten kommen nur aus der letzten App-Nutzung. -->
+        <!-- Startbildschirm-Widget „Durchfahrt in der Nähe“ (Jetpack Glance). Die Daten kommen aus der
+             letzten App-Nutzung oder aus dem Fahrt-Modus (DriveService). -->
         <receiver
             android:name=".NearbyWidgetReceiver"
             android:exported="true"
