@@ -96,6 +96,8 @@ class MainActivity : ComponentActivity() {
     /** true, wenn für dieses „Aktualisieren“ die Kartenseite schon neu geladen wurde (nur ein Versuch). */
     private var widgetPageLoaded = false
     private val handler = Handler(Looper.getMainLooper())
+    /** Schon zum Startbildschirm zurückgeschickt (siehe goHome)? */
+    private var sentHome = false
     private val widgetTimeout = Runnable { if (widgetRefresh) finishWidgetRefresh(false) }
 
     private val askLocationForWidget =
@@ -412,6 +414,7 @@ class MainActivity : ComponentActivity() {
         val drive = driveAsked || stationsMissing()   // „Aktualisieren“, bevor die Lader der Fahrt da sind: die zuerst
         if (webDestroyed) { refreshAfterRecreate = if (drive) NearbyWidget.ACTION_DRIVE else NearbyWidget.ACTION_REFRESH; return }   // wird gerade neu aufgebaut, siehe onRenderProcessGone
         widgetRefresh = true
+        sentHome = false
         driveStart = drive
         askedAll = drive
         widgetPageLoaded = false
@@ -447,7 +450,7 @@ class MainActivity : ComponentActivity() {
                     !DriveService.canNotify(this@MainActivity) -> failDrive(R.string.drive_notify)
                     DriveService.provider(this@MainActivity) == null -> failDrive(R.string.drive_gps_off)
                     !DriveService.start(this@MainActivity) -> failDrive(R.string.widget_failed)
-                    else -> loadStations()
+                    else -> { loadStations(); goHome() }   // der Dienst hält die App wach, die Lader laden im Hintergrund
                 }
             }
         }
@@ -528,7 +531,17 @@ class MainActivity : ComponentActivity() {
             }
         }
         widgetLocation = loc
+        // Der Standort ist da, nur dafür muss die App sichtbar sein. Ist die Karte schon geladen, dauert der Rest
+        // nur Sekunden und läuft auch im Hintergrund. Sonst wie bisher erst am Ende zurück.
+        if (widgetRefresh && pageReady && !webDestroyed) goHome()
         askWebForWidget()
+    }
+
+    /** „Öffnet kurz die App“: zurück zum Startbildschirm, sobald nichts mehr die sichtbare App braucht. */
+    private fun goHome() {
+        if (sentHome) return
+        sentHome = true
+        moveTaskToBack(true)
     }
 
     /**
@@ -587,7 +600,7 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacks(widgetTimeout)
         if (ended) return
         Toast.makeText(this, widgetText(if (ok) done else R.string.widget_failed), Toast.LENGTH_SHORT).show()
-        if (ok) moveTaskToBack(true)   // „öffnet kurz die App“: zurück zum Startbildschirm
+        if (ok) goHome()
     }
 
     private fun widgetText(id: Int): String = WidgetStore.localized(this).getString(id)

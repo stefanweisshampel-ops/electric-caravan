@@ -52,6 +52,8 @@ class DriveService : Service() {
     /** Nur Debug-Version: Positionen kommen vom PC, die echten werden dann nicht abgefragt. */
     private var simulated = false
     private var lastFix: Location? = null
+    /** Neuester brauchbarer Standort, für „Aktualisieren“ im Widget. */
+    private var latest: Pair<Location, DriveRules.Fix>? = null
     private var lastGps = 0L
     private val gpsCancel = CancellationSignal()
 
@@ -70,6 +72,7 @@ class DriveService : Service() {
         when (intent?.action) {
             ACTION_STOP -> { log("Beenden"); stopSelf(); return START_NOT_STICKY }
             ACTION_CHECK -> { if (!listening) stopSelf() else if (check()) setAlarm(); return START_NOT_STICKY }
+            ACTION_NOW -> { if (!listening) stopSelf() else updateNow(); return START_NOT_STICKY }
             ACTION_READY -> { if (!listening) stopSelf() else { log("Lader geladen"); showNotification(); lastFix?.let { update(it) } }; return START_NOT_STICKY }
         }
         try {
@@ -117,6 +120,7 @@ class DriveService : Service() {
             kmh = if (loc.hasSpeed()) loc.speed * 3.6 else null,
         )
         val due = rules.onFix(fix)
+        if (fix.accuracy <= 1000.0) latest = loc to fix
         log("Standort ±${fix.accuracy.toInt()} m, ${fix.kmh?.toInt() ?: "?"} km/h" + if (due) " → Widget" else "")
         if (due) { lastFix = loc; update(loc) }
         check()
@@ -157,6 +161,15 @@ class DriveService : Service() {
 
     private fun checkIntent() =
         PendingIntent.getService(this, 2, Intent(this, DriveService::class.java).setAction(ACTION_CHECK), PendingIntent.FLAG_IMMUTABLE)
+
+    /** „Aktualisieren“ im Widget während der Fahrt: sofort mit dem neuesten Standort rechnen, ohne die App zu öffnen. */
+    private fun updateNow() {
+        val (loc, fix) = latest ?: run { log("Aktualisieren, noch kein Standort"); redraw(); return }
+        log("Aktualisieren → Widget")
+        rules.updatedAt(fix)
+        lastFix = loc
+        update(loc)
+    }
 
     private fun update(loc: Location) {
         scope.launch(Dispatchers.Default) {
@@ -210,6 +223,7 @@ class DriveService : Service() {
         gpsCancel.cancel()
         scope.cancel()
         lastFix = null
+        latest = null
         running = false
         WidgetStore.clearStations(this)   // die große Liste wird nur während der Fahrt gebraucht
         log("Fahrt beendet")
@@ -260,6 +274,7 @@ class DriveService : Service() {
         private const val ACTION_STOP = "de.gespannlader.app.DRIVE_STOP"
         private const val ACTION_CHECK = "de.gespannlader.app.DRIVE_CHECK"
         private const val ACTION_READY = "de.gespannlader.app.DRIVE_READY"
+        private const val ACTION_NOW = "de.gespannlader.app.DRIVE_NOW"
         private const val ACTION_TEST = "de.gespannlader.app.DRIVE_TEST"
         private const val CHANNEL = "fahrt"
         private const val NOTIFICATION_ID = 1
@@ -279,6 +294,11 @@ class DriveService : Service() {
         fun stationsReady(context: Context) {
             try { context.startService(Intent(context, DriveService::class.java).setAction(ACTION_READY)) } catch (e: Exception) { /* nächster Standort */ }
         }
+
+        /** „Aktualisieren“ im Widget während der Fahrt. Gibt false zurück, wenn der Dienst nicht erreichbar war. */
+        fun updateNow(context: Context): Boolean = try {
+            running && context.startService(Intent(context, DriveService::class.java).setAction(ACTION_NOW)) != null
+        } catch (e: Exception) { false }
 
         /** Als Auftrag an den Dienst: stopService direkt nach dem Start würde die App abstürzen lassen. */
         fun stop(context: Context) {

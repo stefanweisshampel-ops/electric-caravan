@@ -22,7 +22,10 @@ und vor größeren Änderungen nachfragen.
   (nur dort, bewusst kein Knopf in der App) öffnet kurz die App und startet sofort einen Vordergrund-Dienst
   (Typ location, Benachrichtigung „Fahrt aktiv“ mit „Beenden“). Danach speichert die App alle grünen Lader ohne
   Österreich (`glNearby(…, true)`, Datei `fahrt.json`, wird am Ende gelöscht); wird das Laden unterbrochen, holt sie es
-  beim nächsten Öffnen nach. Den Standort liefert nur der Dienst.
+  beim nächsten Öffnen nach. Den Standort liefert nur der Dienst. Während der Fahrt (Lader geladen) öffnen
+  „Aktualisieren“ und „Fahrt beenden“ die App nicht: Der Dienst rechnet sofort mit dem neuesten Standort.
+  Zurück zum Startbildschirm so früh wie möglich (`goHome`): bei „Fahrt starten“ gleich nach dem Start des Dienstes
+  (die Lader laden im Hintergrund weiter), bei „Aktualisieren“ sobald der Standort da und die Karte geladen ist.
   Widget aktualisieren: nach 5 Minuten oder 3 km (Luftlinie), **ohne Mindesttempo** (an einer Grenze von 80 km/h ist die
   erste Fassung in der Stadt gescheitert). Ende: 20 Minuten nicht schneller als 25 km/h, spätestens nach 6 Stunden.
   Akku: eine Abfrage pro Minute, ausgewogene Genauigkeit; GPS nur einmalig, wenn 5 Minuten nichts Brauchbares kam.

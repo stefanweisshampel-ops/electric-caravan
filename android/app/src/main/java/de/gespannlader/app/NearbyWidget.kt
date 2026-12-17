@@ -82,6 +82,8 @@ class NearbyWidget : GlanceAppWidget() {
         val driving = DriveService.running
         val drive = ctx.getString(if (driving) R.string.drive_stop_short else R.string.drive_start)
         val driveAction = if (driving) actionRunCallback<StopDrive>() else activity(ctx, ACTION_DRIVE)
+        // Während der Fahrt hat der Dienst Standort und Lader: „Aktualisieren“ ohne App. Fehlen die Lader noch, holt sie die App.
+        val refreshAction = if (driving && WidgetStore.hasStations(ctx)) actionRunCallback<RefreshDrive>() else activity(ctx, ACTION_REFRESH)
         val narrow = width < (if (driving) 460f else 300f)   // „Stand“ braucht dann eine eigene Zeile
         val stand = when {
             snap == null -> if (driving) ctx.getString(R.string.drive_title) else ""
@@ -110,7 +112,7 @@ class NearbyWidget : GlanceAppWidget() {
                     Pill(ctx.getString(R.string.widget_here), open(ctx, "hier"), filled = true)
                     Spacer(GlanceModifier.width(6.dp))
                 }
-                Pill(ctx.getString(R.string.widget_refresh), activity(ctx, ACTION_REFRESH), filled = false)
+                Pill(ctx.getString(R.string.widget_refresh), refreshAction, filled = false)
             }
             Spacer(GlanceModifier.height(4.dp))
 
@@ -242,6 +244,13 @@ class StopDrive : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         DriveService.stop(context)
         if (!DriveService.running) NearbyWidget.refreshAll(context)   // sonst zeichnet der Dienst beim Beenden
+    }
+}
+
+/** „Aktualisieren“ im Widget während der Fahrt. War die Fahrt inzwischen vorbei, zeigt das Widget wieder den normalen Stand. */
+class RefreshDrive : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (!DriveService.updateNow(context)) NearbyWidget.refreshAll(context)
     }
 }
 

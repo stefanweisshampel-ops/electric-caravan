@@ -44,6 +44,9 @@ class DriveRules(private val start: Long, val timing: Timing = Timing.NORMAL) {
         return due
     }
 
+    /** „Aktualisieren“ im Widget: Mit diesem Standort wurde eben aktualisiert, die 5 Minuten / 3 km zählen ab hier. */
+    fun updatedAt(fix: Fix) { lastUpdate = fix }
+
     /**
      * Ist die letzte Aktualisierung überfällig, weil kein brauchbarer Standort kam? Dann lohnt sich einmal kurz GPS.
      * Ganz am Anfang schon nach einer Messpause, damit das Widget bald stimmt.

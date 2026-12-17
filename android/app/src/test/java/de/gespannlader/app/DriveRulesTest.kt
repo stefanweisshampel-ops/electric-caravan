@@ -23,6 +23,12 @@ class DriveRulesTest {
 
     @Test fun fastDrivingUpdatesAfterThreeKilometres() = assertEquals(listOf(1, 3, 5, 7), drive(1, 8, 100.0))
 
+    @Test fun manualRefreshRestartsTheFiveMinutes() {
+        drive(1, 3, 5.0)   // aktualisiert in Minute 1
+        rules.updatedAt(DriveRules.Fix(48.0 + meters / 111_320, 11.0, 20.0, 3 * min))
+        assertEquals(listOf(8, 13), drive(4, 10, 5.0))
+    }
+
     @Test fun cityTrafficKeepsDriveAlive() {
         drive(1, 60, 30.0)
         assertFalse(rules.isOver(60 * min))
