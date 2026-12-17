@@ -31,6 +31,7 @@ Ab 11.0 gibt es noch keinen Namen: vorher hier und im Workflow ergänzen.
 ## Bisherige Versionen
 | Version | Datum | Inhalt |
 |---|---|---|
+| 2.4 | 17.12.2026 | Erste Version für Google Play; braucht jetzt Android 7 oder neuer |
 | 2.3 | 17.12.2026 | Neue Bewertungsstufe türkis (rangieren nötig) im Widget, mit Schalter „Ich rangiere sicher mit Anhänger“ |
 | 2.2 | 17.12.2026 | Fahrt-Modus im Widget: unterwegs alle 5 Minuten oder 3 km die nächsten Lader |
 | 2.1 | 14.12.2026 | Widget „Durchfahrt in der Nähe“, Teilen aus Google Maps |

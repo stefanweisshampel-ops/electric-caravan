@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = 'de.gespannlader.app'   // nie ändern – sonst kein Update für bestehende Nutzer
-        minSdk = 23
+        minSdk = 24   // Android 7; nötig für den automatischen Schutz von Google Play
         targetSdk = 36
         versionCode = Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
         versionName = System.getenv('VERSION_NAME') ?: '2.3-dev'
@@ -64,7 +64,7 @@ tasks.named('preBuild') { dependsOn(webTest) }
 dependencies {
     implementation 'androidx.core:core-ktx:1.19.1'
     implementation 'androidx.activity:activity-ktx:1.13.0'
-    implementation 'androidx.webkit:webkit:1.14.0'   // neuere Versionen brauchen Android 7 (minSdk 24)
+    implementation 'androidx.webkit:webkit:1.14.0'   // seit minSdk 24 wäre auch eine neuere Version möglich
     implementation 'androidx.glance:glance-appwidget:1.2.0'   // Startbildschirm-Widget „Durchfahrt in der Nähe“
     testImplementation 'junit:junit:4.13.2'   // nur für Tests auf dem PC, nicht in der App
 }

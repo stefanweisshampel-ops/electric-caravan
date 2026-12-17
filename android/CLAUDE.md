@@ -58,6 +58,9 @@ und vor größeren Änderungen nachfragen.
 ## Feste Regeln
 - Paketname `de.gespannlader.app` und den Signaturschlüssel (Alias `gespannlader`) nie ändern,
   sonst bekommen bestehende Nutzer (ab Version 1.3, damals TWA) kein Update.
+- Google Play: App in der Play Console (erst geschlossener Test „Alpha“, später Produktion). Play signiert mit
+  demselben Schlüssel (`gespannlader`, einmalig über `.github/workflows/play-schluessel.yml` hochgeladen), darum
+  gehen Updates zwischen GitHub-APK und Play-Version. Der automatische Schutz von Google Play ist an (braucht minSdk 24).
 - `VERSION_CODE` muss bei jeder Veröffentlichung steigen. Der Workflow nimmt dafür `github.run_number`.
 - Website immer von `https://gespann-lader.de` laden, nie als lokale Datei / Assets.
   Grund: Die E-Control-API (Österreich) prüft den Referer gespann-lader.de. Kein `no-referrer` setzen.
@@ -83,8 +86,9 @@ und vor größeren Änderungen nachfragen.
 
 ## Technik-Stand (Dezember 2026)
 - Android-Gradle-Plugin 9.5 (Kotlin ist eingebaut, kein eigenes Kotlin-Plugin), Gradle 9.9 über den
-  Wrapper (`gradlew`), `compileSdk 37`, `targetSdk 36`, `minSdk 23` (wie Version 1.3 – nicht erhöhen,
-  sonst verlieren Android-6-Nutzer ihre Updates; deshalb `androidx.webkit` 1.14, neuere brauchen minSdk 24).
+  Wrapper (`gradlew`), `compileSdk 37`, `targetSdk 36`, `minSdk 24` (Android 7, seit Version 2.4;
+  vorher 23). Grund: Der automatische Schutz von Google Play braucht mindestens SDK 24. Android 6 bekommt ab 2.4
+  keine Updates mehr. `androidx.webkit` ist noch 1.14, neuere Versionen wären jetzt möglich.
 - Android Studio bringt Java 25 mit; Gradle 8.x läuft damit nicht, Gradle 9.1+ schon.
 - Der Entwicklungs-PC hat wenig freien Speicher. Lokal bauen notfalls mit
   `-Dorg.gradle.jvmargs="-Xmx1g" -Pkotlin.compiler.execution.strategy=in-process`.
