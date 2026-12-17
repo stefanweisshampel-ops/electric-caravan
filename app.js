@@ -287,7 +287,7 @@
   function setUser(u) {
     const id = u ? u.id : null;
     user = u;
-    if (u) loginSent = null;
+    if (u) { loginSent = null; loginPw = false; }
     renderAcct();
     if (id === lastUserId) return;
     lastUserId = id;
@@ -299,7 +299,19 @@
   // Die Mailvorlage in Supabase erkennt die App an der Rücksprung-Adresse …/?app=1 ({{ .RedirectTo }}).
   const LOGIN_IN_APP = /[?&]app=1/.test(location.search) || /GespannLaderApp\//.test(navigator.userAgent) || document.referrer.startsWith('android-app://');
   const LOGIN_REDIRECT = LOGIN_IN_APP ? location.origin + '/?app=1' : location.origin + location.pathname;
-  let loginSent = null, loginBusy = false;
+  let loginSent = null, loginBusy = false, loginPw = false;
+  // Anmeldung mit Passwort: nur für das Prüfkonto von Google Play (dessen Prüfer bekommen keine Code-Mail).
+  // Normale Nutzer melden sich weiter per Code an; Konten mit Passwort legt nur der Betreiber in Supabase an.
+  async function pwLogin(email, pw) {
+    email = (email || '').trim();
+    if (!email || !pw || loginBusy) return;
+    loginBusy = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+    loginBusy = false;
+    if (error) { toast(L('Anmeldung fehlgeschlagen: E-Mail oder Passwort passt nicht.', 'Sign-in failed: wrong email or password.'), 5000); return; }
+    loginPw = false;
+    toast(L('Angemeldet', 'Signed in'));
+  }
   async function sendLogin(email) {
     email = (email || '').trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast(L('Bitte eine gültige E-Mail-Adresse eingeben.', 'Please enter a valid email address.')); return; }
@@ -366,9 +378,17 @@
         '<div style="margin-top:8px">' + L('Nichts angekommen? Schau bitte auch im <b>Spam- oder Werbung-Ordner</b> nach. Falls sie dort liegt, markiere sie als „kein Spam“, dann kommen die nächsten Mails sicher an.', 'Nothing arrived? Please also check your <b>spam or promotions folder</b>. If it’s there, mark it as “not spam” so future emails arrive reliably.') +
         '</div><div class="act"><button class="btn ghost" data-resend id="' + p + 'resend">' + L('Erneut senden', 'Send again') + '</button><button class="btn link" id="' + p + 'other">' + L('Andere Adresse', 'Different address') + '</button></div></div>';
     }
+    if (loginPw) {
+      return '<div class="note" style="margin-top:0">' + L('Anmeldung mit Passwort – nur für das Prüfkonto (App-Prüfung). Alle anderen melden sich per E-Mail-Code an.', 'Sign-in with password – only for the review account (app review). Everyone else signs in with an email code.') + '</div>' +
+        '<div class="login" style="flex-wrap:wrap"><input id="' + p + 'pwemail" type="email" autocomplete="username" placeholder="' + L('E-Mail-Adresse', 'Email address') + '">' +
+        '<input id="' + p + 'pw" type="password" autocomplete="current-password" placeholder="' + L('Passwort', 'Password') + '">' +
+        '<button class="btn" id="' + p + 'pwgo">' + L('Anmelden', 'Sign in') + '</button></div>' +
+        '<div class="act"><button class="btn link" id="' + p + 'pwback">' + L('Zurück zur Anmeldung per Code', 'Back to sign-in with code') + '</button></div>';
+    }
     return (intro ? '<div class="note" style="margin-top:0">' + intro + '</div>' : '') +
       '<div class="login"><input id="' + p + 'email" type="email" autocomplete="email" placeholder="' + L('E-Mail-Adresse', 'Email address') + '"><button class="btn" id="' + p + 'send">' + L('Anmelde-Mail senden', 'Send sign-in email') + '</button></div>' +
-      '<div class="note">' + L('Die Anmelde-Mail landet manchmal im Spam-Ordner – schau dort nach, falls sie nicht im Posteingang ist.', 'The sign-in email sometimes ends up in the spam folder – check there if it’s not in your inbox.') + '</div>';
+      '<div class="note">' + L('Die Anmelde-Mail landet manchmal im Spam-Ordner – schau dort nach, falls sie nicht im Posteingang ist.', 'The sign-in email sometimes ends up in the spam folder – check there if it’s not in your inbox.') + '</div>' +
+      '<div class="act"><button class="btn link" id="' + p + 'pwmode">' + L('Anmeldung für Prüfer', 'Reviewer sign-in') + '</button></div>';
   }
   function bindLogin(p) {
     const el = (id) => document.getElementById(p + id);
@@ -394,6 +414,10 @@
       verifyLogin(code);
     });
     on('other', () => { loginSent = null; rerenderLogin(); });
+    on('pwmode', () => { loginPw = true; rerenderLogin(); });
+    on('pwback', () => { loginPw = false; rerenderLogin(); });
+    on('pwgo', () => pwLogin(el('pwemail').value, el('pw').value));
+    if (el('pw')) el('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pwLogin(el('pwemail').value, el('pw').value); } });
     if (el('email')) el('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendLogin(el('email').value); } });
   }
   function rerenderLogin() { renderAcct(); if (detail) renderDetail(); updateResend(); }
