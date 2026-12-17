@@ -67,6 +67,8 @@ und vor größeren Änderungen nachfragen.
   `ANDROID_KEYSTORE_B64` und `ANDROID_KEYSTORE_PASSWORD`. Er baut eine APK (→ GitHub Release)
   und ein AAB (→ Artifact, für die Play Console). Den Workflow nur so ändern, dass er weiter
   dieselben Secrets nutzt.
+- Release-Titel: Ganz neue Versionen (3.0, 4.0, …) heißen nach der Gespann-Welt, z. B. „Gespann-Lader 3.0 „Deichsel““.
+  Die Namensliste steht im Schritt „Veröffentlichen“ des Workflows; vor Version 11.0 dort ergänzen.
 - Lokal: `android/` in Android Studio öffnen, Build-Variante `debug`, auf „Run“ drücken.
   Oder `gradlew assembleDebug` in `android/`.
 

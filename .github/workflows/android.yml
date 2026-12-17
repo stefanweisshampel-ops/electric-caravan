@@ -98,6 +98,23 @@ jobs:
           V: ${{ github.event.inputs.version }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk "gespann-lader-$V.apk"
+          # Ganz neue Versionen (3.0, 4.0, …) bekommen einen Namen aus der Gespann-Welt, z. B. „Gespann-Lader 3.0 „Deichsel““.
+          # Zwischenversionen (3.1, 3.2, …) und Versionen ohne Eintrag hier bleiben ohne Namen.
+          TITLE="Gespann-Lader $V (Android)"
+          if [[ "$V" =~ ^([0-9]+)(\.0)*$ ]]; then
+            case "${BASH_REMATCH[1]}" in
+              3) NAME="Deichsel" ;;
+              4) NAME="Stützrad" ;;
+              5) NAME="Vorzelt" ;;
+              6) NAME="Kugelkopf" ;;
+              7) NAME="Stellplatz" ;;
+              8) NAME="Rangierhilfe" ;;
+              9) NAME="Schlingerkupplung" ;;
+              10) NAME="Weltenbummler" ;;
+              *) NAME="" ;;
+            esac
+            [ -n "$NAME" ] && TITLE="Gespann-Lader $V „$NAME“ (Android)"
+          fi
           gh release create "app-v$V" "gespann-lader-$V.apk" \
-            --title "Gespann-Lader $V (Android)" \
+            --title "$TITLE" \
             --notes "Android-App für gespann-lader.de. Herunterladen, öffnen, Installation aus dieser Quelle erlauben. Automatische Updates: In der App Obtainium dieses GitHub-Repo hinzufügen."
