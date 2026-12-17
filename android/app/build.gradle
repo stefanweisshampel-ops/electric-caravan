@@ -41,6 +41,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -65,4 +66,5 @@ dependencies {
     implementation 'androidx.activity:activity-ktx:1.13.0'
     implementation 'androidx.webkit:webkit:1.14.0'   // neuere Versionen brauchen Android 7 (minSdk 24)
     implementation 'androidx.glance:glance-appwidget:1.2.0'   // Startbildschirm-Widget „Durchfahrt in der Nähe“
+    testImplementation 'junit:junit:4.13.2'   // nur für Tests auf dem PC, nicht in der App
 }

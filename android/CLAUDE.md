@@ -14,10 +14,28 @@ und vor größeren Änderungen nachfragen.
   fremde Links öffnen außerhalb der App.
 - Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen Lader vom letzten
   Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
-  nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Keine Ortung im Hintergrund: Standort nur bei
-  App-Nutzung oder über „Aktualisieren“ (öffnet kurz die App). Tipp auf einen Lader → Route in Google Maps.
-  Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). WorkManager-Rechte für Vordergrund-Dienst
-  und Start nach dem Hochfahren sind im Manifest entfernt.
+  nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Standort nur bei App-Nutzung, über „Aktualisieren“
+  (öffnet kurz die App) oder im Fahrt-Modus (siehe unten). Tipp auf einen Lader → Route in Google Maps.
+  Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). Das WorkManager-Recht für den Start nach
+  dem Hochfahren ist im Manifest entfernt.
+- Fahrt-Modus (`DriveService.kt`, Regeln in `DriveRules.kt`, Tests in `DriveRulesTest.kt`): „Fahrt starten“ im Widget
+  (nur dort, bewusst kein Knopf in der App) öffnet kurz die App und startet sofort einen Vordergrund-Dienst
+  (Typ location, Benachrichtigung „Fahrt aktiv“ mit „Beenden“). Danach speichert die App alle grünen Lader ohne
+  Österreich (`glNearby(…, true)`, Datei `fahrt.json`, wird am Ende gelöscht); wird das Laden unterbrochen, holt sie es
+  beim nächsten Öffnen nach. Den Standort liefert nur der Dienst. Während der Fahrt (Lader geladen) öffnen
+  „Aktualisieren“ und „Fahrt beenden“ die App nicht: Der Dienst rechnet sofort mit dem neuesten Standort.
+  Zurück zum Startbildschirm so früh wie möglich (`goHome`): bei „Fahrt starten“ gleich nach dem Start des Dienstes
+  (die Lader laden im Hintergrund weiter), bei „Aktualisieren“ sobald der Standort da und die Karte geladen ist.
+  Widget aktualisieren: nach 5 Minuten oder 3 km (Luftlinie), **ohne Mindesttempo** (an einer Grenze von 80 km/h ist die
+  erste Fassung in der Stadt gescheitert). Ende: 20 Minuten nicht schneller als 25 km/h, spätestens nach 6 Stunden.
+  Akku: eine Abfrage pro Minute, ausgewogene Genauigkeit; GPS nur einmalig, wenn 5 Minuten nichts Brauchbares kam.
+  Braucht den genauen Standort und erlaubte Benachrichtigungen. Positionen nur im Arbeitsspeicher, nie senden.
+  Testen (Debug, `src/debug/AndroidManifest.xml`), bei laufender Fahrt: `adb shell am start-foreground-service
+  -a de.gespannlader.app.DRIVE_TEST -n de.gespannlader.app.debug/de.gespannlader.app.DriveService --ez schnell true`
+  (kurze Zeiten) und `--ef lat 48.1 --ef lon 11.6 --ef kmh 30` (Position vorgeben, echte Ortung ist dann aus).
+  Protokoll ohne Positionen: `adb shell run-as de.gespannlader.app.debug cat no_backup/fahrt-log.txt`.
+  `glNearby` gibt es nur auf der Karte mit `?app=1`; ist eine andere Seite offen, lädt „Aktualisieren“ erst die Karte.
+  Sprache wie die Website: DE/EN-Wahl in der App (`gl-lang`), sonst Handysprache (Deutsch, alle anderen Englisch).
 - Aus Google Maps teilen (`MapsLink.kt`): geteilter Text mit `geo:`, Maps-Adresse mit Koordinaten oder Kurzlink.
   Kurzlinks: nur Googles Weiterleitungen lesen, ohne Cookies. Mit Koordinaten → `#at=Breite,Länge` (Station ≤ 300 m
   öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
@@ -36,7 +54,8 @@ und vor größeren Änderungen nachfragen.
   Grund: Die E-Control-API (Österreich) prüft den Referer gespann-lader.de. Kein `no-referrer` setzen.
 - E-Control-Daten (Österreich) nie speichern oder zwischenspeichern, auch nicht für offline. Nur live.
 - Kein Tracking, keine Analyse-Bibliotheken, kein Firebase, keine Werbung, kein Push,
-  keine Hintergrund-Ortung (`ACCESS_BACKGROUND_LOCATION` nie eintragen).
+  keine Hintergrund-Ortung (`ACCESS_BACKGROUND_LOCATION` nie eintragen). Einzige Ausnahme von „keine
+  Hintergrund-Ortung“: der vom Nutzer gestartete Fahrt-Modus mit sichtbarer Benachrichtigung und automatischem Ende.
   Nur Bibliotheken von AndroidX/Google mit freier Lizenz.
 - Schlüssel, Passwörter und Secrets nie ins Repo und nie ausgeben.
 - Debug-Builds haben `applicationIdSuffix ".debug"` und heißen „Gespann-Lader (Test)“,

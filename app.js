@@ -1142,10 +1142,11 @@
   // Android-App, Widget „Durchfahrt in der Nähe“: Die App fragt hier nach den nächsten grünen Ladern
   // zu ihrem Standort, damit das Widget dieselben Farben und Preise zeigt wie die Karte.
   // Ohne Österreich: E-Control-Daten dürfen nicht gespeichert werden. Der Standort bleibt auf dem Gerät.
-  if (IS_APP) window.glNearby = async function (la, lo, n) {
+  // all = true (Fahrmodus): auch die nachgeladenen Länder, die weiter weg liegen.
+  if (IS_APP) window.glNearby = async function (la, lo, n, all) {
     await waitFor(() => COUNTRIES.length, 30000);
     await waitFor(() => lastStats || backend !== 'supabase', 10000);
-    await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return la > so - 1 && la < no + 1 && lo > w - 1.5 && lo < e + 1.5; }).map((c) => loadLazy(c).catch(() => {})));
+    await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return all || la > so - 1 && la < no + 1 && lo > w - 1.5 && lo < e + 1.5; }).map((c) => loadLazy(c).catch(() => {})));
     const kx = 111.32 * Math.cos(la * Math.PI / 180);
     const list = sites.filter((s) => s.cc !== 'AT' && !s.atPh && !isTruckOnly(s) && effStatus(s) === 'ja')
       .map((s) => [s, Math.hypot((s.lat - la) * KY, (s.lon - lo) * kx)]).sort((a, b) => a[1] - b[1]).slice(0, n || 5)

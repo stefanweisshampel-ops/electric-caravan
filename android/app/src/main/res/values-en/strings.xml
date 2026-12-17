@@ -29,5 +29,19 @@
     <string name="widget_updated">Widget updated</string>
     <string name="widget_failed">The widget could not be updated right now. Please try again in a moment.</string>
     <string name="widget_no_location">Without your location the widget cannot show chargers nearby.</string>
+
+    <string name="drive_start">Start drive</string>
+    <string name="drive_stop_short">End drive</string>
+    <string name="drive_stop">End</string>
+    <string name="drive_channel">Drive mode</string>
+    <string name="drive_title">Drive active</string>
+    <string name="drive_text">The widget shows the closest chargers every 5 minutes or 3 km. Ends by itself after a 20-minute break.</string>
+    <string name="drive_loading">Still loading the chargers. If this does not change, tap here to open the app briefly.</string>
+    <string name="drive_started">Drive active. The widget updates every 5 minutes or 3 km.</string>
+    <string name="drive_precise">Drive mode needs your precise location to measure your distance.</string>
+    <string name="drive_notify">Please allow notifications. That way you always see that the drive is active and can end it.</string>
+    <string name="drive_stand">Drive active · as of %1$s</string>
+    <string name="drive_gps_off">Please turn on location (GPS) and start the drive again.</string>
+
     <string name="place_resolving">Looking up the place from Google Maps …</string>
 </resources>

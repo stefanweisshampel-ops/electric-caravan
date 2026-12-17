@@ -13,14 +13,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
@@ -45,11 +47,14 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Date
 
 /**
  * Startbildschirm-Widget „Durchfahrt in der Nähe“: die 5 nächsten grünen Lader (Durchfahrt möglich)
- * vom letzten Standort, an dem die App benutzt wurde. Keine Ortung im Hintergrund:
+ * vom letzten Standort, an dem die App benutzt wurde, im Fahrt-Modus vom aktuellen (DriveService). Sonst keine Ortung:
  * „Aktualisieren“ öffnet kurz die App, die dann den Standort holt (siehe MainActivity).
  */
 class NearbyWidget : GlanceAppWidget() {
@@ -63,18 +68,30 @@ class NearbyWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             currentState<Preferences>()[STAMP]   // nur lesen: Ändert sich der Stempel, wird neu gezeichnet
-            Content(WidgetStore.load(context))
+            Content(WidgetStore.localized(context), WidgetStore.load(context))
         }
     }
 
     @Composable
-    private fun Content(snap: WidgetStore.Snapshot?) {
-        val ctx = LocalContext.current
+    private fun Content(ctx: Context, snap: WidgetStore.Snapshot?) {
         val height = LocalSize.current.height.value
         // Flaches Widget (z. B. Handy quer): kein Fußbereich, „Ich bin an einem Lader“ wandert nach oben.
         val compact = height < 170f
         val hint = snap?.at == true
-        val rows = ((height - 20f - 36f - (if (compact) 0f else 40f) - (if (hint) 18f else 0f)) / ROW_DP).toInt().coerceIn(1, 5)
+        val width = LocalSize.current.width.value
+        val driving = DriveService.running
+        val drive = ctx.getString(if (driving) R.string.drive_stop_short else R.string.drive_start)
+        val driveAction = if (driving) actionRunCallback<StopDrive>() else activity(ctx, ACTION_DRIVE)
+        // Während der Fahrt hat der Dienst Standort und Lader: „Aktualisieren“ ohne App. Fehlen die Lader noch, holt sie die App.
+        val refreshAction = if (driving && WidgetStore.hasStations(ctx)) actionRunCallback<RefreshDrive>() else activity(ctx, ACTION_REFRESH)
+        val narrow = width < (if (driving) 460f else 300f)   // „Stand“ braucht dann eine eigene Zeile
+        val stand = when {
+            snap == null -> if (driving) ctx.getString(R.string.drive_title) else ""
+            driving -> ctx.getString(R.string.drive_stand, stand(ctx, snap.time))
+            else -> ctx.getString(R.string.widget_stand, stand(ctx, snap.time))
+        }
+        val here = ctx.getString(if (width < 380f) R.string.shortcut_here_short else R.string.widget_here)
+        val rows = ((height - 20f - 36f - (if (compact) 0f else if (narrow) 56f else 40f) - (if (hint) 18f else 0f)) / ROW_DP).toInt().coerceIn(1, 5)
         Column(
             modifier = GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(18.dp)
                 .background(BG).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -82,16 +99,20 @@ class NearbyWidget : GlanceAppWidget() {
             // Kopf: Titel und „Aktualisieren“
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    ctx.getString(R.string.widget_title),
+                    if (compact && driving) stand else ctx.getString(R.string.widget_title),   // flach gibt es keinen Fuß
                     modifier = GlanceModifier.defaultWeight().clickable(open(ctx, null)),
                     style = TextStyle(color = INK, fontSize = 15.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )
-                if (compact) {
+                if (compact && (driving || width >= 480f)) {
+                    Pill(drive, driveAction, filled = driving)
+                    Spacer(GlanceModifier.width(6.dp))
+                }
+                if (compact && (!driving || width >= 480f)) {
                     Pill(ctx.getString(R.string.widget_here), open(ctx, "hier"), filled = true)
                     Spacer(GlanceModifier.width(6.dp))
                 }
-                Pill(ctx.getString(R.string.widget_refresh), refresh(ctx), filled = false)
+                Pill(ctx.getString(R.string.widget_refresh), refreshAction, filled = false)
             }
             Spacer(GlanceModifier.height(4.dp))
 
@@ -113,14 +134,13 @@ class NearbyWidget : GlanceAppWidget() {
             // Fuß: Stand und „Ich bin an einem Lader“
             if (!compact) {
                 Spacer(GlanceModifier.height(4.dp))
+                val standStyle = TextStyle(color = if (driving) BRAND_TEXT else INK3, fontSize = 11.sp)
+                if (narrow) Text(stand, style = standStyle, maxLines = 1)
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (snap != null) ctx.getString(R.string.widget_stand, stand(ctx, snap.time)) else "",
-                        modifier = GlanceModifier.defaultWeight(),
-                        style = TextStyle(color = INK3, fontSize = 11.sp),
-                        maxLines = 1,
-                    )
-                    Pill(ctx.getString(R.string.widget_here), open(ctx, "hier"), filled = true)
+                    Text(if (narrow) "" else stand, modifier = GlanceModifier.defaultWeight(), style = standStyle, maxLines = 1)
+                    Pill(drive, driveAction, filled = driving)
+                    Spacer(GlanceModifier.width(6.dp))
+                    Pill(here, open(ctx, "hier"), filled = !driving)
                 }
             }
         }
@@ -184,6 +204,7 @@ class NearbyWidget : GlanceAppWidget() {
         private const val ROW_DP = 46f   // Höhe einer Lader-Zeile
 
         const val ACTION_REFRESH = "de.gespannlader.app.WIDGET_REFRESH"
+        const val ACTION_DRIVE = "de.gespannlader.app.DRIVE_START"
         private val STAMP = longPreferencesKey("stand")
 
         /** Alle Widgets neu zeichnen, nachdem die App eine neue Liste gespeichert hat. */
@@ -208,17 +229,46 @@ class NearbyWidget : GlanceAppWidget() {
          * Ist Google Maps nicht installiert, öffnet Android den Link im Browser.
          */
         private fun maps(ctx: Context, key: String): Action? {
-            val m = Regex("""^[A-Z]{2}-(-?[0-9.]+)_(-?[0-9.]+)$""").find(key) ?: return null
-            val (lat, lon) = m.destructured
+            val (lat, lon) = WidgetStore.position(key) ?: return null
             val url = "https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=driving"
             return actionStartActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
-        private fun refresh(ctx: Context): Action =
-            actionStartActivity(Intent(ACTION_REFRESH, null, ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        private fun activity(ctx: Context, action: String): Action =
+            actionStartActivity(Intent(action, null, ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/** „Fahrt beenden“ im Widget. Zeichnet auch dann neu, wenn Android den Fahrt-Modus schon beendet hatte. */
+class StopDrive : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        DriveService.stop(context)
+        if (!DriveService.running) NearbyWidget.refreshAll(context)   // sonst zeichnet der Dienst beim Beenden
+    }
+}
+
+/** „Aktualisieren“ im Widget während der Fahrt. War die Fahrt inzwischen vorbei, zeigt das Widget wieder den normalen Stand. */
+class RefreshDrive : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (!DriveService.updateNow(context)) NearbyWidget.refreshAll(context)
     }
 }
 
 class NearbyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NearbyWidget()
+
+    /** Letztes Widget entfernt: Der Fahrt-Modus hat keinen Zweck mehr. */
+    override fun onDisabled(context: Context) {
+        DriveService.stop(context)
+        super.onDisabled(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_LOCALE_CHANGED) { super.onReceive(context, intent); return }
+        // Handysprache geändert: Die Texte stehen fest im Widget, darum neu zeichnen.
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try { NearbyWidget.refreshAll(context.applicationContext) } catch (e: Exception) { /* beim nächsten Mal */ } finally { pending.finish() }
+        }
+    }
 }

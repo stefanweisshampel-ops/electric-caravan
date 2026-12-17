@@ -34,5 +34,20 @@
     <string name="widget_updated">Widget aktualisiert</string>
     <string name="widget_failed">Das Widget ließ sich gerade nicht aktualisieren. Versuch es gleich noch einmal.</string>
     <string name="widget_no_location">Ohne Standort kann das Widget keine Lader in der Nähe zeigen.</string>
+
+    <!-- Fahrt-Modus -->
+    <string name="drive_start">Fahrt starten</string>
+    <string name="drive_stop_short">Fahrt beenden</string>
+    <string name="drive_stop">Beenden</string>
+    <string name="drive_channel">Fahrt-Modus</string>
+    <string name="drive_title">Fahrt aktiv</string>
+    <string name="drive_text">Das Widget zeigt alle 5 Minuten oder 3 km die nächsten Lader. Endet nach 20 Minuten Pause von selbst.</string>
+    <string name="drive_loading">Die Lader werden noch geladen. Bleibt das so, tippe hier, um die App kurz zu öffnen.</string>
+    <string name="drive_started">Fahrt aktiv. Das Widget aktualisiert sich alle 5 Minuten oder 3 km.</string>
+    <string name="drive_precise">Der Fahrt-Modus braucht den genauen Standort, um deine Strecke zu messen.</string>
+    <string name="drive_notify">Bitte erlaube Benachrichtigungen. So siehst du immer, dass die Fahrt läuft, und kannst sie beenden.</string>
+    <string name="drive_stand">Fahrt aktiv · Stand %1$s</string>
+    <string name="drive_gps_off">Bitte schalte den Standort (GPS) ein und starte die Fahrt noch einmal.</string>
+
     <string name="place_resolving">Ort aus Google Maps wird gesucht …</string>
 </resources>

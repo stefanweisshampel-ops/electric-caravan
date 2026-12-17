@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur Debug-Version: adb (Recht DUMP, das normale Apps nicht bekommen) darf dem Fahrt-Modus Testpositionen schicken. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <service
+            android:name=".DriveService"
+            android:exported="true"
+            android:foregroundServiceType="location"
+            android:permission="android.permission.DUMP"
+            tools:replace="android:exported" />
+    </application>
+</manifest>
