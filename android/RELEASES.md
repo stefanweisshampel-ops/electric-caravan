@@ -1,0 +1,40 @@
+# Android-App – Versionen und Releases
+
+## So wird veröffentlicht
+1. Alles auf `main` pushen (startet nur einen Probebau, nichts wird veröffentlicht).
+2. GitHub → Actions → „Android-App bauen“ → „Run workflow“, Versionsnummer eintragen (z. B. `2.3`).
+3. Der Workflow erstellt das Release mit Tag `app-v<Version>` und der APK selbst. Tags nicht von Hand anlegen.
+4. Die AAB für die Play Console liegt am Workflow-Lauf („Artifacts“).
+5. Neuerungen auf der Website eintragen: `neu/index.html` („Was ist neu?“), Datum in `sitemap.xml`,
+   Versionsliste auf `app/index.html`.
+
+Eine Versionsnummer gibt es nur einmal: Ist ein Release schon veröffentlicht, bekommt der nächste Stand die nächste Nummer.
+
+## Namen für ganz neue Versionen
+Ganz neue Versionen (3.0, 4.0, …) heißen nach der Gespann-Welt, z. B. „Gespann-Lader 3.0 „Deichsel“ (Android)“.
+Zwischenversionen (3.1, 3.2, …) bleiben ohne Namen. Der Workflow setzt den Titel selbst
+(Schritt „Veröffentlichen“ in `.github/workflows/android.yml`); Änderungen an den Namen dort und hier eintragen.
+
+| Version | Name | Bedeutung |
+|---|---|---|
+| 3.0 | Deichsel | Zugstange des Anhängers |
+| 4.0 | Stützrad | Rad vorne an der Deichsel |
+| 5.0 | Vorzelt | Zelt vor dem Wohnwagen |
+| 6.0 | Kugelkopf | Kupplungskugel am Zugfahrzeug |
+| 7.0 | Stellplatz | Platz für Wohnwagen und Wohnmobil |
+| 8.0 | Rangierhilfe | Motor zum Rangieren des Wohnwagens |
+| 9.0 | Schlingerkupplung | Kupplung gegen Pendeln |
+| 10.0 | Weltenbummler | – |
+
+Ab 11.0 gibt es noch keinen Namen: vorher hier und im Workflow ergänzen.
+
+## Bisherige Versionen
+| Version | Datum | Inhalt |
+|---|---|---|
+| 2.2 | 17.12.2026 | Fahrt-Modus im Widget: unterwegs alle 5 Minuten oder 3 km die nächsten Lader |
+| 2.1 | 14.12.2026 | Widget „Durchfahrt in der Nähe“, Teilen aus Google Maps |
+| 2.0 | 14.12.2026 | Native App mit WebView, Anmeldecode einfügen |
+| 1.3 | 30.11.2026 | Standort wieder über Chrome wie in 1.1 |
+| 1.2 | 30.11.2026 | Standortfreigabe über die App (zurückgezogen) |
+| 1.1 | 29.11.2026 | Neues App-Symbol |
+| 1.0 | 29.11.2026 | Erste Version |
