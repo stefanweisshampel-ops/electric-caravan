@@ -12,12 +12,21 @@ und vor größeren Änderungen nachfragen.
   (`window.glReadClipboard()`, gibt nur 6–10 Ziffern aus der Zwischenablage weiter, nur auf Knopfdruck), App-Links und „Mit Gespann-Lader öffnen“
   (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie,
   fremde Links öffnen außerhalb der App.
-- Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen Lader vom letzten
+- Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen (siehe unten: ggf. auch türkisen) Lader vom letzten
   Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
   nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Standort nur bei App-Nutzung, über „Aktualisieren“
   (öffnet kurz die App) oder im Fahrt-Modus (siehe unten). Tipp auf einen Lader → Route in Google Maps.
   Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). Das WorkManager-Recht für den Start nach
   dem Hochfahren ist im Manifest entfernt.
+- Bewertungsstufen und „bevorzugte“ Lader (gilt für Widget, Fahrt-Modus und eine spätere Auto-Ansicht gleich):
+  Grün `ja` (Durchfahrt) → Türkis `rangieren` (ohne Abkoppeln, rein-/rausrangieren, Symbol ↩) → Gelb `eng` →
+  Rot `nein` → Schwarz `ungeeignet`. Lkw-Parks mit Pkw-Freigabe ohne Bewertung sind türkis, grün nur mit Betreiberangabe.
+  Bevorzugt (Liste, über der Preisgrenze sichtbar) ist Grün; ist auf der Website „Ich rangiere sicher mit Anhänger“ an
+  (localStorage `gl-rangier-ok`, Standard aus), zählt Türkis gleichrangig wie Grün, sortiert nur nach Entfernung.
+  Die Regel steckt allein in app.js (`isGood`, `glNearby`); die App übernimmt die Liste und färbt nur den Punkt
+  (Feld `g` = `ja`/`rangieren`, `WidgetStore.Station.rang`). Nichts davon in Kotlin nachbauen. Nach dem Umschalten
+  ändert sich das Widget erst beim nächsten „Aktualisieren“, im Fahrt-Modus erst bei der nächsten Fahrt.
+  Farben: Grün #1F8F4E, Türkis #17A7B5 (nachts #3CC6D3).
 - Fahrt-Modus (`DriveService.kt`, Regeln in `DriveRules.kt`, Tests in `DriveRulesTest.kt`): „Fahrt starten“ im Widget
   (nur dort, bewusst kein Knopf in der App) öffnet kurz die App und startet sofort einen Vordergrund-Dienst
   (Typ location, Benachrichtigung „Fahrt aktiv“ mit „Beenden“). Danach speichert die App alle grünen Lader ohne
@@ -41,7 +50,7 @@ und vor größeren Änderungen nachfragen.
   öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
   `#such=Adresse, Name`: Die Website sucht über Betreiber/Name + Postleitzahl/Ort. Google Maps schickt den Text als
   CharSequence (nicht String), darum `getCharSequenceExtra`.
-- Nur Debug-Version: `app.js` aus dem Repo ersetzt die Live-Fassung (assets/webtest), damit Website-Änderungen vor
+- Nur Debug-Version: `app.js`, `index.html` (Startseite) und `style.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
 - Offline übernimmt der Service Worker der Website (`/sw.js`), nicht die App.

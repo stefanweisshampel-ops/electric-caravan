@@ -1,7 +1,7 @@
 :root{
   --ink:#1d2329; --ink2:#55606b; --ink3:#8a949e; --line:#e3e6e9; --bg:#ffffff; --paper:#f7f6f2;
   --accent:#0f5f6e; --accent-soft:#e3f0f1;
-  --ok:#1f8f4e; --mid:#d48806; --no:#cf3d3d; --bad:#24292f; --open:#3a6ea5; --truck:#9aa1a9;
+  --ok:#1f8f4e; --rang:#17a7b5; --mid:#d48806; --no:#cf3d3d; --bad:#24292f; --open:#3a6ea5; --truck:#9aa1a9;
   --radius:14px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -60,6 +60,10 @@ body.route #legend{top:112px}
 .row{display:flex;gap:12px;align-items:flex-start;padding:11px 16px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
 .row:active{background:var(--paper)}
 .dot{width:12px;height:12px;border-radius:6px;flex:none;margin-top:4px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.dot.rg,#legend i.rg,.seg.multi i.rg{display:inline-flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-weight:700;line-height:1;font-size:9px}
+.rbtns .dot.rg{font-size:12px}
+#legend i.rg{width:11px;height:11px;border-radius:6px;font-size:8px}
+#legend button.off i.rg,.seg.multi button.off i.rg{color:var(--ink3)}
 .row .t{font-weight:600;font-size:15px;line-height:1.25}
 .row .m{font-size:13px;color:var(--ink2);margin-top:2px;line-height:1.35}
 .row .kw{margin-left:auto;text-align:right;flex:none;font-size:13px;color:var(--ink2)}
@@ -86,15 +90,18 @@ body.route #legend{top:112px}
 .sec h4{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
 .tally{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .tally span{font-size:13px;padding:4px 9px;border-radius:12px;font-weight:600}
-.tally .ja{background:#e8f5ee;color:#126a37}.tally .eng{background:#fdf3e1;color:#8a5800}.tally .nein{background:#fbeaea;color:#9e2626}.tally .ungeeignet{background:#e4e6e9;color:#1d2329}
+.tally .ja{background:#e8f5ee;color:#126a37}.tally .rangieren{background:#e3f5f7;color:#0b5f68}.tally .eng{background:#fdf3e1;color:#8a5800}.tally .nein{background:#fbeaea;color:#9e2626}.tally .ungeeignet{background:#e4e6e9;color:#1d2329}
 .notes{list-style:none;margin:0;padding:0}
 .notes li{font-size:13.5px;padding:7px 0;border-bottom:1px solid var(--line);line-height:1.4}
 .notes li small{color:var(--ink3);display:block}
-.rbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rbtns{display:flex;flex-direction:column;gap:6px}
 .rhelp{list-style:none;margin:8px 0 2px;padding:0;font-size:12.5px;line-height:1.4;color:var(--ink2)}
 .rhelp li{margin:3px 0}
 .rhelp b{color:var(--ink)}
-.rbtns button{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 4px;font-size:13px;font-weight:600;line-height:1.2}
+.rbtns button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 14px;font-size:15px;font-weight:600;line-height:1.3;text-align:left;color:var(--ink);cursor:pointer}
+.rbtns button .dot{width:18px;height:18px;border-radius:9px;margin-top:0}
+.rbtns button.on{border-width:2.5px;padding:9px 13px}
+.rbtns button[data-s=rangieren].on{border-color:var(--rang);background:#e3f5f7;color:#0b5f68}
 .rbtns button[data-s=ja].on{border-color:var(--ok);background:#e8f5ee;color:#126a37}
 .rbtns button[data-s=eng].on{border-color:var(--mid);background:#fdf3e1;color:#8a5800}
 .rbtns button[data-s=nein].on{border-color:var(--no);background:#fbeaea;color:#9e2626}
@@ -160,6 +167,7 @@ textarea.n{width:100%;margin-top:10px;border:1.5px solid var(--line);border-radi
 
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .note.opok{background:#e8f5ec;border:1px solid #bfe3cb;color:#1d5a35;border-radius:8px;padding:8px 10px;margin-top:10px}
+.note.rgok{background:#e3f5f7;border:1px solid #b5e1e6;color:#0b5f68;border-radius:8px;padding:8px 10px;margin-top:10px}
 .note.pkwok{margin-top:12px;background:#eef4f8;color:#1d2329;font-style:normal;border-left:4px solid var(--open,#3a6ea5);padding:9px 12px;border-radius:8px;font-size:13.5px;line-height:1.4}
 .note.pkwok a,.extra a{color:inherit;text-decoration:underline}
 .loginhint{margin-top:8px;padding:7px 9px;background:#fff7e6;border:1px solid #f1d9a6;border-radius:8px;font-size:13px;line-height:1.4}

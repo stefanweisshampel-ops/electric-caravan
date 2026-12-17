@@ -53,7 +53,8 @@ import kotlinx.coroutines.launch
 import java.util.Date
 
 /**
- * Startbildschirm-Widget „Durchfahrt in der Nähe“: die 5 nächsten grünen Lader (Durchfahrt möglich)
+ * Startbildschirm-Widget „Durchfahrt in der Nähe“: die 5 nächsten grünen Lader (Durchfahrt möglich), mit
+ * „Ich rangiere sicher mit Anhänger“ (Einstellung der Website) gleichrangig auch türkise (ohne Abkoppeln, rangieren nötig),
  * vom letzten Standort, an dem die App benutzt wurde, im Fahrt-Modus vom aktuellen (DriveService). Sonst keine Ortung:
  * „Aktualisieren“ öffnet kurz die App, die dann den Standort holt (siehe MainActivity).
  */
@@ -152,7 +153,13 @@ class NearbyWidget : GlanceAppWidget() {
             modifier = GlanceModifier.fillMaxWidth().padding(vertical = 5.dp).clickable(maps(ctx, s.key) ?: open(ctx, "s=" + s.key)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = GlanceModifier.size(12.dp).cornerRadius(6.dp).background(GREEN)) {}
+            // Grün = Durchfahrt; Türkis mit ↩ = ohne Abkoppeln, rangieren nötig (nur mit „Ich rangiere sicher mit Anhänger“)
+            Box(
+                modifier = GlanceModifier.size(if (s.rang) 14.dp else 12.dp).cornerRadius(7.dp).background(if (s.rang) TURQ else GREEN),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (s.rang) Text("↩", style = TextStyle(color = WHITE, fontSize = 9.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            }
             Spacer(GlanceModifier.width(10.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(s.title, style = TextStyle(color = INK, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
@@ -192,6 +199,7 @@ class NearbyWidget : GlanceAppWidget() {
     companion object {
         // Farben wie auf der Website (style.css / app.js), dazu passende Töne für den dunklen Modus.
         private val GREEN = ColorProvider(day = Color(0xFF1F8F4E), night = Color(0xFF3DBE73))
+        private val TURQ = ColorProvider(day = Color(0xFF17A7B5), night = Color(0xFF3CC6D3))
         private val BG = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1D2329))
         private val INK = ColorProvider(day = Color(0xFF1D2329), night = Color(0xFFF1F3F5))
         private val INK2 = ColorProvider(day = Color(0xFF55606B), night = Color(0xFFB4BCC4))

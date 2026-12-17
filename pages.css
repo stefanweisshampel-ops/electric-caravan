@@ -23,6 +23,7 @@ td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sub { font-size: 13px; color: #5c6670; }
 .b { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
 .b.ja { background: #e2f2e8; color: #126a37; }
+.b.rangieren { background: #dff3f5; color: #0b5f68; }
 .b.eng { background: #fbefd6; color: #8a5800; }
 .b.nein { background: #f8e1e1; color: #9e2626; }
 .b.ungeeignet { background: #24292f; color: #fff; }

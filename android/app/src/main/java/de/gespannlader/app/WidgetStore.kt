@@ -11,13 +11,14 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Speicher für das Widget „Durchfahrt in der Nähe“: nur die kleine Liste der 5 nächsten grünen Lader
+ * Speicher für das Widget „Durchfahrt in der Nähe“: nur die kleine Liste der 5 nächsten grünen (mit „Ich rangiere sicher“ auch türkisen) Lader
  * vom letzten Standort in der App, nur auf diesem Gerät (kein Backup, siehe data_extraction_rules.xml).
  * Österreich ist nie dabei – E-Control-Daten dürfen nicht gespeichert werden.
  */
 object WidgetStore {
 
-    data class Station(val key: String, val title: String, val op: String, val city: String, val kw: Int, val price: Double?, val km: Double)
+    /** [rang] = türkis (ohne Abkoppeln, rangieren nötig), sonst grün. Türkis kommt nur, wenn in der App „Ich rangiere sicher mit Anhänger“ an ist. */
+    data class Station(val key: String, val title: String, val op: String, val city: String, val kw: Int, val price: Double?, val km: Double, val rang: Boolean = false)
 
     /** [at] = Standort lag in Österreich (dann zeigt das Widget „Österreich nur in der App“). */
     data class Snapshot(val time: Long, val lat: Double, val lon: Double, val at: Boolean, val list: List<Station>)
@@ -75,7 +76,8 @@ object WidgetStore {
                     .put("c", o.optString("c").take(60))
                     .put("kw", o.optInt("kw"))
                     .put("p", if (o.isNull("p")) JSONObject.NULL else o.optDouble("p"))
-                    .put("d", o.optDouble("d")),
+                    .put("d", o.optDouble("d"))
+                    .put("g", if (o.optString("g") == "rangieren") "rangieren" else "ja"),
             )
         }
         return list
@@ -139,6 +141,7 @@ object WidgetStore {
                     key = s.getString("k"), title = s.optString("t"), op = s.optString("o"), city = s.optString("c"),
                     kw = s.optInt("kw"), price = if (s.isNull("p")) null else s.optDouble("p").takeIf { !it.isNaN() },
                     km = s.optDouble("d"),
+                    rang = s.optString("g") == "rangieren",
                 )
             }
             Snapshot(o.getLong("t"), o.getDouble("la"), o.getDouble("lo"), o.optBoolean("at"), list)

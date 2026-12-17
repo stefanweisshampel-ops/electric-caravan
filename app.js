@@ -53,9 +53,9 @@
   const fmtDate = (t) => { try { return new Date(t).toLocaleDateString(L('de-DE', 'en-GB')); } catch (e) { return ''; } };
   const KX = 111.32 * Math.cos(51 * Math.PI / 180), KY = 110.57;
   const dist = (a, b, c, d) => Math.hypot((a - c) * KY, (b - d) * KX);
-  const COLORS = { ja: '#1f8f4e', eng: '#d48806', nein: '#cf3d3d', ungeeignet: '#24292f', open: '#3a6ea5', truck: '#9aa1a9' };
+  const COLORS = { ja: '#1f8f4e', rangieren: '#17a7b5', eng: '#d48806', nein: '#cf3d3d', ungeeignet: '#24292f', open: '#3a6ea5', truck: '#9aa1a9' };
   const OVERVIEW_GREY = '#c3c8ce'; // unbewertete Stationen auf der Übersichtskarte (unter Zoom 8)
-  const STATUS_TXT ={ ja: L('Durchfahrt möglich', 'Drive-through possible'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln nötig', 'Unhitching needed'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers') };
+  const STATUS_TXT ={ ja: L('Durchfahrt möglich', 'Drive-through possible'), rangieren: L('Ohne Abkoppeln, rangieren nötig', 'No unhitching, manoeuvring needed'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln nötig', 'Unhitching needed'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers') };
   let toastT = null;
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/sw.js').catch(() => {}); } catch (e) { /* egal */ } }
   function toast(msg, ms) {
@@ -84,8 +84,8 @@
   const DEFAULTS = { minKw: 100, hide: '', hideTruck: true, mw: false, term: false, rest: false, op: '', maxPrice: 0.62, hideUnknown: false, adac: true, motion: false, enbwm: false };
   const F = Object.assign({}, DEFAULTS, store('gl-filter-v4') || {});
   // Bewertungsfilter: früher ein Auswahlknopf (stat), jetzt einzeln ausblendbare Farben (hide)
-  const ST_KEYS = ['ja', 'eng', 'nein', 'ungeeignet', 'open'];
-  const ST_LABEL = { ja: L('Durchfahrt', 'Drive-through'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln', 'Unhitch'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers'), open: L('Noch nicht bewertet', 'Not rated yet') };
+  const ST_KEYS = ['ja', 'rangieren', 'eng', 'nein', 'ungeeignet', 'open'];
+  const ST_LABEL = { ja: L('Durchfahrt', 'Drive-through'), rangieren: L('Ohne Abkoppeln, rangieren', 'No unhitching, manoeuvring'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln', 'Unhitch'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers'), open: L('Noch nicht bewertet', 'Not rated yet') };
   if ('stat' in F) { F.hide = ({ ja: 'eng,nein,ungeeignet,open', offen: 'ja,eng,nein,ungeeignet', 'ohne-nein': 'nein,ungeeignet' })[F.stat] || ''; delete F.stat; }
   let HIDs = null, HID = new Set();
   function hidden() { if (HIDs !== F.hide) { HIDs = F.hide; HID = new Set(F.hide ? F.hide.split(',') : []); } return HID; }
@@ -154,16 +154,26 @@
     });
   }
   // Lkw-Ladeparks mit Freigabe für Pkw mit Anhänger (data/DE/lkw-ausnahmen.json):
-  // trotz Lkw-Filter sichtbar, normale Bewertungsfarbe, aber KEINE automatische Bewertung.
+  // trotz Lkw-Filter sichtbar; ohne Bewertung türkis (lange Stellplätze, rangieren), siehe truckPkw.
+  // Mit "durchfahrt": true bestätigt der Betreiber die Durchfahrt → grün „laut Betreiber“ statt türkis.
   function applyPkwOk(list) {
     ((list && list.sites) || []).forEach((x) => {
-      sites.forEach((s) => { if (s.truck && dist(x.lat, x.lon, s.lat, s.lon) < 0.15) s.pkwOk = x; });
+      sites.forEach((s) => {
+        if (!s.truck || dist(x.lat, x.lon, s.lat, s.lon) >= 0.15) return;
+        s.pkwOk = x;
+        if (x.durchfahrt && !s.opInfo) s.opInfo = { hinweis: '', quelle: x.quelle, url: x.url };
+      });
     });
   }
   const isTruckOnly = (s) => s.truck && !s.pkwOk;
   const hereBtn = '<button class="here" id="here"><b>' + L('Ich bin an einem Lader', 'I’m at a charger') + '</b><span>' + L('Standort bestimmen und direkt bewerten', 'Find my location and rate it right away') + '</span></button>';
   // Zeichenreihenfolge: Bei überlappenden Punkten liegt die günstigste Farbe oben.
-  const DRAW_ORDER = { ja: 6, eng: 5, nein: 4, open: 3, ungeeignet: 2, truck: 1 };
+  const DRAW_ORDER = { ja: 7, rangieren: 6, eng: 5, nein: 4, open: 3, ungeeignet: 2, truck: 1 };
+  // „Ich rangiere sicher mit Anhänger“: eigene Einstellung, kein Filter („Filter zurücksetzen“ lässt sie stehen).
+  // An: Türkis (rangieren) zählt wie Grün – über der Preisgrenze sichtbar, obenauf gezeichnet, im Widget und Fahrt-Modus.
+  // Aus: Türkis erscheint normal, aber nicht bevorzugt. Dieselbe Regel gilt in der Android-App (android/CLAUDE.md).
+  let RANG_OK = !!store('gl-rangier-ok');
+  const goodKey = (k) => k === 'ja' || (RANG_OK && k === 'rangieren');
   let AFIR_STAND = '';
   function applyAfir(a) {
     if (!a || !a.s) return;
@@ -188,19 +198,22 @@
   }
 
   // ---------- ratings ----------
-  const nRatings = (st) => st.ja + st.eng + st.nein + st.ungeeignet;
+  const nRatings = (st) => st.ja + st.rangieren + st.eng + st.nein + st.ungeeignet;
   function statusOf(s) {
     const st = s.st;
     if (!st || !nRatings(st)) return null;
-    const m = Math.max(st.ja, st.eng, st.nein, st.ungeeignet);
+    const m = Math.max(st.ja, st.rangieren, st.eng, st.nein, st.ungeeignet);
     if (st.ungeeignet === m) return 'ungeeignet';   // bei Gleichstand die vorsichtigere Einschätzung
     if (st.nein === m) return 'nein';
     if (st.eng === m) return 'eng';
+    if (st.rangieren === m) return 'rangieren';
     return 'ja';
   }
   // Betreiber meldet "für Pkw mit Anhänger/Wohnwagen geeignet" (AFIR-Daten über die Mobilithek)
   const opTrailer = (s) => !!(s.opInfo || (s.afir && s.afir.trailer));
-  // Lkw-Ladepark, der Pkw zulässt und CCS hat: Durchfahrt sehr wahrscheinlich (eigene Ableitung, keine Betreiberangabe)
+  // Lkw-Ladepark, der Pkw zulässt und CCS hat: lange Stellplätze, kein Abkoppeln, aber meist rein- und rausrangieren
+  // (eigene Ableitung, keine Betreiberangabe) → Türkis. Bestätigt der Betreiber die Durchfahrt (betreiber-angaben,
+  // AFIR, „durchfahrt“ in lkw-ausnahmen.json) → Grün. Community-Bewertungen haben immer Vorrang.
   const truckPkw = (s) => !!(s.ccs && ((s.truck && s.pkwOk) || (s.zusatz && s.zusatz.lkwpark)));
   // Betreiberangaben zur Durchfahrt (data/DE/betreiber-angaben.json): grün „laut Betreiber“, Community hat Vorrang.
   function applyOpInfo(list) {
@@ -210,7 +223,8 @@
       });
     });
   }
-  function effStatus(s) { return statusOf(s) || (opTrailer(s) || truckPkw(s) ? 'ja' : null); }
+  function effStatus(s) { return statusOf(s) || (opTrailer(s) ? 'ja' : truckPkw(s) ? 'rangieren' : null); }
+  const isGood = (s) => goodKey(effStatus(s));
   let lastStats = null, lastMine = null;  // für nachgeladene Standorte (Österreich) erneut anwenden
   function applyStats(rows) {
     lastStats = rows;
@@ -219,8 +233,8 @@
     ratedSites = new Set();
     (rows || []).forEach((r) => {
       const s = siteFor(r.site_key, r.lat, r.lon); if (!s) return;
-      const st = s.st || { ja: 0, eng: 0, nein: 0, ungeeignet: 0, last: null };
-      st.ja += r.n_ja | 0; st.eng += r.n_eng | 0; st.nein += r.n_nein | 0; st.ungeeignet += r.n_ungeeignet | 0;
+      const st = s.st || { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0, last: null };
+      st.ja += r.n_ja | 0; st.rangieren += r.n_rangieren | 0; st.eng += r.n_eng | 0; st.nein += r.n_nein | 0; st.ungeeignet += r.n_ungeeignet | 0;
       if (!st.last || (r.last_at && r.last_at > st.last)) st.last = r.last_at;
       s.st = st; s.statKey = s.statKey || r.site_key; ratedSites.add(s);
     });
@@ -390,7 +404,7 @@
   function loadDemo() {
     const all = demoStore();
     const rows = Object.keys(all).map((k) => Object.assign({ site_key: k }, all[k]));
-    applyStats(rows.map((r) => ({ site_key: r.site_key, lat: r.lat, lon: r.lon, n_ja: r.status === 'ja' ? 1 : 0, n_eng: r.status === 'eng' ? 1 : 0, n_nein: r.status === 'nein' ? 1 : 0, n_ungeeignet: r.status === 'ungeeignet' ? 1 : 0, last_at: r.updated_at })));
+    applyStats(rows.map((r) => ({ site_key: r.site_key, lat: r.lat, lon: r.lon, n_ja: r.status === 'ja' ? 1 : 0, n_rangieren: r.status === 'rangieren' ? 1 : 0, n_eng: r.status === 'eng' ? 1 : 0, n_nein: r.status === 'nein' ? 1 : 0, n_ungeeignet: r.status === 'ungeeignet' ? 1 : 0, last_at: r.updated_at })));
     applyMine(rows);
   }
 
@@ -739,7 +753,7 @@
     if (F.op && !s.search.includes(norm(F.op))) return false;
     if (F.maxPrice != null) {
       const bp = bestPrice(s);
-      if (bp == null) { if (F.hideUnknown) return false; } else if (bp > F.maxPrice + 1e-9 && effStatus(s) !== 'ja') return false;  // Durchfahrt geht vor Preis: grüne Stationen bleiben sichtbar
+      if (bp == null) { if (F.hideUnknown) return false; } else if (bp > F.maxPrice + 1e-9 && !isGood(s)) return false;  // Durchfahrt geht vor Preis: grüne (mit „Ich rangiere sicher“ auch türkise) Stationen bleiben sichtbar
     }
     if (hidden().has(effStatus(s) || 'open')) return false;
     if (route && s.A[route.a] === undefined) return false;
@@ -748,6 +762,8 @@
   const filterActive = () => Object.keys(DEFAULTS).some((k) => F[k] !== DEFAULTS[k]);
   const colorKey = (s) => (isTruckOnly(s) ? 'truck' : (effStatus(s) || 'open'));
   const colorOf = (s) => COLORS[colorKey(s)];
+  // Farbpunkt für Listen und Auswahl; Türkis mit ↩, damit es auch ohne Farbsehen von Grün zu unterscheiden ist
+  const dotHtml = (k) => '<span class="dot' + (k === 'rangieren' ? ' rg' : '') + '" aria-hidden="true" style="background:' + COLORS[k] + '">' + (k === 'rangieren' ? '↩' : '') + '</span>';
 
   // ---------- map ----------
   const FALLBACK_STYLE = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef0ee' } }] };
@@ -788,13 +804,27 @@
         // Übersicht: unbewertete Stationen klein und hellgrau, ab Regionsebene (Zoom 8) die gewohnten blauen Punkte.
         // Bewertete Stationen sind auf jeder Zoomstufe farbig und liegen obenauf (circle-sort-key).
         'circle-color': ['interpolate', ['linear'], ['zoom'],
-          6.5, ['match', ['get', 'c'], 'ja', COLORS.ja, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, OVERVIEW_GREY],
-          8, ['match', ['get', 'c'], 'ja', COLORS.ja, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, COLORS.open]],
+          6.5, ['match', ['get', 'c'], 'ja', COLORS.ja, 'rangieren', COLORS.rangieren, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, OVERVIEW_GREY],
+          8, ['match', ['get', 'c'], 'ja', COLORS.ja, 'rangieren', COLORS.rangieren, 'eng', COLORS.eng, 'nein', COLORS.nein, 'ungeeignet', COLORS.ungeeignet, 'truck', COLORS.truck, COLORS.open]],
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'r'], 1], 3.4, 1.4], 7, ['case', ['==', ['get', 'r'], 1], 5, 2.3], 10, ['case', ['==', ['get', 'r'], 1], 8, 6], 14, ['case', ['==', ['get', 'r'], 1], 11, 9]],
         'circle-stroke-color': '#ffffff',
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, ['case', ['==', ['get', 'r'], 1], 0.5, 0], 7, ['case', ['==', ['get', 'r'], 1], 1, 0], 9, 1.5],
       },
     });
+    // Türkis (rangieren) trägt ab Zoom 10 ein weißes ↩ im Punkt – unterscheidbar von Grün auch ohne Farbsehen.
+    // Als gezeichnetes Bild statt Schriftzeichen, damit es nicht von den Schriften des Kartenstils abhängt.
+    try {
+      const px = 2, cv = document.createElement('canvas'); cv.width = cv.height = 14 * px;
+      const g = cv.getContext('2d'); g.scale(px, px);
+      g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineWidth = 1.9; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(5.5, 3.5); g.lineTo(8.5, 3.5); g.arc(8.5, 6.5, 3, -Math.PI / 2, Math.PI / 2); g.lineTo(4.5, 9.5); g.stroke();
+      g.beginPath(); g.moveTo(1.8, 9.5); g.lineTo(5.2, 6.7); g.lineTo(5.2, 12.3); g.closePath(); g.fill();
+      map.addImage('rg-arrow', g.getImageData(0, 0, cv.width, cv.height), { pixelRatio: px });
+      map.addLayer({
+        id: 'sites-rg', type: 'symbol', source: 'sites', minzoom: 10, filter: ['==', ['get', 'c'], 'rangieren'],
+        layout: { 'icon-image': 'rg-arrow', 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.85, 14, 1.15], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      });
+    } catch (e) { /* ohne Symbol geht es auch */ }
     map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'sel-ring', type: 'circle', source: 'sel', paint: { 'circle-radius': 15, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#1d2329', 'circle-stroke-width': 2.5 } });
     if (hasGlyphs) {
@@ -844,7 +874,7 @@
       type: 'FeatureCollection',
       features: vis.map((s) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-        properties: { i: s.i, c: colorKey(s), r: effStatus(s) ? 1 : 0, o: DRAW_ORDER[colorKey(s)] || 0, n: s.name || s.op },
+        properties: { i: s.i, c: colorKey(s), r: effStatus(s) ? 1 : 0, o: (isGood(s) ? DRAW_ORDER.ja : DRAW_ORDER[colorKey(s)]) || 0, n: s.name || s.op },
       })),
     });
     map.getSource('sel').setData({ type: 'FeatureCollection', features: detail ? [{ type: 'Feature', geometry: { type: 'Point', coordinates: [detail.lon, detail.lat] }, properties: {} }] : [] });
@@ -912,12 +942,12 @@
     if (!route && s.mw != null && s.mw <= 3) sub.push(fmtKm(s.mw) + L(' zur Autobahn', ' to motorway'));
     if (st) { const n = nRatings(s.st); sub.push(STATUS_TXT[st] + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); }
     else if (opTrailer(s)) sub.push(L('Durchfahrt laut Betreiber', 'Drive-through according to operator'));
-    else if (truckPkw(s)) sub.push(L('Lkw-Ladepark, Durchfahrt sehr wahrscheinlich', 'Truck charging park, drive-through very likely'));
+    else if (truckPkw(s)) sub.push(L('Lange Stellplätze, wahrscheinlich ohne Abkoppeln – rangieren nötig', 'Long bays, probably no unhitching – manoeuvring needed'));
     if (s.truck) sub.push(s.pkwOk ? L('Lkw-Ladepark, auch für Pkw mit Anhänger', 'Truck charging park, also for cars with trailers') : L('Lkw-Ladepark', 'Truck charging park'));
     if (s.term) sub.push(L('Kartenterminal', 'Card terminal'));
     if (s.rest) sub.push(L('Autohof/Rastanlage', 'Truck stop / service area'));
     return '<button class="row" data-i="' + s.i + '">' +
-      '<span class="dot" style="background:' + colorOf(s) + '"></span>' +
+      dotHtml(colorKey(s)) +
       '<span style="min-width:0"><div class="t">' + esc(s.name || s.op) + '</div>' +
       '<div class="m">' + esc((s.name ? s.op + ' · ' : '') + s.city) + '</div>' +
       (sub.length || extra ? '<div class="m">' + (extra ? extra + (sub.length ? ' · ' : '') : '') + esc(sub.join(' · ')) + '</div>' : '') +
@@ -1066,7 +1096,7 @@
   const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
   function shareText(s) {
     const st = statusOf(s);
-    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : truckPkw(s) ? L('Lkw-Ladepark, Durchfahrt sehr wahrscheinlich', 'truck charging park, drive-through very likely') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
+    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : truckPkw(s) ? L('Lkw-Ladepark mit langen Stellplätzen, wahrscheinlich ohne Abkoppeln, aber mit Rangieren', 'truck charging park with long bays, probably no unhitching, but manoeuvring needed') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
     return L('Mit Anhänger laden: ', 'Charging with a trailer: ') + (s.name || s.op) + (s.city && !s.atPh ? ', ' + s.city : '') + ' – ' + what;
   }
   function applyHash() {
@@ -1148,9 +1178,10 @@
     await waitFor(() => lastStats || backend !== 'supabase', 10000);
     await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return all || la > so - 1 && la < no + 1 && lo > w - 1.5 && lo < e + 1.5; }).map((c) => loadLazy(c).catch(() => {})));
     const kx = 111.32 * Math.cos(la * Math.PI / 180);
-    const list = sites.filter((s) => s.cc !== 'AT' && !s.atPh && !isTruckOnly(s) && effStatus(s) === 'ja')
+    // Grün, mit „Ich rangiere sicher mit Anhänger“ auch Türkis (gleichrangig, nach Entfernung); g = Farbe für den Punkt im Widget
+    const list = sites.filter((s) => s.cc !== 'AT' && !s.atPh && !isTruckOnly(s) && isGood(s))
       .map((s) => [s, Math.hypot((s.lat - la) * KY, (s.lon - lo) * kx)]).sort((a, b) => a[1] - b[1]).slice(0, n || 5)
-      .map(([s, d]) => ({ k: s.key, t: s.name || s.op, o: s.name ? s.op : '', c: s.city || '', kw: s.kw, p: bestPrice(s), d: Math.round(d * 10) / 10 }));
+      .map(([s, d]) => ({ k: s.key, t: s.name || s.op, o: s.name ? s.op : '', c: s.city || '', kw: s.kw, p: bestPrice(s), d: Math.round(d * 10) / 10, g: effStatus(s) }));
     return { at: await glInAT(la, lo, kx), list };
   };
   // Liegt der Standort in Österreich? Das Rechteck AT_BOX reicht bis München, darum im Zweifel der nächste Ort
@@ -1210,6 +1241,7 @@
     if (!st) return '<div class="note" style="margin-top:0">' + L('Noch keine Bewertung. Sei die erste Person, die diesen Standort bewertet.', 'No rating yet. Be the first to rate this site.') + '</div>';
     const tally = '<div class="tally">' +
       (st.ja ? '<span class="ja">' + st.ja + L('× Durchfahrt', '× drive-through') + '</span>' : '') +
+      (st.rangieren ? '<span class="rangieren">' + st.rangieren + L('× ohne Abkoppeln, rangieren', '× no unhitching, manoeuvring') + '</span>' : '') +
       (st.eng ? '<span class="eng">' + st.eng + L('× nur wenn wenig los', '× only when quiet') + '</span>' : '') +
       (st.nein ? '<span class="nein">' + st.nein + L('× abkoppeln', '× unhitch') + '</span>' : '') +
       (st.ungeeignet ? '<span class="ungeeignet">' + st.ungeeignet + L('× ungeeignet', '× unsuitable') + '</span>' : '') + '</div>';
@@ -1226,17 +1258,22 @@
     }
     const dis = saving ? ' disabled' : '';
     const m = s.mine;
-    return '<div class="rbtns">' +
-      '<button data-s="ja"' + dis + '>' + L('Durchfahrt<br>möglich', 'Drive-through<br>possible') + '</button>' +
-      '<button data-s="eng"' + dis + '>' + L('Nur wenn<br>wenig los', 'Only when<br>quiet') + '</button>' +
-      '<button data-s="nein"' + dis + '>' + L('Abkoppeln<br>nötig', 'Unhitching<br>needed') + '</button>' +
-      '<button data-s="ungeeignet"' + dis + '>' + L('Ungeeignet<br>für Gespanne', 'Unsuitable<br>for trailers') + '</button></div>' +
+    // Fünf Zeilen untereinander, jeweils ganz antippbar (Reihenfolge wie die Farben: günstig → ungeeignet)
+    const opt = (k, de, en) => '<button type="button" data-s="' + k + '" aria-pressed="' + (pending === k) + '"' + dis + '>' + dotHtml(k) + '<span>' + L(de, en) + '</span></button>';
+    return '<div class="rbtns" role="group" aria-label="' + L('Bewertung wählen', 'Choose a rating') + '">' +
+      opt('ja', 'Durchfahrt möglich', 'Drive-through possible') +
+      opt('rangieren', 'Lange Stellplätze – kein Abkoppeln, rein- und rausrangieren', 'Long bays – no unhitching, manoeuvre in and out') +
+      opt('eng', 'Nur wenn wenig los', 'Only when quiet') +
+      opt('nein', 'Abkoppeln nötig', 'Unhitching needed') +
+      opt('ungeeignet', 'Ungeeignet für Gespanne', 'Unsuitable for trailers') + '</div>' +
       '<ul class="rhelp">' + L(
       '<li><b>Durchfahrt möglich:</b> vorwärts rein und vorwärts raus, ohne andere Plätze zu blockieren – z. B. eigene Gespann-Plätze oder Säulen längs der Fahrspur.</li>' +
+      '<li><b>Lange Stellplätze:</b> Das ganze Gespann passt in die Bucht, abkoppeln muss man nicht. Man muss aber rein- oder rausrangieren, oft rückwärts – typisch für neue Lkw-Ladeparks.</li>' +
       '<li><b>Nur wenn wenig los:</b> klappt ohne Abkoppeln, belegt aber mehrere Plätze oder die Fahrgasse.</li>' +
       '<li><b>Abkoppeln nötig:</b> mit Anhänger kommt man nicht an die Säule, z. B. wegen Bordstein, enger Buchten oder zu kurzer Kabel. Den Anhänger kann man aber in der Nähe abstellen.</li>' +
       '<li><b>Ungeeignet für Gespanne:</b> auch Abkoppeln hilft kaum – kein Platz, um den Anhänger abzustellen, Parkhaus, Säule am Straßenrand oder zu enge Zufahrt.</li>',
       '<li><b>Drive-through possible:</b> drive in forwards and out forwards without blocking other bays – e.g. dedicated trailer bays or chargers along the lane.</li>' +
+      '<li><b>Long bays:</b> the whole rig fits into the bay, no unhitching needed. But you have to manoeuvre in or out, often in reverse – typical of new truck charging parks.</li>' +
       '<li><b>Only when quiet:</b> works without unhitching, but takes up several bays or the driving lane.</li>' +
       '<li><b>Unhitching needed:</b> with the trailer you can’t reach the charger, e.g. because of kerbs, narrow bays or short cables. But you can park the trailer nearby.</li>' +
       '<li><b>Unsuitable for trailers:</b> even unhitching hardly helps – no space to leave the trailer, multi-storey car park, roadside charger or too narrow an access.</li>') + '</ul>' +
@@ -1300,7 +1337,7 @@
         : opTrailer(s) ? '<div class="note opok">' + L('Laut ' + esc(s.afir.src.label) + ' für Pkw mit Anhänger geeignet', 'Suitable for cars with trailers according to ' + esc(s.afir.src.label)) +
         (s.afir.len ? L(' (Stellplatzlänge ', ' (bay length ') + DEC(s.afir.len) + ' m)' : '') +
         L('. Angabe des Betreibers aus den AFIR-Daten – ', '. Operator information from the AFIR data – ') + (statusOf(s) ? L('die Farbe richtet sich nach den Bewertungen.', 'the colour follows the ratings.') : L('noch von niemandem bestätigt.', 'not yet confirmed by anyone.')) + '</div>'
-        : truckPkw(s) ? '<div class="note opok"><b>' + L('Lkw-Ladepark mit Durchfahrtsbuchten.', 'Truck charging park with drive-through bays.') + '</b> ' + L('Pkw sind hier zugelassen. Wo ein Sattelzug durchfährt, passt in aller Regel auch ein Gespann. Das ist eine Einschätzung von Gespann-Lader, keine Angabe des Betreibers. Je nach Auto reicht das Kabel nicht ganz bis zum Ladeanschluss. ', 'Cars are allowed here. Where an articulated lorry fits through, a car with trailer usually does too. This is an assessment by Gespann-Lader, not an operator statement. Depending on the car, the cable may not quite reach the charging port. ') + (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Bitte bestätigen!', 'Please confirm!')) + '</div>' : '') + '</div>' +
+        : truckPkw(s) ? '<div class="note rgok"><b>' + L('Lkw-Ladepark mit langen Stellplätzen.', 'Truck charging park with long bays.') + '</b> ' + L('Pkw sind hier zugelassen. Wo ein Sattelzug Platz hat, passt in aller Regel auch ein Gespann – abkoppeln muss man nicht, aber meist rein- und rausrangieren, oft rückwärts. Das ist eine Einschätzung von Gespann-Lader, keine Angabe des Betreibers. Je nach Auto reicht das Kabel nicht ganz bis zum Ladeanschluss. ', 'Cars are allowed here. Where an articulated lorry has room, a car with trailer usually fits too – no unhitching, but you will usually have to manoeuvre in and out, often in reverse. This is an assessment by Gespann-Lader, not an operator statement. Depending on the car, the cable may not quite reach the charging port. ') + (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Bitte bestätigen!', 'Please confirm!')) + '</div>' : '') + '</div>' +
       '<div class="sec"><h4>' + (s.mine ? L('Deine Bewertung', 'Your rating') : L('Selbst bewerten', 'Rate it yourself')) + '</h4>' + rateFormHtml(s) + '</div>' +
       (s.atPh ? '<div class="note">' + (s.atNoData ? L('Zu dieser Station liefert das Ladestellenverzeichnis der E-Control gerade keine Daten.', 'The E-Control register currently returns no data for this station.') : L('Stationsdaten werden beim Ladestellenverzeichnis der E-Control abgefragt …', 'Loading station data from the E-Control register …')) + '</div>' : s.at ? atPoints(s) : priceHtml(s)) +
       (REG[s.src] ? '<div class="note">' + L('Stationsdaten: ', 'Station data: ') + L(REG[s.src].de, REG[s.src].en) + L(', Stand ', ', as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.zusatz ? '<div class="note">' + L('Dieser Ladepark fehlt noch in den Registerdaten der Karte. Angaben: ', 'This charging park is not yet in the map’s register data. Source: ') + (s.zusatz.url ? '<a href="' + esc(s.zusatz.url) + '" target="_blank" rel="noopener">' + esc(s.zusatz.quelle || '') + '</a>' : esc(s.zusatz.quelle || '')) + '. ' : s.cc === 'AT' ? AT_SRC + '<div class="note">' : (s.cc === 'DK' || (s.osm && s.cc !== 'NL')) ? '<div class="note">' + L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : s.cc === 'NL' ? '<div class="note">' + (s.osm ? L('Stationsdaten: OpenStreetMap (© OpenStreetMap-Mitwirkende, ODbL), da dieser Standort in den NDW-Daten fehlt. Stand ', 'Station data: OpenStreetMap (© OpenStreetMap contributors, ODbL), as this site is missing from the NDW data. As of ') : L('Stationsdaten: offene Daten der NDW (Niederlande, CC0), Stand ', 'Station data: NDW open data (Netherlands, CC0), as of ')) + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ' : '<div class="note">' + L('Stationsdaten laut Ladesäulenregister der Bundesnetzagentur, Stand ', 'Station data from the German Federal Network Agency’s charging register, as of ') + esc((STAND[s.cc] || '').split('-').reverse().join('.')) + '. ') +
@@ -1312,7 +1349,7 @@
       b.classList.toggle('on', b.dataset.s === pending);
       b.addEventListener('click', () => {
         pending = b.dataset.s;
-        body.querySelectorAll('.rbtns button').forEach((x) => x.classList.toggle('on', x.dataset.s === pending));
+        body.querySelectorAll('.rbtns button').forEach((x) => { x.classList.toggle('on', x.dataset.s === pending); x.setAttribute('aria-pressed', String(x.dataset.s === pending)); });
       });
     });
     const on = (id, fn) => { const el = $('#' + id); if (el) el.addEventListener('click', fn); };
@@ -1412,6 +1449,7 @@
     $('#ftruck').checked = F.hideTruck; $('#fmw').checked = F.mw; $('#fterm').checked = F.term; $('#frest').checked = F.rest;
     $('#funk').checked = F.hideUnknown; $('#fadac').checked = F.adac; $('#fmotion').checked = F.motion; $('#fenbw').checked = F.enbwm;
     $('#fop').value = F.op;
+    if ($('#frang')) $('#frang').checked = RANG_OK;  // fehlt in älteren Fassungen von index.html
   }
   function syncLegend() {
     const h = hidden();
@@ -1437,6 +1475,7 @@
   syncLegend();
   $('#fprice').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { F.maxPrice = b.dataset.v === 'x' ? null : +b.dataset.v; filterChanged(); } });
   $('#ftruck').addEventListener('change', (e) => { F.hideTruck = e.target.checked; filterChanged(); });
+  if ($('#frang')) $('#frang').addEventListener('change', (e) => { RANG_OK = e.target.checked; store('gl-rangier-ok', RANG_OK); refreshAll(); });
   $('#fmw').addEventListener('change', (e) => { F.mw = e.target.checked; filterChanged(); });
   $('#fterm').addEventListener('change', (e) => { F.term = e.target.checked; filterChanged(); });
   $('#frest').addEventListener('change', (e) => { F.rest = e.target.checked; filterChanged(); });
