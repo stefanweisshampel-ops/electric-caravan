@@ -763,7 +763,7 @@
   const colorKey = (s) => (isTruckOnly(s) ? 'truck' : (effStatus(s) || 'open'));
   const colorOf = (s) => COLORS[colorKey(s)];
   // Farbpunkt für Listen und Auswahl; Türkis mit ↩, damit es auch ohne Farbsehen von Grün zu unterscheiden ist
-  const dotHtml = (k) => '<span class="dot' + (k === 'rangieren' ? ' rg' : '') + '" aria-hidden="true" style="background:' + COLORS[k] + '">' + (k === 'rangieren' ? '↩' : '') + '</span>';
+  const dotHtml = (k) => '<span class="dot' + (k === 'rangieren' ? ' rg' : '') + '" aria-hidden="true" style="background:' + COLORS[k] + '">' + (k === 'rangieren' ? '↩\uFE0E' : '') + '</span>';
 
   // ---------- map ----------
   const FALLBACK_STYLE = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef0ee' } }] };
@@ -1262,7 +1262,7 @@
     const opt = (k, de, en) => '<button type="button" data-s="' + k + '" aria-pressed="' + (pending === k) + '"' + dis + '>' + dotHtml(k) + '<span>' + L(de, en) + '</span></button>';
     return '<div class="rbtns" role="group" aria-label="' + L('Bewertung wählen', 'Choose a rating') + '">' +
       opt('ja', 'Durchfahrt möglich', 'Drive-through possible') +
-      opt('rangieren', 'Lange Stellplätze – kein Abkoppeln, rein- und rausrangieren', 'Long bays – no unhitching, manoeuvre in and out') +
+      opt('rangieren', 'Ohne Abkoppeln, rangieren nötig', 'No unhitching, manoeuvring needed') +
       opt('eng', 'Nur wenn wenig los', 'Only when quiet') +
       opt('nein', 'Abkoppeln nötig', 'Unhitching needed') +
       opt('ungeeignet', 'Ungeeignet für Gespanne', 'Unsuitable for trailers') + '</div>' +
