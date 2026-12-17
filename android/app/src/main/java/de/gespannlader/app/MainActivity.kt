@@ -671,14 +671,20 @@ class MainActivity : ComponentActivity() {
     private fun isDebug() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /**
-     * Debug-Version: https://gespann-lader.de/app.js durch die mitgelieferte Fassung aus dem Repo ersetzen
-     * (assets/webtest/app.js, siehe app/build.gradle). Alles andere kommt weiter live von gespann-lader.de.
-     * Die Release-Version hat diese Datei nicht und lädt immer die Live-Fassung.
+     * Debug-Version: app.js, die Startseite (index.html) und style.css von https://gespann-lader.de durch die
+     * mitgelieferte Fassung aus dem Repo ersetzen (assets/webtest/, siehe app/build.gradle). Alles andere kommt
+     * weiter live von gespann-lader.de. Die Release-Version hat diese Dateien nicht und lädt immer die Live-Fassung.
      */
     private fun testAppJs(uri: Uri): WebResourceResponse? {
-        if (!isDebug() || !isOwn(uri) || uri.path != "/app.js") return null
+        if (!isDebug() || !isOwn(uri)) return null
+        val (file, type) = when (uri.path) {
+            "/app.js" -> "app.js" to "text/javascript"
+            "/style.css" -> "style.css" to "text/css"
+            "/", "/index.html" -> "index.html" to "text/html"
+            else -> return null
+        }
         return try {
-            WebResourceResponse("text/javascript", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), assets.open("webtest/app.js"))
+            WebResourceResponse(type, "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), assets.open("webtest/$file"))
         } catch (e: Exception) { null }
     }
 

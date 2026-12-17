@@ -21,7 +21,7 @@ import urllib.request
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SITE = 'https://gespann-lader.de'
 MIN_KW = 100
-STATUS = {'ja': 'Durchfahrt möglich', 'eng': 'Nur wenn wenig los', 'nein': 'Abkoppeln nötig', 'ungeeignet': 'Ungeeignet für Gespanne'}
+STATUS = {'ja': 'Durchfahrt möglich', 'rangieren': 'Ohne Abkoppeln, rangieren nötig', 'eng': 'Nur wenn wenig los', 'nein': 'Abkoppeln nötig', 'ungeeignet': 'Ungeeignet für Gespanne'}
 E = html.escape
 
 
@@ -103,7 +103,8 @@ def load_sites():
             'truck': bool(fl & 32), 'rest': bool(fl & 64), 'term': bool(fl & 8), 'mw': r[11],
             'A': {a: pos for a, pos in (r[12] or [])}, 'best': best, 'city': city,
             'key': key, 'st': None,
-            'optrailer': bool(a and a[5]) or any(near(x, r) and x['betreiber'] in d['ops'][r[2]].lower() for x in op_info),
+            'optrailer': bool(a and a[5]) or any(near(x, r) and x['betreiber'] in d['ops'][r[2]].lower() for x in op_info)
+                         or (bool(fl & 32) and any(near(x, r) and x.get('durchfahrt') for x in pkw_ok)),  # Lkw-Park, Betreiber bestätigt Durchfahrt
             'pkwok': bool(fl & 32) and any(near(x, r) for x in pkw_ok),
         })
     return d, sites
@@ -128,8 +129,8 @@ def attach_stats(sites, stats):
                             bd, s = dd, t
         if not s:
             continue
-        st = s['st'] or {'ja': 0, 'eng': 0, 'nein': 0, 'ungeeignet': 0}
-        for k in ('ja', 'eng', 'nein', 'ungeeignet'):
+        st = s['st'] or {'ja': 0, 'rangieren': 0, 'eng': 0, 'nein': 0, 'ungeeignet': 0}
+        for k in ('ja', 'rangieren', 'eng', 'nein', 'ungeeignet'):
             st[k] += int(r.get('n_' + k) or 0)
         s['st'] = st
 
@@ -139,7 +140,7 @@ def status_of(s):
     if not st or not sum(st.values()):
         return None
     m = max(st.values())
-    for k in ('ungeeignet', 'nein', 'eng', 'ja'):  # bei Gleichstand die vorsichtigere Einschätzung
+    for k in ('ungeeignet', 'nein', 'eng', 'rangieren', 'ja'):  # bei Gleichstand die vorsichtigere Einschätzung
         if st[k] == m:
             return k
 
@@ -221,18 +222,32 @@ def badge(s):
         return f'<span class="b {st}">{STATUS[st]}</span>' + (f'<small>{n} Bewertungen</small>' if n > 1 else '')
     if s.get('optrailer'):
         return '<span class="b ja">Durchfahrt laut Betreiber</span>'
+    if s['pkwok']:
+        return PKW_BADGE
     return '<span class="b open">noch nicht bewertet</span>'
 
 
-def counts_text(cnt, n_r):
-    teile = [f'{cnt["ja"]} mit Durchfahrt', f'{cnt["eng"]} nur wenn wenig los ist', f'{cnt["nein"]} nur mit Abkoppeln']
+# Lkw-Ladepark mit Pkw-Freigabe ohne Bewertung: lange Stellplätze, kein Abkoppeln, aber rangieren (wie app.js)
+PKW_BADGE = '<span class="b rangieren">↩ Lange Stellplätze, rangieren nötig</span><small>Einschätzung, keine Betreiberangabe</small>'
+
+
+def teile_of(cnt):
+    teile = [f'{cnt["ja"]} mit Durchfahrt']
+    if cnt['rangieren']:
+        teile.append(f'{cnt["rangieren"]} ohne Abkoppeln, aber mit Rangieren')
+    teile += [f'{cnt["eng"]} nur wenn wenig los ist', f'{cnt["nein"]} nur mit Abkoppeln']
     if cnt['ungeeignet']:
         teile.append(f'{cnt["ungeeignet"]} gar nicht für Gespanne')
+    return teile
+
+
+def counts_text(cnt, n_r):
+    teile = teile_of(cnt)
     return f'{n_r} davon haben Gespannfahrer schon bewertet: ' + ', '.join(teile[:-1]) + ' und ' + teile[-1] + '. '
 
 
 def build_betreiber(car, stand, urls):
-    ORDER = {'ja': 0, 'eng': 1, 'nein': 2, 'ungeeignet': 3, None: 4}
+    ORDER = {'ja': 0, 'rangieren': 1, 'eng': 2, 'nein': 3, 'ungeeignet': 4, None: 5}
     overview = []
     for slug, name, needle, h1 in BETREIBER:
         lst = [s for s in car if needle in s['op'].lower()]
@@ -313,7 +328,7 @@ def build_ratgeber(car, stand, betreiber):
     pct = round(100 * cnt['ja'] / n_r) if n_r else 0
     p_ja = f'{pct} Prozent'
     vals = {'STAND': stand, 'N_FAST': f'{len(car):,}'.replace(',', '.'), 'N_RATED': str(n_r), 'N_JA': str(cnt['ja']),
-            'N_ENG': str(cnt['eng']), 'N_NEIN': str(cnt['nein']), 'N_UNG': str(cnt['ungeeignet']), 'P_JA': p_ja,
+            'N_RANG': str(cnt['rangieren']), 'N_ENG': str(cnt['eng']), 'N_NEIN': str(cnt['nein']), 'N_UNG': str(cnt['ungeeignet']), 'P_JA': p_ja,
             'BETREIBER_LINKS': links}
     body = re.sub(r'\{\{(\w+)\}\}', lambda m: vals[m.group(1)], tpl)
     faq = []
@@ -406,6 +421,7 @@ def build():
             n = sum(s['st'].values()) if s['st'] else 0
             badge = (f'<span class="b {st}">{STATUS[st]}</span>' + (f'<small>{n} Bewertungen</small>' if n > 1 else '')) if st \
                 else ('<span class="b ja">Durchfahrt laut Betreiber</span>' if s.get('optrailer')
+                      else PKW_BADGE if s['pkwok']
                       else '<span class="b open">noch nicht bewertet</span>')
             name = s['name'] or s['op']
             sub = (E(s['op']) + ' · ' if s['name'] else '') + E(s['city'])
@@ -429,10 +445,7 @@ def build():
         intro = (f'Entlang der {a} gibt es {len(lst)} Schnellladestandorte für Pkw mit mindestens {MIN_KW} kW, '
                  f'höchstens drei Kilometer von der Autobahn entfernt. ')
         if n_r:
-            teile = [f'{cnt["ja"]} mit Durchfahrt', f'{cnt["eng"]} nur wenn wenig los ist',
-                     f'{cnt["nein"]} nur mit Abkoppeln']
-            if cnt['ungeeignet']:
-                teile.append(f'{cnt["ungeeignet"]} gar nicht für Gespanne')
+            teile = teile_of(cnt)
             intro += (f'{n_r} davon haben Gespannfahrer schon bewertet: '
                       + ', '.join(teile[:-1]) + ' und ' + teile[-1] + '. ')
         else:
