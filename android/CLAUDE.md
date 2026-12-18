@@ -81,6 +81,9 @@ und vor größeren Änderungen nachfragen.
   dieselben Secrets nutzt.
 - Release-Titel: Ganz neue Versionen (3.0, 4.0, …) heißen nach der Gespann-Welt, z. B. „Gespann-Lader 3.0 „Deichsel““.
   Ablauf, Namensliste und bisherige Versionen: `android/RELEASES.md` (Namen dort und im Workflow gleich halten).
+- Release-Version mit R8 (verkleinert und verschleiert, seit 2.5; Google Play verlangt das). Regeln in
+  `app/proguard-rules.pro`. Neue Bibliotheken, Reflection oder `@JavascriptInterface` → vor dem Veröffentlichen eine
+  Release-Version auf dem Handy testen (eine fehlende Regel lässt die App sonst erst beim Start abstürzen).
 - Lokal: `android/` in Android Studio öffnen, Build-Variante `debug`, auf „Run“ drücken.
   Oder `gradlew assembleDebug` in `android/`.
 

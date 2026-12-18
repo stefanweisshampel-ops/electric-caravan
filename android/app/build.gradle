@@ -34,7 +34,11 @@ android {
             versionNameSuffix = '-debug'
         }
         release {
-            minifyEnabled = false
+            // R8: verkleinert und verschleiert den Code (Google Play verlangt das, siehe GOOGLE-PLAY-TODO.md).
+            // Die Zuordnungsdatei für lesbare Absturzberichte steckt automatisch im AAB.
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig = signingConfigs.release
         }
     }
