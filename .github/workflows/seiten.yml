@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['data/**', 'tools/build_pages.py', 'tools/ratgeber.html', 'tools/neu.html']
+    paths: ['data/**', 'tools/build_pages.py', 'tools/ratgeber.html', 'tools/neu.html', 'tools/app.html']
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add autobahn betreiber ratgeber neu sitemap.xml
+          git add autobahn betreiber ratgeber neu app sitemap.xml
           if git diff --cached --quiet; then echo "Keine Änderungen."; exit 0; fi
           git commit -m "Autobahn-Seiten mit aktuellen Bewertungen"
           # --autostash: eine von build_pages.py geschriebene, oben nicht aufgeführte Datei soll den Lauf nicht abbrechen
