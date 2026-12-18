@@ -30,13 +30,36 @@
 <p>Die App zeigt dieselbe Karte wie die Webseite, nur ohne Browserleiste und mit eigenem Symbol auf dem Startbildschirm. Neue Funktionen kommen automatisch, ohne App-Update.</p>
 
 <h2>Android</h2>
+<!-- Aufruf zum geschlossenen Test bei Google Play: nur auf Android und am Computer, nie auf iPhone/iPad und nie in der App (Skript unten) -->
+<div id="playtest" hidden>
+<p><a class="dl" href="https://play.google.com/apps/testing/de.gespannlader.app" target="_blank" rel="noopener" data-en="Test the Android app (Google Play)">Android-App testen (Google Play)</a></p>
+<ol>
+  <li data-en="Join the &lt;a href=&quot;https://groups.google.com/g/gespann-lader-tester&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;Google group&lt;/a&gt;.">Der <a href="https://groups.google.com/g/gespann-lader-tester" target="_blank" rel="noopener">Google-Gruppe</a> beitreten.</li>
+  <li data-en="Open the &lt;a href=&quot;https://play.google.com/apps/testing/de.gespannlader.app&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;test link&lt;/a&gt; and tap &lt;b&gt;“Become a tester”&lt;/b&gt;.">Den <a href="https://play.google.com/apps/testing/de.gespannlader.app" target="_blank" rel="noopener">Test-Link</a> öffnen und <b>„Tester werden“</b> tippen.</li>
+</ol>
+<p class="hint" data-en="Please stay for at least 14 days and open the app now and then. Your current app will simply be updated.">Bitte mindestens 14 Tage dabeibleiben und die App ab und zu öffnen. Die bisherige App wird dabei einfach aktualisiert.</p>
+</div>
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+  var inApp = /GespannLaderApp\//.test(ua) || /[?&]app=1/.test(location.search) || document.referrer.indexOf('android-app://') === 0;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (inApp || ios) return;
+  var box = document.getElementById('playtest');
+  var l = null;
+  try { l = JSON.parse(localStorage.getItem('gl-lang')); } catch (e) { /* egal */ }
+  if (l !== 'de' && l !== 'en') l = /^de\b/i.test(navigator.language || 'de') ? 'de' : 'en';
+  if (l === 'en') box.querySelectorAll('[data-en]').forEach(function (el) { el.innerHTML = el.getAttribute('data-en'); });
+  box.hidden = false;
+})();
+</script>
 <p><a class="dl" href="https://github.com/stefanweisshampel-ops/electric-caravan/releases/latest">Android-App herunterladen</a></p>
 <ol>
   <li>Auf der Download-Seite die Datei <b>gespann-lader-….apk</b> antippen.</li>
   <li>Öffnen und die Installation „aus dieser Quelle“ erlauben, wenn Android danach fragt.</li>
   <li>Fertig – Gespann-Lader erscheint auf dem Startbildschirm.</li>
 </ol>
-<p class="hint">Die App ist nicht im Play Store. Für automatische Updates kannst du sie stattdessen mit der App <a href="https://obtainium.imranr.dev/" target="_blank" rel="noopener">Obtainium</a> installieren: dort „App hinzufügen“ und als Quelle <code>github.com/stefanweisshampel-ops/electric-caravan</code> eintragen.</p>
+<p class="hint">Die App ist noch nicht öffentlich im Play Store. Für automatische Updates kannst du sie stattdessen mit der App <a href="https://obtainium.imranr.dev/" target="_blank" rel="noopener">Obtainium</a> installieren: dort „App hinzufügen“ und als Quelle <code>github.com/stefanweisshampel-ops/electric-caravan</code> eintragen.</p>
 <p class="hint">Lieber ohne Download? In Chrome die Karte öffnen, Menü (⋮) → „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.</p>
 
 <h2>iPhone und iPad</h2>
