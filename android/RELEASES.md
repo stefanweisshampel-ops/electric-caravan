@@ -5,7 +5,8 @@
 2. GitHub → Actions → „Android-App bauen“ → „Run workflow“, Versionsnummer eintragen (z. B. `2.3`).
 3. Der Workflow erstellt das Release mit Tag `app-v<Version>` und der APK selbst. Tags nicht von Hand anlegen.
 4. Die AAB für die Play Console liegt am Workflow-Lauf („Artifacts“).
-5. Neuerungen auf der Website eintragen: `neu/index.html` („Was ist neu?“), Datum in `sitemap.xml`,
+5. Neuerungen auf der Website eintragen: „Was ist neu?“ in `tools/neu.html` **und** `neu/index.html`
+   (`neu/index.html` wird nachts aus `tools/neu.html` neu erzeugt), Datum in `sitemap.xml`,
    Versionsliste auf `app/index.html`.
 
 Eine Versionsnummer gibt es nur einmal: Ist ein Release schon veröffentlicht, bekommt der nächste Stand die nächste Nummer.
@@ -31,6 +32,7 @@ Ab 11.0 gibt es noch keinen Namen: vorher hier und im Workflow ergänzen.
 ## Bisherige Versionen
 | Version | Datum | Inhalt |
 |---|---|---|
+| 2.5 | 18.12.2026 | R8 an (Google-Play-Vorgabe): Code verkleinert und verschleiert, Download unter 1 MB |
 | 2.4 | 17.12.2026 | Erste Version für Google Play; braucht jetzt Android 7 oder neuer |
 | 2.3 | 17.12.2026 | Neue Bewertungsstufe türkis (rangieren nötig) im Widget, mit Schalter „Ich rangiere sicher mit Anhänger“ |
 | 2.2 | 17.12.2026 | Fahrt-Modus im Widget: unterwegs alle 5 Minuten oder 3 km die nächsten Lader |
