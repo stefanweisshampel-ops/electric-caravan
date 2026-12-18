@@ -3,6 +3,7 @@
 
   /autobahn/                 Übersicht aller Autobahnen
   /autobahn/a9/              Schnelllader entlang der A9 mit Preisen und Gespann-Bewertungen
+  /app/                      App-Seite mit dem Test bei Google Play (aus tools/app.html)
   /sitemap.xml               alle Seiten
 
 Die Bewertungen holt das Skript über die öffentliche Abfrage site_stats aus Supabase
@@ -179,7 +180,7 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None):
 {ld}
 </head>
 <body>
-<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/neu/">Neu</a></nav></header>
+<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/app/">App</a><a href="/neu/">Neu</a></nav></header>
 <main>
 {body}
 </main>
@@ -359,6 +360,17 @@ def build_neu():
                      '/neu/', body, [('Start', '/'), ('Was ist neu?', '/neu/')]))
 
 
+def build_app():
+    tpl = open(os.path.join(ROOT, 'tools', 'app.html'), encoding='utf-8').read()
+    body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
+    os.makedirs(os.path.join(ROOT, 'app'), exist_ok=True)
+    with open(os.path.join(ROOT, 'app', 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(page('Gespann-Lader als App – Android und iPhone',
+                     'Gespann-Lader als App: kostenlose Android-App zum Herunterladen oder als Web-App auf dem iPhone. '
+                     'Mit „Ich bin an einem Lader“ in Sekunden bewerten.',
+                     '/app/', body, [('Start', '/'), ('App', '/app/')]))
+
+
 def lastmod(url, _old={}):
     """Änderungsdatum für die Sitemap: heute, wenn sich die Seite gegenüber dem letzten Commit geändert hat,
     sonst das bisherige Datum. So bleibt lastmod ehrlich und die Sitemap ändert sich nicht jeden Tag."""
@@ -496,6 +508,7 @@ def build():
     betreiber = build_betreiber(car, stand, urls)
     build_ratgeber(car, stand, betreiber)
     build_neu()
+    build_app()
     urls += [('/impressum.html', '0.1'), ('/datenschutz.html', '0.1')]
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
