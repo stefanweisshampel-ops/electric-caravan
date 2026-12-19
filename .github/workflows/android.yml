@@ -18,9 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versionsnummer, z. B. 2.1'
+        description: 'Versionsnummer: kleine Änderung 2.5.1 → 2.5.2, neue Funktion 2.6 (Regeln: android/RELEASES.md)'
         required: true
-        default: '2.6'   # nächste freie Nummer; nach jedem Release hochzählen
+        default: '2.5.1'   # nächste kleine Änderung; nach jedem Release hochzählen (meist nur die letzte Stelle)
 
 permissions:
   contents: write
