@@ -11,6 +11,12 @@
 
 Eine Versionsnummer gibt es nur einmal: Ist ein Release schon veröffentlicht, bekommt der nächste Stand die nächste Nummer.
 
+## Welche Nummer? (seit 19.12.2026: langsam hochzählen)
+- **Kleine Änderung** (Fehler behoben, Text, Kleinigkeit, technische Vorgabe): letzte Stelle, `2.5` → `2.5.1` → `2.5.2`.
+- **Neue Funktion**, die Nutzer bemerken (z. B. neues Widget, neuer Modus): mittlere Stelle, `2.5.2` → `2.6`.
+- **Große neue Version** (3.0, 4.0, …) nur, wenn der Betreiber das ausdrücklich will.
+- Änderungen nur an der Website (app.js, style.css, Daten) brauchen gar kein App-Release: Die App lädt die Live-Website.
+
 ## Namen für ganz neue Versionen
 Ganz neue Versionen (3.0, 4.0, …) heißen nach der Gespann-Welt, z. B. „Gespann-Lader 3.0 „Deichsel“ (Android)“.
 Zwischenversionen (3.1, 3.2, …) bleiben ohne Namen. Der Workflow setzt den Titel selbst
