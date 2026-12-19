@@ -1478,7 +1478,7 @@
   }
   function syncLegend() {
     const h = hidden();
-    document.querySelectorAll('#legend button, #fstat button').forEach((b) => {
+    document.querySelectorAll('#legend button[data-k], #fstat button').forEach((b) => {
       const on = !h.has(b.dataset.k);
       b.classList.toggle('on', on); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -1496,7 +1496,24 @@
   function filterChanged() { store('gl-filter-v4', F); syncFilterUi(); refreshAll(); atLoad(); }
   $('#fkw').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { F.minKw = +b.dataset.v; filterChanged(); } });
   $('#fstat').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) toggleStat(b.dataset.k); });
-  $('#legend').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) toggleStat(b.dataset.k); });
+  // Nur in der Android-App: Legende einklappbar (verdeckt auf dem Handy viel Karte), ohne gespeicherte Wahl eingeklappt.
+  // Auf der Website bleibt sie immer offen, der Knopf entfällt.
+  function setLegMin(min, save) {
+    const lg = $('#legend'), b = $('#legmin');
+    lg.classList.toggle('min', min);
+    b.textContent = min ? '▾' : L('einklappen ▴', 'collapse ▴');
+    b.setAttribute('aria-expanded', String(!min));
+    b.setAttribute('aria-label', min ? L('Legende aufklappen', 'Expand legend') : L('Legende einklappen', 'Collapse legend'));
+    if (save) store('gl-leg-min', min ? 1 : 0);
+  }
+  if (LOGIN_IN_APP) { const legMinSaved = store('gl-leg-min'); $('#legmin').hidden = false; setLegMin(legMinSaved == null || !!legMinSaved, false); }
+  $('#legend').addEventListener('click', (e) => {
+    const lg = $('#legend');
+    if (lg.classList.contains('min')) { setLegMin(false, true); return; }  // eingeklappt: Antippen klappt nur auf
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'legmin') setLegMin(true, true); else toggleStat(b.dataset.k);
+  });
   syncLegend();
   $('#fprice').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { F.maxPrice = b.dataset.v === 'x' ? null : +b.dataset.v; filterChanged(); } });
   $('#ftruck').addEventListener('change', (e) => { F.hideTruck = e.target.checked; filterChanged(); });
