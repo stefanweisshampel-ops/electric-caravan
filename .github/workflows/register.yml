@@ -61,6 +61,8 @@ jobs:
 
       - name: Prüfen
         id: check
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: |
           set +e
           python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/DE/sites.json "$RUNNER_TEMP/bericht.md"
