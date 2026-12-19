@@ -385,20 +385,29 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
 # gazetteer from the whole register (all stations, so small towns are found too)
 # Schreibweisen, die sich nur in Groß-/Kleinschreibung (oder ß/ss) unterscheiden, zählen als ein Ort
 # („hamburg“, „HEidelberg“, „Giessen“); angezeigt wird die häufigste Schreibweise.
-gz = collections.defaultdict(lambda: [0.0, 0.0, 0, collections.Counter()])
+# Ortsmitte robust gegen falsch verortete Säulen im Register: Median, dann Mittel der Säulen bis 15 km davon
+# (ein paar Ausreißer haben „Halle (Saale)“ mit dem Mittelwert nach Gröningen verschoben).
+gz = collections.defaultdict(lambda: [[], collections.Counter()])
 for s in rows:
     a = s['addr']; c = clean(a.get('city'))
     if not c: continue
     k = (c.casefold(), a.get('state') or '')
-    g = gz[k]; g[0] += s['geo']['lat']; g[1] += s['geo']['lon']; g[2] += 1; g[3][c] += 1
+    g = gz[k]; g[0].append((s['geo']['lat'], s['geo']['lon'])); g[1][c] += 1
+def center(pts):
+    med = lambda v: (sorted(v)[(len(v) - 1) // 2] + sorted(v)[len(v) // 2]) / 2
+    mla, mlo = med([p[0] for p in pts]), med([p[1] for p in pts])
+    kx = math.cos(math.radians(mla))
+    near = [p for p in pts if math.hypot(p[0] - mla, (p[1] - mlo) * kx) * 111.2 <= 15] or [(mla, mlo)]
+    return sum(p[0] for p in near) / len(near), sum(p[1] for p in near) / len(near)
 STATE = {'Baden-Württemberg': 'BW', 'Bayern': 'BY', 'Berlin': 'BE', 'Brandenburg': 'BB', 'Bremen': 'HB', 'Hamburg': 'HH', 'Hessen': 'HE',
          'Mecklenburg-Vorpommern': 'MV', 'Niedersachsen': 'NI', 'Nordrhein-Westfalen': 'NW', 'Rheinland-Pfalz': 'RP', 'Saarland': 'SL',
          'Sachsen': 'SN', 'Sachsen-Anhalt': 'ST', 'Schleswig-Holstein': 'SH', 'Thüringen': 'TH'}
 places = []
 def spelling(names):  # häufigste Schreibweise, bei Gleichstand eine normal geschriebene (Großbuchstabe vorn, nicht alles groß)
     return max(names, key=lambda c: (names[c], c[:1].isupper() and not c.isupper()))
-for (_, st), (la, lo, n, names) in gz.items():
-    places.append([spelling(names), STATE.get(st, ''), round(la / n, 4), round(lo / n, 4), n])
+for (_, st), (pts, names) in gz.items():
+    la, lo = center(pts)
+    places.append([spelling(names), STATE.get(st, ''), round(la, 4), round(lo, 4), len(pts)])
 places.sort(key=lambda p: -p[4])
 
 import prices as PR
