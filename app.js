@@ -817,6 +817,13 @@
     document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.maplibregl-ctrl-geolocate'); if (b && b.disabled) geoHelp(); }, true);
     try { navigator.permissions.query({ name: 'geolocation' }).then((p) => { if (p.state === 'denied' && !sessionStorage.getItem('gl-geo-hint')) { sessionStorage.setItem('gl-geo-hint', '1'); geoHelp(); } }); } catch (e) { /* ältere Browser */ }
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+    // Auf schmalen Bildschirmen zeigt MapLibre den Quellenhinweis (OpenStreetMap usw.) zuerst ausgeklappt und klappt ihn
+    // erst beim ersten Verschieben der Karte ein. Seit die Legende in der App eingeklappt startet, liegt er frei und blieb
+    // stehen. Daher nach einigen Sekunden selbst einklappen; über das ⓘ bleibt er jederzeit abrufbar (ODbL-Namensnennung).
+    setTimeout(() => {
+      const a = document.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show');
+      if (a) { a.classList.remove('maplibregl-compact-show'); a.removeAttribute('open'); }
+    }, 4000);
     await new Promise((res) => { if (map.loaded()) res(); else map.once('load', res); });
     map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', paint: { 'line-color': '#1f4fa3', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 8], 'line-opacity': 0.45 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
