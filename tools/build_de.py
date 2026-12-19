@@ -413,10 +413,20 @@ STATE = {'Baden-Württemberg': 'BW', 'Bayern': 'BY', 'Berlin': 'BE', 'Brandenbur
 places = []
 def spelling(names):  # häufigste Schreibweise, bei Gleichstand eine normal geschriebene (Großbuchstabe vorn, nicht alles groß)
     return max(names, key=lambda c: (names[c], c[:1].isupper() and not c.isupper()))
+# Grober Rahmen je Bundesland (Breite von–bis, Länge von–bis, mit etwas Rand): Säulen, die laut Register in einem Land
+# stehen, aber weit außerhalb liegen, zählen nicht (Meßstetten, BW: die meisten Säulen lagen in der Nordsee).
+BOX = {'BW': (47.45, 49.85, 7.45, 10.55), 'BY': (47.2, 50.65, 8.9, 13.9), 'BE': (52.3, 52.7, 13.05, 13.8),
+       'BB': (51.3, 53.6, 11.2, 14.8), 'HB': (52.95, 53.65, 8.45, 9.05), 'HH': (53.35, 53.8, 8.05, 10.35),
+       'HE': (49.35, 51.7, 7.7, 10.3), 'MV': (53.05, 54.75, 10.55, 14.45), 'NI': (51.25, 53.95, 6.6, 11.65),
+       'NW': (50.3, 52.55, 5.8, 9.5), 'RP': (48.9, 51.0, 6.05, 8.55), 'SL': (49.05, 49.7, 6.3, 7.45),
+       'SN': (50.15, 51.7, 11.85, 15.05), 'ST': (50.9, 53.05, 10.5, 13.25), 'SH': (53.3, 55.1, 7.8, 11.35),
+       'TH': (50.15, 51.7, 9.85, 12.7)}
 unsure = []
-for (_, st), (pts, names) in gz.items():
+for (_, st), (allpts, names) in gz.items():
+    b = BOX.get(STATE.get(st, ''))
+    pts = [p for p in allpts if not b or (b[0] <= p[0] <= b[1] and b[2] <= p[1] <= b[3])] or allpts
     la, lo, share = center(pts)
-    places.append([spelling(names), STATE.get(st, ''), round(la, 4), round(lo, 4), len(pts)])
+    places.append([spelling(names), STATE.get(st, ''), round(la, 4), round(lo, 4), len(allpts)])
     if share < 0.5 and len(pts) >= 5: unsure.append((len(pts), round(share * 100), spelling(names), STATE.get(st, ''), round(la, 4), round(lo, 4)))
 places.sort(key=lambda p: -p[4])
 # Zum Nachsehen im Lauf-Protokoll: Orte, bei denen die meisten Säulen weit verstreut liegen
