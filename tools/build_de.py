@@ -385,8 +385,10 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
 # gazetteer from the whole register (all stations, so small towns are found too)
 # Schreibweisen, die sich nur in Groß-/Kleinschreibung (oder ß/ss) unterscheiden, zählen als ein Ort
 # („hamburg“, „HEidelberg“, „Giessen“); angezeigt wird die häufigste Schreibweise.
-# Ortsmitte robust gegen falsch verortete Säulen im Register: Median, dann Mittel der Säulen bis 15 km davon
-# (ein paar Ausreißer haben „Halle (Saale)“ mit dem Mittelwert nach Gröningen verschoben).
+# Ortsmitte robust gegen falsch verortete Säulen im Register: dichtester Haufen statt Mittelwert.
+# Mit dem Mittelwert lag „Halle (Saale)“ bei Gröningen; mit dem Median landeten Orte, bei denen viele Säulen
+# den Firmensitz des Betreibers als Ort tragen (Meßstetten, Wendlingen am Neckar), irgendwo im Land.
+# Echte Säulen eines Ortes liegen eng beieinander, falsch zugeordnete verstreut.
 gz = collections.defaultdict(lambda: [[], collections.Counter()])
 for s in rows:
     a = s['addr']; c = clean(a.get('city'))
@@ -394,21 +396,32 @@ for s in rows:
     k = (c.casefold(), a.get('state') or '')
     g = gz[k]; g[0].append((s['geo']['lat'], s['geo']['lon'])); g[1][c] += 1
 def center(pts):
-    med = lambda v: (sorted(v)[(len(v) - 1) // 2] + sorted(v)[len(v) // 2]) / 2
-    mla, mlo = med([p[0] for p in pts]), med([p[1] for p in pts])
-    kx = math.cos(math.radians(mla))
-    near = [p for p in pts if math.hypot(p[0] - mla, (p[1] - mlo) * kx) * 111.2 <= 15] or [(mla, mlo)]
-    return sum(p[0] for p in near) / len(near), sum(p[1] for p in near) / len(near)
+    # Kacheln von 0,1° × 0,15° (etwa 11 × 10 km); die Kachel, die mit ihren 8 Nachbarn die meisten Säulen hat,
+    # gibt die Stelle vor; gemittelt werden dann alle Säulen bis 15 km um deren Schwerpunkt.
+    # Rückgabe: Breite, Länge, Anteil der Säulen, die dazu zählen
+    cell = collections.defaultdict(list)
+    for p in pts: cell[(math.floor(p[0] / 0.1), math.floor(p[1] / 0.15))].append(p)
+    block = lambda c: [p for dy in (-1, 0, 1) for dx in (-1, 0, 1) for p in cell.get((c[0] + dy, c[1] + dx), ())]
+    best = block(max(cell, key=lambda c: (len(block(c)), len(cell[c]))))
+    cla, clo = sum(p[0] for p in best) / len(best), sum(p[1] for p in best) / len(best)
+    kx = math.cos(math.radians(cla))
+    near = [p for p in pts if math.hypot(p[0] - cla, (p[1] - clo) * kx) * 111.2 <= 15] or best
+    return sum(p[0] for p in near) / len(near), sum(p[1] for p in near) / len(near), len(near) / len(pts)
 STATE = {'Baden-Württemberg': 'BW', 'Bayern': 'BY', 'Berlin': 'BE', 'Brandenburg': 'BB', 'Bremen': 'HB', 'Hamburg': 'HH', 'Hessen': 'HE',
          'Mecklenburg-Vorpommern': 'MV', 'Niedersachsen': 'NI', 'Nordrhein-Westfalen': 'NW', 'Rheinland-Pfalz': 'RP', 'Saarland': 'SL',
          'Sachsen': 'SN', 'Sachsen-Anhalt': 'ST', 'Schleswig-Holstein': 'SH', 'Thüringen': 'TH'}
 places = []
 def spelling(names):  # häufigste Schreibweise, bei Gleichstand eine normal geschriebene (Großbuchstabe vorn, nicht alles groß)
     return max(names, key=lambda c: (names[c], c[:1].isupper() and not c.isupper()))
+unsure = []
 for (_, st), (pts, names) in gz.items():
-    la, lo = center(pts)
+    la, lo, share = center(pts)
     places.append([spelling(names), STATE.get(st, ''), round(la, 4), round(lo, 4), len(pts)])
+    if share < 0.5 and len(pts) >= 5: unsure.append((len(pts), round(share * 100), spelling(names), STATE.get(st, ''), round(la, 4), round(lo, 4)))
 places.sort(key=lambda p: -p[4])
+# Zum Nachsehen im Lauf-Protokoll: Orte, bei denen die meisten Säulen weit verstreut liegen
+print('places with scattered stations', len(unsure))
+for u in sorted(unsure, reverse=True)[:25]: print('  %d Säulen, %d%% im Haufen: %s (%s) → %s, %s' % u)
 
 import prices as PR
 data = {'stand': STAND, 'fields': FIELDS, 'ops': ops, 'sites': out_rows, 'places': [],
