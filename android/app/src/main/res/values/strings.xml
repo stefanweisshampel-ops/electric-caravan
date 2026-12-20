@@ -3,6 +3,7 @@
     <string name="app_name" translatable="false">Gespann-Lader</string>
     <string name="share_target">Mit Gespann-Lader öffnen</string>
     <string name="share_chooser">Station teilen</string>
+    <string name="nav_chooser">Navigieren mit</string>
     <string name="no_link_found">In dem geteilten Text ist kein Ort und kein Link auf gespann-lader.de.</string>
     <string name="no_app_for_link">Keine App gefunden, die diesen Link öffnen kann.</string>
     <string name="offline_title">Gerade keine Verbindung</string>

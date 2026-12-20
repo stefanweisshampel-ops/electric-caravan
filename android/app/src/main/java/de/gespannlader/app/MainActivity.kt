@@ -9,7 +9,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
 import android.graphics.Color
 import android.location.Location
 import android.location.LocationManager
@@ -294,6 +293,10 @@ class MainActivity : ComponentActivity() {
             else -> Intent(Intent.ACTION_VIEW, uri)
         }
         try {
+            // geo: („Navi-App“ in der Stationsansicht): immer die Auswahl zeigen, auch wenn Google Maps Standard ist
+            if (intent != null && uri.scheme.equals("geo", ignoreCase = true)) {
+                startActivity(Intent.createChooser(intent, getString(R.string.nav_chooser))); return
+            }
             if (intent != null) { startActivity(intent); return }
         } catch (e: ActivityNotFoundException) { /* unten: Ersatzadresse oder Hinweis */ }
         val fallback = intent?.getStringExtra("browser_fallback_url")?.toUri()
@@ -369,27 +372,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, MainActivity::class.java)))
         }
-        // Navi-Apps (Google Maps, OsmAnd, VW-App …) zusätzlich direkt mit geo:Breite,Länge?q=Breite,Länge(Name) anbieten,
-        // damit sie die Station selbst ansteuern statt nach dem Ortsnamen im Text zu suchen.
-        if (hasPos) {
-            val name = o.optString("name").replace(Regex("[()\\r\\n]"), " ").trim().ifBlank { "Gespann-Lader" }
-            val geo = Uri.parse("geo:$coords?z=17&q=$coords(${Uri.encode(name)})")
-            val view = Intent(Intent.ACTION_VIEW, geo)
-            val nav = geoApps(view).map { Intent(view).setClassName(it.activityInfo.packageName, it.activityInfo.name) }
-            if (nav.isNotEmpty()) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, nav.toTypedArray())
-        }
         startActivity(chooser)
-    }
-
-    /** Apps, die geo:-Links öffnen (Manifest: <queries> für geo). Ohne diese App selbst, jede App nur einmal. */
-    private fun geoApps(view: Intent): List<ResolveInfo> {
-        val all = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.queryIntentActivities(view, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)
-        }
-        return all.filter { it.activityInfo.packageName != packageName }.distinctBy { it.activityInfo.packageName }
     }
 
     // ---------- Anmeldecode aus der Zwischenablage ----------

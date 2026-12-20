@@ -1356,7 +1356,9 @@
       ['https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + ll, ICON.sv, 'Street View'],
       ['https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=driving', ICON.nav, L('Navi Google', 'Route Google')],
       ['https://maps.apple.com/?daddr=' + ll + '&dirflg=d', ICON.nav, L('Navi Apple', 'Route Apple')],
-    ].map(([h, ic, t]) => '<a href="' + h + '" target="_blank" rel="noopener">' + ic + '<span>' + t + '</span></a>').join('');
+    ].concat(IS_APP ? [  // Android-App: geo:-Link, die App bietet alle Navi-Apps an (Waze, OsmAnd, ABRP, VW …)
+      ['geo:' + ll + '?q=' + ll + '(' + encodeURIComponent((s.name || s.op || '').replace(/[()]/g, ' ')) + ')', ICON.nav, L('Navi-App', 'Nav app')],
+    ] : []).map(([h, ic, t]) => '<a href="' + h + '" target="_blank" rel="noopener">' + ic + '<span>' + t + '</span></a>').join('');
     body.innerHTML = '<div class="det">' +
       '<h3>' + esc(s.name || s.op) + '</h3>' +
       (s.name ? '<div class="op">' + esc(s.op) + '</div>' : '') +
