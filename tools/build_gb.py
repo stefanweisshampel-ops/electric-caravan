@@ -36,6 +36,12 @@ FEEDS = {
     'monta': ('Monta', 'https://public-api.monta.com/api/v1/open-data/locations', '', 'cursor', 500, 1.0),
 }
 MAX_PAGES = 400
+# Feeds, die GitHub-Server zeitweise sperren (GeniePoint: HTTP 403): Der letzte erfolgreiche Abruf liegt in
+# tools/cache/gb und springt ein, damit die Standortzahl nicht von Woche zu Woche schwankt.
+HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE = os.path.join(HERE, 'cache', 'gb')
+CACHED = {'geniepoint'}
+CACHE_MAX_DAYS = 90
 REST_RE = re.compile(r'\bservices\b|service area|motorway|\bm\d{1,2}\b.*junction|\bj\d{1,2}\b', re.I)
 PAY_CAPS = {'CREDIT_CARD_PAYABLE', 'DEBIT_CARD_PAYABLE', 'CONTACTLESS_CARD_SUPPORT'}
 
@@ -109,27 +115,60 @@ def ecb_eur_gbp():
     raise ValueError('GBP fehlt im EZB-Kurs')
 
 
+def cache_path(fid, kind):
+    return os.path.join(CACHE, '%s.%s.json.gz' % (fid, kind))
+
+
+def cache_put(fid, kind, data):
+    os.makedirs(CACHE, exist_ok=True)
+    with gzip.open(cache_path(fid, kind), 'wt', encoding='utf-8') as f:
+        json.dump({'stand': time.strftime('%Y-%m-%d'), 'data': data}, f, separators=(',', ':'))
+
+
+def cache_get(fid, kind, name):
+    """Letzter erfolgreicher Abruf (tools/cache/gb), wenn der Betreiber die GitHub-Server gerade sperrt."""
+    p = cache_path(fid, kind)
+    if fid not in CACHED or not os.path.exists(p):
+        return None
+    with gzip.open(p, 'rt', encoding='utf-8') as f:
+        c = json.load(f)
+    age = (time.time() - time.mktime(time.strptime(c['stand'], '%Y-%m-%d'))) / 86400
+    if age > CACHE_MAX_DAYS:
+        print('::warning::%s: gespeicherter Stand vom %s ist älter als %d Tage, wird nicht mehr benutzt' % (name, c['stand'], CACHE_MAX_DAYS))
+        return None
+    print('::warning::%s: %s aus dem gespeicherten Stand vom %s' % (name, 'Standorte' if kind == 'loc' else 'Tarife', c['stand']))
+    return c['data']
+
+
+def load_feed(fid, name, url, paging, size, pause, kind):
+    try:
+        data = fetch_all(url, paging, size, pause)
+    except Exception as e:  # ein ausgefallener Betreiber soll die übrigen nicht aufhalten
+        print('::warning::%s: %s nicht geladen (%s)' % (name, 'Standorte' if kind == 'loc' else 'Tarife', e))
+        return cache_get(fid, kind, name)
+    if fid in CACHED and data:
+        cache_put(fid, kind, data)
+    return data
+
+
 def fetch(d):
     os.makedirs(d, exist_ok=True)
     ok = 0
     for fid, (name, loc_url, tar_url, paging, size, pause) in FEEDS.items():
-        try:
-            locs = fetch_all(loc_url, paging, size, pause)
-            json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
-            print(name, 'Standorte', len(locs))
-            ok += 1
-        except Exception as e:  # ein ausgefallener Betreiber soll die übrigen nicht aufhalten
-            print('::warning::%s: Standorte nicht geladen (%s)' % (name, e))
+        locs = load_feed(fid, name, loc_url, paging, size, pause, 'loc')
+        if not locs:
             continue
+        json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
+        print(name, 'Standorte', len(locs))
+        ok += 1
         if tar_url:
-            try:
-                tars = fetch_all(tar_url, paging, size, pause)
+            tars = load_feed(fid, name, tar_url, paging, size, pause, 'tar')
+            if tars:
                 json.dump(tars, open(os.path.join(d, fid + '.tar.json'), 'w', encoding='utf-8'))
                 print(name, 'Tarife', len(tars))
-            except Exception as e:
-                print('::warning::%s: Tarife nicht geladen (%s)' % (name, e))
     try:
-        open(os.path.join(d, 'rate.txt'), 'w').write(str(ecb_eur_gbp()))
+        rate = ecb_eur_gbp()  # erst abrufen: bei einem Fehler keine leere rate.txt hinterlassen
+        open(os.path.join(d, 'rate.txt'), 'w').write(str(rate))
     except Exception as e:
         print('::warning::EZB-Kurs nicht geladen (%s), Ersatzwert wird benutzt' % e)
     if not ok:
