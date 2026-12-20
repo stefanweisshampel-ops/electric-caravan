@@ -1,6 +1,7 @@
 # Holt einmal pro Woche (dienstags) die offenen Daten britischer Ladepunktbetreiber nach den Public Charge Point
 # Regulations 2023 (OCPI, Open Government Licence v3.0) und baut data/GB/sites.json (tools/build_gb.py).
-# Zunächst nur Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta.
+# Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta. Mit Schlüssel über Eco-Movement
+# (Secrets KEY_BPPULSE, KEY_SHELL, KEY_IONITY …): BP Pulse, Shell Recharge, IONITY, Allego, Blink, EVYVE, Source EV, ChargePoint.
 # Alle übrigen Betreiber (Tesla, GRIDSERVE, InstaVolt, BP Pulse …) ergänzt OpenStreetMap (data/GB/osm.json,
 # monatlich vom Europa-Workflow). Sperrt GeniePoint die GitHub-Server, springt der letzte Abruf aus tools/cache/gb ein.
 name: Großbritannien (Betreiberdaten) aktualisieren
@@ -30,6 +31,17 @@ jobs:
       - run: pip install shapely
 
       - name: Daten laden
+        # Schlüssel der Betreiber über Eco-Movement (Repo-Einstellungen → Secrets and variables → Actions).
+        # Fehlt ein Secret, wird der Betreiber übersprungen und kommt weiter aus OpenStreetMap.
+        env:
+          KEY_BPPULSE: ${{ secrets.KEY_BPPULSE }}
+          KEY_SHELL: ${{ secrets.KEY_SHELL }}
+          KEY_IONITY: ${{ secrets.KEY_IONITY }}
+          KEY_ALLEGO: ${{ secrets.KEY_ALLEGO }}
+          KEY_BLINK: ${{ secrets.KEY_BLINK }}
+          KEY_EVYVE: ${{ secrets.KEY_EVYVE }}
+          KEY_SOURCEEV: ${{ secrets.KEY_SOURCEEV }}
+          KEY_CHARGEPOINT: ${{ secrets.KEY_CHARGEPOINT }}
         run: cd tools && python3 build_gb.py --fetch "$RUNNER_TEMP/gb" | tee "$RUNNER_TEMP/fetch.log"
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
