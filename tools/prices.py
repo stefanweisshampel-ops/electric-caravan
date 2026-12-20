@@ -9,7 +9,7 @@ LC = 'Ladechef (AFIR-Meldung der Betreiber), Stand Anfang Nov. 2026'
 
 # key, label, regex on operator/display name, adhoc [min,max] or None, app [min,max] or None, app name, note, source
 PRICES = [
-    ('enbw', 'EnBW', r'^EnBW mobility', [0.79, 0.79], [0.56, 0.56], 'EnBW mobility+ Tarif S', '', LC + '; App-Preis: EnBW/Nextpit'),
+    ('enbw', 'EnBW', r'^EnBW mobility', [0.79, 0.79], [0.54, 0.54], 'EnBW mobility+ Tarif S', '', LC + '; App-Preis: EnBW-Preissenkung 15.12.2026 (techkrams/smarthomeassistent)'),
     ('ewego', 'EWE Go', r'EWE Go', [0.84, 0.85], [0.52, 0.52], 'EWE Go App/Ladekarte', '', LC + '; App-Preis: EWE Go'),
     ('shell', 'Shell Recharge', r'^Shell', [0.79, 0.79], [0.52, 0.62], 'Shell Recharge Basic', 'Blockiergebühr nach 60 Min.', LC + '; App-Preis: motor.com.de, Sept. 2026'),
     ('aral', 'Aral pulse', r'Aral', [0.79, 0.81], [0.69, 0.69], 'Aral pulse Klassik', 'Ladechef meldet vereinzelt auch günstigere Standorte.', LC + '; App/ADAC: Auto Bild, InsideEVs'),
@@ -55,8 +55,8 @@ PRICES = [
     ('circlek', 'Circle K', r'Circle K', None, [0.69, 0.69], 'Circle K Go', 'App-Preis laut deiner Beobachtung; Ad-hoc-Preis unbekannt.', 'eigene Beobachtung'),
 ]
 ADAC = {'aral': 0.57}  # ADAC e-Charge (Mitglieder, keine Grundgebühr)
-MOTION = {'ionity': 0.49}  # IONITY Motion: Abo 5,99 €/Monat, ab 0,49 €/kWh (ionity.eu, electrive 06/2026)
-ENBW_M = {'enbw': 0.46}  # EnBW mobility+ Ladetarif M: Abo 5,99 €/Monat (ACV-Mitglieder 3,99 €), 0,46 €/kWh an EnBW-Säulen (EnBW Tarifkachel Stand 01.12.2025, electrive 06/2026)
+MOTION = {'ionity': 0.51}  # IONITY Motion: Abo 5,99 €/Monat, ab 0,51 €/kWh seit 01.07.2026 (Ladechef, Stand 03.12.2026)
+ENBW_M = {'enbw': 0.44}  # EnBW mobility+ Ladetarif M: Abo 5,99 €/Monat (ACV-Mitglieder 3,99 €), 0,44 €/kWh an EnBW-Säulen seit 15.12.2026 (techkrams/smarthomeassistent)
 
 _compiled = [(p, re.compile(p[2])) for p in PRICES]
 

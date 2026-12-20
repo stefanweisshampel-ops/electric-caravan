@@ -14,6 +14,14 @@
          kein Start nach dem Hochfahren. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
 
+    <!-- Beim Teilen einer Station Navi-Apps direkt anbieten: nur Apps, die geo:-Links öffnen (Paket-Sichtbarkeit ab Android 11). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
+
     <!-- allowBackup=false: Anmeldung und Website-Daten nicht in Cloud-Backups kopieren. -->
     <application
         android:allowBackup="false"

@@ -8,7 +8,8 @@ und vor größeren Änderungen nachfragen.
 - Eine WebView zeigt immer die Live-Website `https://gespann-lader.de/?app=1`. Neuerungen der Website
   kommen ohne App-Update an. Die App hängt `GespannLaderApp/<version>` an den User-Agent.
 - Nativ kommt nur dazu: Standortabfrage (nur bei Nutzung), Teilen (`navigator.share` wird über
-  `GLNative` bereitgestellt, nur für gespann-lader.de), „Einfügen“ des Anmeldecodes
+  `GLNative` bereitgestellt, nur für gespann-lader.de; bei Stationen hängt die App einen Google-Maps-Link an und bietet
+  Navi-Apps oben im Teilen-Menü direkt mit `geo:Breite,Länge?q=Breite,Länge(Name)` an, `<queries>` für geo im Manifest), „Einfügen“ des Anmeldecodes
   (`window.glReadClipboard()`, gibt nur 6–10 Ziffern aus der Zwischenablage weiter, nur auf Knopfdruck), App-Links und „Mit Gespann-Lader öffnen“
   (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie,
   fremde Links öffnen außerhalb der App.
