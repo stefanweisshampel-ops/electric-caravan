@@ -6,9 +6,12 @@ Quelle:  Public Charge Point Regulations 2023 (PCPR), reg. 10: Jeder Betreiber �
          also wird jeder Betreiber einzeln abgefragt. Übersicht der Feeds:
          github.com/osholt/tailendcharlie (docs/ev-charging-open-data-feeds.md),
          github.com/JamieNathaniel97/ev-charging-prices (feeds/registry.toml).
-         Hier zunächst nur die Feeds ohne Schlüssel (FEEDS). Nicht aufgenommen, weil dort nur langsam (AC) geladen wird:
-         char.gy (Laternen-Lader), Urban Fox (Straßenrand). Arnold Clark (Fuuse) ist ohne bekannten Pfad.
-         Betreiber mit Schlüssel (BP Pulse, Shell, IONITY … über Eco-Movement; GRIDSERVE, Fastned, Osprey) folgen später.
+         Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta.
+         Feeds mit Schlüssel über Eco-Movement (open-chargepoints.com, ein Token je Betreiber, Umgebungsvariable
+         KEY_<ID>, z. B. KEY_BPPULSE): BP Pulse, Shell Recharge, IONITY, Allego, Blink, EVYVE, Source EV, ChargePoint.
+         Fehlt der Schlüssel, wird der Betreiber übersprungen. Grenze laut Eco-Movement: 30 Abrufe je Stunde und Endpunkt.
+         Nicht aufgenommen, weil dort nur langsam (AC) geladen wird: char.gy (Laternen-Lader), Urban Fox (Straßenrand),
+         ubitricity. Arnold Clark (Fuuse) ist ohne bekannten Pfad. GRIDSERVE, Fastned, Osprey folgen später.
 Rückfall: Alle übrigen Betreiber (u. a. Tesla, InstaVolt, GRIDSERVE) kommen aus OpenStreetMap (data/GB/osm.json,
          monatlich vom Europa-Workflow). Ein OSM-Standort fällt nur weg, wenn ein Feed-Standort desselben Betreibers
          in der Nähe liegt: An britischen Raststätten stehen oft mehrere Betreiber nebeneinander.
@@ -27,14 +30,20 @@ UA = 'gespann-lader.de/1.0 (info@gespann-lader.de)'
 MIN_KW = 50
 VAT = 20.0
 SMART = 'https://info.smartcharging.uk/public_feed/locations/'
-# id: (Name, Standorte-URL, Tarife-URL, Seitenart, Seitengröße, Pause zwischen Abrufen in s)
+ECO = 'https://open-chargepoints.com/api/ocpi/cpo/2.2.1/'
+# id: (Name, Standorte-URL, Tarife-URL, Seitenart, Seitengröße, Pause zwischen Abrufen in s, Schlüssel-Variable)
 FEEDS = {
-    'cps': ('ChargePlace Scotland', SMART + '2463', SMART + '2463/tariffs', 'offset', 500, 1.0),
-    'evolt': ('Evolt', SMART + '3666', SMART + '3666/tariffs', 'offset', 500, 1.0),
-    'pogo': ('PoGo Charge', SMART + '4009', SMART + '4009/tariffs', 'offset', 500, 1.0),
-    'geniepoint': ('GeniePoint', 'https://opendata.geniepoint.co.uk/locations', 'https://opendata.geniepoint.co.uk/tariffs', 'none', 0, 1.0),
-    'monta': ('Monta', 'https://public-api.monta.com/api/v1/open-data/locations', '', 'cursor', 500, 1.0),
+    'cps': ('ChargePlace Scotland', SMART + '2463', SMART + '2463/tariffs', 'offset', 500, 1.0, ''),
+    'evolt': ('Evolt', SMART + '3666', SMART + '3666/tariffs', 'offset', 500, 1.0, ''),
+    'pogo': ('PoGo Charge', SMART + '4009', SMART + '4009/tariffs', 'offset', 500, 1.0, ''),
+    'geniepoint': ('GeniePoint', 'https://opendata.geniepoint.co.uk/locations', 'https://opendata.geniepoint.co.uk/tariffs', 'none', 0, 1.0, ''),
+    'monta': ('Monta', 'https://public-api.monta.com/api/v1/open-data/locations', '', 'cursor', 500, 1.0, ''),
 }
+for _id, _name in (('bppulse', 'BP Pulse'), ('shell', 'Shell Recharge'), ('ionity', 'IONITY'), ('allego', 'Allego'),
+                   ('blink', 'Blink'), ('evyve', 'EVYVE'), ('sourceev', 'Source EV'), ('chargepoint', 'ChargePoint')):
+    # Schrägstrich am Ende: ohne ihn antwortet Eco-Movement mit einer Umleitung (307)
+    FEEDS[_id] = (_name, ECO + 'locations/', ECO + 'tariffs/', 'link', 1000, 5.0, 'KEY_' + _id.upper())
+PLATFORMS = {'monta', 'chargepoint'}   # Plattformen mit vielen Betreibern: kein vollständiges Netz eines Betreibers
 MAX_PAGES = 400
 # Feeds, die GitHub-Server zeitweise sperren (GeniePoint: HTTP 403): Der letzte erfolgreiche Abruf liegt in
 # tools/cache/gb und springt ein, damit die Standortzahl nicht von Woche zu Woche schwankt.
@@ -48,17 +57,25 @@ PAY_CAPS = {'CREDIT_CARD_PAYABLE', 'DEBIT_CARD_PAYABLE', 'CONTACTLESS_CARD_SUPPO
 
 # ---------------------------------------------------------------- Abruf
 
-def get(url):
-    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json', 'Accept-Encoding': 'gzip'})
+def get(url, key=''):
+    """JSON und Kopfzeilen einer Seite; key = Token für Eco-Movement (Authorization: Token …)."""
+    h = {'User-Agent': UA, 'Accept': 'application/json', 'Accept-Encoding': 'gzip'}
+    if key:
+        h['Authorization'] = 'Token ' + key
+    req = urllib.request.Request(url, headers=h)
     for attempt in range(4):
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
                 b = r.read()
-            return json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b)
+                hdr = r.headers
+            return json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b), hdr
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
                 raise
-            time.sleep(int(e.headers.get('Retry-After') or 0) or 30 * (attempt + 1))
+            wait = int(e.headers.get('Retry-After') or 0) or 30 * (attempt + 1)
+            if wait > 900:
+                raise           # Stundenkontingent verbraucht: nicht den ganzen Lauf aufhalten
+            time.sleep(wait)
         except (urllib.error.URLError, TimeoutError):
             if attempt == 3:
                 raise
@@ -74,8 +91,8 @@ def items(d):
     return x if isinstance(x, list) else []
 
 
-def fetch_all(url, paging, size, pause):
-    out, page, after = [], 0, None
+def fetch_all(url, paging, size, pause, key=''):
+    out, page, after, nxt = [], 0, None, None
     while page < MAX_PAGES:
         if page:
             time.sleep(pause)
@@ -83,9 +100,11 @@ def fetch_all(url, paging, size, pause):
             u = url + ('&' if '?' in url else '?') + 'offset=%d&limit=%d' % (len(out), size)
         elif paging == 'cursor':
             u = url + '?per_page=%d' % size + ('&after=%s' % after if after else '')
+        elif paging == 'link':
+            u = nxt or url + '?offset=0&limit=%d' % size
         else:
             u = url
-        d = get(u)
+        d, hdr = get(u, key)
         got = items(d)
         out += got
         page += 1
@@ -100,6 +119,11 @@ def fetch_all(url, paging, size, pause):
             if not pg.get('has_more') or not pg.get('after'):
                 break
             after = pg['after']
+        if paging == 'link':
+            m = re.search(r'<([^>]+)>\s*;\s*rel="?next"?', hdr.get('Link') or '')
+            if not m:
+                break
+            nxt = urllib.parse.urljoin(u, m.group(1))
     if page >= MAX_PAGES:
         print('::warning::%s: mehr als %d Seiten, Rest nicht geladen' % (url, MAX_PAGES))
     return out
@@ -140,9 +164,9 @@ def cache_get(fid, kind, name):
     return c['data']
 
 
-def load_feed(fid, name, url, paging, size, pause, kind):
+def load_feed(fid, name, url, paging, size, pause, kind, key=''):
     try:
-        data = fetch_all(url, paging, size, pause)
+        data = fetch_all(url, paging, size, pause, key)
     except Exception as e:  # ein ausgefallener Betreiber soll die übrigen nicht aufhalten
         print('::warning::%s: %s nicht geladen (%s)' % (name, 'Standorte' if kind == 'loc' else 'Tarife', e))
         return cache_get(fid, kind, name)
@@ -154,15 +178,19 @@ def load_feed(fid, name, url, paging, size, pause, kind):
 def fetch(d):
     os.makedirs(d, exist_ok=True)
     ok = 0
-    for fid, (name, loc_url, tar_url, paging, size, pause) in FEEDS.items():
-        locs = load_feed(fid, name, loc_url, paging, size, pause, 'loc')
+    for fid, (name, loc_url, tar_url, paging, size, pause, key_env) in FEEDS.items():
+        key = os.environ.get(key_env, '').strip() if key_env else ''
+        if key_env and not key:
+            print('%s: kein Schlüssel (%s), übersprungen' % (name, key_env))
+            continue
+        locs = load_feed(fid, name, loc_url, paging, size, pause, 'loc', key)
         if not locs:
             continue
         json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
         print(name, 'Standorte', len(locs))
         ok += 1
         if tar_url:
-            tars = load_feed(fid, name, tar_url, paging, size, pause, 'tar')
+            tars = load_feed(fid, name, tar_url, paging, size, pause, 'tar', key)
             if tars:
                 json.dump(tars, open(os.path.join(d, fid + '.tar.json'), 'w', encoding='utf-8'))
                 print(name, 'Tarife', len(tars))
@@ -233,13 +261,41 @@ def party(o):
     return clean((o or {}).get('name'))
 
 
-def operator(loc, feed_name):
-    """Betreibername; Plattformen (Monta) nennen sich oft selbst – dann den eigentlichen Betreiber nehmen."""
-    names = [party(loc.get(k)) for k in ('sub_operator', 'owner', 'operator')]
-    names = [n for n in names if n and not re.search(r'\bmonta\b|smart ?charging', n, re.I)]
-    op = names[0] if names else feed_name
-    op = re.sub(r'\s+(ltd\.?|limited|plc|aps|gmbh)$', '', op, flags=re.I)
+# Schreibweisen eines Betreibers (Feeds und OSM) → Schlüssel und einheitlicher Name auf der Karte
+ALIAS = [(re.compile(r'genie', re.I), 'geniepoint', 'GeniePoint'),
+         (re.compile(r'chargeplace|\bcps\b', re.I), 'cps', 'ChargePlace Scotland'),
+         (re.compile(r'e\.?\s?volt|swarco', re.I), 'evolt', 'Evolt'),
+         (re.compile(r'\bpogo', re.I), 'pogo', 'PoGo Charge'),
+         (re.compile(r'\bbp\b|bp ?pulse|^pulse$|chargemaster|polar', re.I), 'bppulse', 'BP Pulse'),
+         (re.compile(r'shell', re.I), 'shell', 'Shell Recharge'),
+         (re.compile(r'ionity', re.I), 'ionity', 'IONITY'),
+         (re.compile(r'allego', re.I), 'allego', 'Allego'),
+         (re.compile(r'blink|electric ?blue|\beb charging', re.I), 'blink', 'Blink'),
+         (re.compile(r'evyve', re.I), 'evyve', 'EVYVE'),
+         (re.compile(r'source ?ev', re.I), 'sourceev', 'Source EV')]
+
+
+def opkey(op):
+    for rx, k, _ in ALIAS:
+        if rx.search(op or ''):
+            return k
+    return re.sub(r'[^a-z0-9]', '', (op or '').lower())
+
+
+def canon(op):
+    for rx, _, name in ALIAS:
+        if rx.search(op or ''):
+            return name
     return op
+
+
+def operator(loc, feed_name):
+    """Betreibername; Plattformen (Monta, ChargePoint) nennen sich oft selbst – dann den eigentlichen Betreiber nehmen."""
+    names = [party(loc.get(k)) for k in ('operator', 'sub_operator', 'owner')]
+    names = [n for n in names if n and not re.search(r'\bmonta\b|smart ?charging|redacted|^chargepoint', n, re.I)]
+    op = names[0] if names else feed_name
+    op = re.sub(r'\s+(ltd\.?|limited|plc|aps|gmbh|uk)$', '', op, flags=re.I)
+    return canon(op)
 
 
 cand, stats = [], collections.Counter()
@@ -326,22 +382,17 @@ if not cand:
 STAND = time.strftime('%Y-%m-%d')  # Tag des Abrufs (die Feeds sind Livedaten)
 print('EUR/GBP', EUR_GBP, '· Feed-Kandidaten', len(cand), dict(stats))
 
+# Betreiber mit eigenem Feed (z. B. EVYVE) nicht zusätzlich über eine Plattform (Monta) zählen
+OWN = {opkey(FEEDS[f][0]) for f in FEEDS if f not in PLATFORMS and stats.get(FEEDS[f][0])}
+n0 = len(cand)
+cand = [c for c in cand if not (c['feed'] in PLATFORMS and opkey(c['op']) in OWN)]
+if len(cand) < n0:
+    print('Plattform-Einträge von Betreibern mit eigenem Feed entfernt:', n0 - len(cand))
 sites = cluster(cand)
 motorway(sites, 'GBR')
 
 
 # ---------------------------------------------------------------- OSM-Rückfall nur je Betreiber
-
-ALIAS = [(re.compile(r'genie', re.I), 'geniepoint'), (re.compile(r'chargeplace|\bcps\b', re.I), 'cps'),
-         (re.compile(r'e\.?\s?volt|swarco', re.I), 'evolt'), (re.compile(r'\bpogo', re.I), 'pogo')]
-
-
-def opkey(op):
-    for rx, k in ALIAS:
-        if rx.search(op or ''):
-            return k
-    return re.sub(r'[^a-z0-9]', '', (op or '').lower())
-
 
 def same_op(osm_op, site):
     """OSM-Standort durch den Feed-Standort ersetzt? Nur bei gleichem Betreiber; OSM ohne Betreiber nur ganz nah."""
@@ -353,8 +404,10 @@ def same_op(osm_op, site):
 
 # Betreiber mit eigenem Feed müssen dort alle öffentlichen Ladepunkte melden: Ihre OSM-Standorte ohne Gegenstück im Feed
 # sind meist abgebaut (GeniePoint hat z. B. viele Standorte aufgegeben) und fallen ganz weg.
-FULL = {opkey(FEEDS[f][0]) for f in FEEDS if f != 'monta' and stats.get(FEEDS[f][0])}
+FULL = OWN
 extra = [e for e in osm_fallback('GB', sites, match=same_op) if opkey(e['op']) not in FULL]
+for e in extra:
+    e['op'] = canon(e['op'])   # „bp pulse“, „BP“, „Pulse“ … auf der Karte als ein Betreiber
 print('OSM-Ergänzung ohne Betreiber mit eigenem Feed:', len(extra))
 write('GB', sites + extra, STAND, 'pcpr',
       'Offene Betreiberdaten nach den Public Charge Point Regulations 2023, Open Government Licence v3.0 '
