@@ -54,6 +54,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Die ganze App: eine WebView, die immer die Live-Website https://gespann-lader.de lädt.
@@ -291,6 +293,10 @@ class MainActivity : ComponentActivity() {
             else -> Intent(Intent.ACTION_VIEW, uri)
         }
         try {
+            // geo: („Navi-App“ in der Stationsansicht): immer die Auswahl zeigen, auch wenn Google Maps Standard ist
+            if (intent != null && uri.scheme.equals("geo", ignoreCase = true)) {
+                startActivity(Intent.createChooser(intent, getString(R.string.nav_chooser))); return
+            }
             if (intent != null) { startActivity(intent); return }
         } catch (e: ActivityNotFoundException) { /* unten: Ersatzadresse oder Hinweis */ }
         val fallback = intent?.getStringExtra("browser_fallback_url")?.toUri()
@@ -345,7 +351,19 @@ class MainActivity : ComponentActivity() {
 
     private fun shareFromWeb(json: String?) {
         val o = try { JSONObject(json ?: return) } catch (e: Exception) { return }
-        val body = listOf(o.optString("text"), o.optString("url")).filter { it.isNotBlank() }.joinToString("\n")
+        val url = o.optString("url")
+        // Position der Station: von der Website (lat/lon), sonst aus dem Stations-Link #s=DE-49.3657_11.2074
+        var lat = o.optDouble("lat", Double.NaN)
+        var lon = o.optDouble("lon", Double.NaN)
+        if (lat.isNaN() || lon.isNaN()) STATION_KEY.find(url)?.let {
+            lat = it.groupValues[1].toDoubleOrNull() ?: Double.NaN
+            lon = it.groupValues[2].toDoubleOrNull() ?: Double.NaN
+        }
+        val hasPos = !lat.isNaN() && !lon.isNaN() && abs(lat) <= 90 && abs(lon) <= 180
+        val coords = if (hasPos) String.format(Locale.US, "%.5f,%.5f", lat, lon) else ""
+        // Google-Maps-Link zuletzt: Apps wie ABRP lesen ihn, WhatsApp zeigt weiter die Vorschau des Stations-Links
+        val maps = if (hasPos) "https://www.google.com/maps/search/?api=1&query=$coords" else ""
+        val body = listOf(o.optString("text"), url, maps).filter { it.isNotBlank() }.joinToString("\n")
         if (body.isBlank()) return
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
         o.optString("title").takeIf { it.isNotBlank() }?.let { send.putExtra(Intent.EXTRA_SUBJECT, it) }
@@ -749,6 +767,9 @@ class MainActivity : ComponentActivity() {
         private val LINK = Regex("""https?://(www\.)?gespann-lader\.de[^\s"'<>]*""", RegexOption.IGNORE_CASE)
 
         /** Anmeldecode: 6–10 Ziffern, auch mit Leerzeichen/Bindestrich dazwischen (z. B. „123 456“). */
+        /** Stations-Link #s=DE-49.3657_11.2074 (Länderkürzel, Breite, Länge). */
+        private val STATION_KEY = Regex("""#s=[A-Z]{2}-(-?\d{1,2}(?:\.\d+)?)_(-?\d{1,3}(?:\.\d+)?)""")
+
         private val CODE = Regex("""(?<!\d)(\d(?:[ -]?\d){5,9})(?!\d)""")
 
         /**
@@ -763,7 +784,8 @@ class MainActivity : ComponentActivity() {
                 var share = function (d) {
                   d = d || {};
                   try {
-                    GLNative.postMessage(JSON.stringify({ title: String(d.title || ''), text: String(d.text || ''), url: String(d.url || '') }));
+                    GLNative.postMessage(JSON.stringify({ title: String(d.title || ''), text: String(d.text || ''), url: String(d.url || ''),
+                      lat: typeof d.lat === 'number' ? d.lat : null, lon: typeof d.lon === 'number' ? d.lon : null, name: String(d.name || '') }));
                     return Promise.resolve();
                   } catch (e) { return Promise.reject(e); }
                 };

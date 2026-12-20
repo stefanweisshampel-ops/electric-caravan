@@ -38,6 +38,7 @@ Ab 11.0 gibt es noch keinen Namen: vorher hier und im Workflow ergänzen.
 ## Bisherige Versionen
 | Version | Datum | Inhalt |
 |---|---|---|
+| 2.5.1 | 20.12.2026 | Knopf „Navi-App“ (geo:-Link mit Auswahl der Navi-Apps), Google-Maps-Link beim Teilen einer Station |
 | 2.5 | 18.12.2026 | R8 an (Google-Play-Vorgabe): Code verkleinert und verschleiert, Download unter 1 MB |
 | 2.4 | 17.12.2026 | Erste Version für Google Play; braucht jetzt Android 7 oder neuer |
 | 2.3 | 17.12.2026 | Neue Bewertungsstufe türkis (rangieren nötig) im Widget, mit Schalter „Ich rangiere sicher mit Anhänger“ |

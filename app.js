@@ -81,8 +81,10 @@
   }
 
   // ---------- state ----------
-  const DEFAULTS = { minKw: 100, hide: '', hideTruck: true, mw: false, term: false, rest: false, op: '', maxPrice: 0.62, hideUnknown: false, adac: true, motion: false, enbwm: false };
-  const F = Object.assign({}, DEFAULTS, store('gl-filter-v4') || {});
+  const DEFAULTS = { minKw: 100, hide: '', hideTruck: true, mw: false, term: false, rest: false, op: '', maxPrice: null, hideUnknown: false, adac: true, motion: false, enbwm: false };
+  // v5: Preisfilter standardmäßig aus (neue Nutzer vermissten sonst IONITY & Co.). Aus v4 wird 0,62 € (der alte
+  // Standard, ließ sich nicht bewusst wählen) zu „egal“, andere Preisgrenzen bleiben.
+  const F = Object.assign({}, DEFAULTS, store('gl-filter-v5') || (() => { const o = store('gl-filter-v4'); if (o && o.maxPrice === 0.62) o.maxPrice = null; return o; })() || {});
   // Bewertungsfilter: früher ein Auswahlknopf (stat), jetzt einzeln ausblendbare Farben (hide)
   const ST_KEYS = ['ja', 'rangieren', 'eng', 'nein', 'ungeeignet', 'open'];
   const ST_LABEL = { ja: L('Durchfahrt', 'Drive-through'), rangieren: L('Ohne Abkoppeln, rangieren', 'No unhitching, manoeuvring'), eng: L('Nur wenn wenig los', 'Only when quiet'), nein: L('Abkoppeln', 'Unhitch'), ungeeignet: L('Ungeeignet für Gespanne', 'Unsuitable for trailers'), open: L('Noch nicht bewertet', 'Not rated yet') };
@@ -1127,6 +1129,9 @@
   }
   // Station teilen (z. B. in WhatsApp-Gruppen): Link öffnet die Karte direkt bei dieser Station
   const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
+  // Koordinaten ohne Länderpräfix (die Stations-ID „DE-49.3…“ lesen Navi-Apps wie OsmAnd sonst als −49.3)
+  const shareCoords = (s) => s.lat.toFixed(5) + ', ' + s.lon.toFixed(5);
+  const shareFull = (s) => shareText(s) + '\n' + L('Koordinaten: ', 'Coordinates: ') + shareCoords(s);
   function shareText(s) {
     const st = statusOf(s);
     const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : truckPkw(s) ? L('Lkw-Ladepark mit langen Stellplätzen, wahrscheinlich ohne Abkoppeln, aber mit Rangieren', 'truck charging park with long bays, probably no unhitching, but manoeuvring needed') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
@@ -1327,8 +1332,8 @@
     $('#back').addEventListener('click', closeDetail);
     setTimeout(() => {
       const b1 = $('#share'), b2 = $('#sharecopy');
-      if (b1) b1.onclick = () => navigator.share({ title: 'Gespann-Lader', text: shareText(s), url: shareUrl(s) }).catch(() => {});
-      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareText(s) + ' ' + shareUrl(s)).then(() => toast(L('Link kopiert – einfach in die Gruppe einfügen.', 'Link copied – just paste it into the group.'))); } catch (e) { prompt(L('Link kopieren:', 'Copy link:'), shareUrl(s)); } };
+      if (b1) b1.onclick = () => navigator.share({ title: 'Gespann-Lader', text: shareFull(s), url: shareUrl(s), lat: s.lat, lon: s.lon, name: s.name || s.op }).catch(() => {});
+      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareFull(s) + '\n' + shareUrl(s)).then(() => toast(L('Link kopiert – einfach in die Gruppe einfügen.', 'Link copied – just paste it into the group.'))); } catch (e) { prompt(L('Link kopieren:', 'Copy link:'), shareUrl(s)); } };
     }, 0);
     const chips = [];
     if (s.atPh && !s.atTried) { s.atTried = true; atFetch(s.lat, s.lon, true).then((ok) => { if (detail === s && s.atPh) { s.atNoData = true; renderDetail(); } }); }
@@ -1348,10 +1353,13 @@
     const links = [
       ['https://www.google.com/maps/@?api=1&map_action=map&center=' + ll + '&zoom=19&basemap=satellite', ICON.sat, L('Luftbild Google', 'Aerial Google')],
       ['https://maps.apple.com/?ll=' + ll + '&z=19&t=k', ICON.sat, L('Luftbild Apple', 'Aerial Apple')],
+    ].concat(IS_APP ? [  // Android-App: nur ein Navi-Knopf (geo:, Auswahl aller Navi-Apps); Street View geht aus dem Luftbild
+      ['geo:' + ll + '?q=' + ll + '(' + encodeURIComponent((s.name || s.op || '').replace(/[()]/g, ' ')) + ')', ICON.nav, L('Navi-App', 'Nav app')],
+    ] : [
       ['https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + ll, ICON.sv, 'Street View'],
       ['https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=driving', ICON.nav, L('Navi Google', 'Route Google')],
       ['https://maps.apple.com/?daddr=' + ll + '&dirflg=d', ICON.nav, L('Navi Apple', 'Route Apple')],
-    ].map(([h, ic, t]) => '<a href="' + h + '" target="_blank" rel="noopener">' + ic + '<span>' + t + '</span></a>').join('');
+    ]).map(([h, ic, t]) => '<a href="' + h + '" target="_blank" rel="noopener">' + ic + '<span>' + t + '</span></a>').join('');
     body.innerHTML = '<div class="det">' +
       '<h3>' + esc(s.name || s.op) + '</h3>' +
       (s.name ? '<div class="op">' + esc(s.op) + '</div>' : '') +
@@ -1363,7 +1371,7 @@
       '<div class="chips">' + chips.join('') + '</div>' +
       '<div class="links">' + links + '</div>' +
       '<div class="sharebar">' + (navigator.share ? '<button type="button" class="sharebtn" id="share">' + ICON.share + L(' Station teilen', ' Share station') + '</button>'
-        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareText(s) + '\n' + shareUrl(s)) + '">' + ICON.share + L(' Per WhatsApp teilen', ' Share via WhatsApp') + '</a><button type="button" class="sharebtn alt" id="sharecopy">' + L('Link kopieren', 'Copy link') + '</button>') + '</div>' +
+        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareFull(s) + '\n' + shareUrl(s)) + '">' + ICON.share + L(' Per WhatsApp teilen', ' Share via WhatsApp') + '</a><button type="button" class="sharebtn alt" id="sharecopy">' + L('Link kopieren', 'Copy link') + '</button>') + '</div>' +
       '<div class="sec"><h4>' + L('Mit Gespann – Bewertungen', 'With a trailer – ratings') + '</h4>' + communityHtml(s) +
       (s.opInfo ? '<div class="note opok"><b>' + L('Durchfahrt laut Betreiber.', 'Drive-through according to the operator.') + '</b> ' + esc(s.opInfo.hinweis || '') + L(' Quelle: ', ' Source: ') + srcLink(s.opInfo) + '. ' +
         (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Noch von niemandem aus der Community bestätigt.', 'Not yet confirmed by anyone from the community.')) + '</div>'
@@ -1501,7 +1509,7 @@
     filterChanged();
     toast(h.size === ST_KEYS.length ? L('Alle Farben ausgeblendet. Antippen blendet sie wieder ein.', 'All colours hidden. Tap to show them again.') : ST_LABEL[k] + (off ? L(': ausgeblendet', ': hidden') : L(': wieder sichtbar', ': visible again')));
   }
-  function filterChanged() { store('gl-filter-v4', F); syncFilterUi(); refreshAll(); atLoad(); }
+  function filterChanged() { store('gl-filter-v5', F); syncFilterUi(); refreshAll(); atLoad(); }
   $('#fkw').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { F.minKw = +b.dataset.v; filterChanged(); } });
   $('#fstat').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) toggleStat(b.dataset.k); });
   // Nur in der Android-App: Legende einklappbar (verdeckt auf dem Handy viel Karte), ohne gespeicherte Wahl eingeklappt.
