@@ -20,7 +20,7 @@ on:
       version:
         description: 'Versionsnummer: kleine Änderung 2.5.1 → 2.5.2, neue Funktion 2.6 (Regeln: android/RELEASES.md)'
         required: true
-        default: '2.5.1'   # nächste kleine Änderung; nach jedem Release hochzählen (meist nur die letzte Stelle)
+        default: '2.5.2'   # nächste kleine Änderung; nach jedem Release hochzählen (meist nur die letzte Stelle)
 
 permissions:
   contents: write
