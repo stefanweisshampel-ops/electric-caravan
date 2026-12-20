@@ -107,13 +107,16 @@ def motorway(sites, iso3):
 FIELDS = ['lat', 'lon', 'op', 'name', 'addr', 'extra', 'kw', 'n', 'flags', 'hours', 'since', 'mw', 'A', 'pr', 'src']
 
 
-def osm_fallback(cc, sites, dist_km=0.3):
+def osm_fallback(cc, sites, dist_km=0.3, match=None):
     """Standorte aus OpenStreetMap (data/<CC>/osm.json, monatlich vom Europa-Workflow), die im Register fehlen
-    (kein Registerstandort in dist_km), als Ergänzung mit Quelle 'osm' – z. B. Tesla oder neue Betreiber."""
+    (kein Registerstandort in dist_km), als Ergänzung mit Quelle 'osm' – z. B. Tesla oder neue Betreiber.
+    match(osm_betreiber, registerstandort): Nur passende Registerstandorte ersetzen den OSM-Standort (für Länder,
+    deren Daten nur einen Teil der Betreiber abdecken, z. B. GB). 'near' heißt: nur bis 80 m."""
     p = os.path.join(HERE, '..', 'data', cc, 'osm.json')
     if not os.path.exists(p):
         return []
     d = json.load(open(p, encoding='utf-8'))
+    ops = d['ops']
     grid = collections.defaultdict(list)
     for s in sites:
         grid[(round(s['lat'] / 0.01), round(s['lon'] / 0.01))].append(s)
@@ -123,8 +126,16 @@ def osm_fallback(cc, sites, dist_km=0.3):
         if fl & 32:
             continue                    # Lkw-Parks nur aus dem Register
         gy, gx = round(r[0] / 0.01), round(r[1] / 0.01)
-        if any(km(r[0], r[1], s['lat'], s['lon']) <= dist_km
-               for dy in (-1, 0, 1) for dx in (-1, 0, 1) for s in grid.get((gy + dy, gx + dx), [])):
+        covered = False
+        for s in (s for dy in (-1, 0, 1) for dx in (-1, 0, 1) for s in grid.get((gy + dy, gx + dx), [])):
+            dist = km(r[0], r[1], s['lat'], s['lon'])
+            if dist > dist_km:
+                continue
+            m = True if match is None else match(ops[r[2]], s)
+            if m is True or (m == 'near' and dist <= 0.08):
+                covered = True
+                break
+        if covered:
             continue
         extra.append({'lat': r[0], 'lon': r[1], 'op': d['ops'][r[2]], 'name': r[3], 'addr': r[4], 'kw': r[6], 'n': r[7],
                       'ccs': bool(fl & 1), 'cha': bool(fl & 2), 'mcs': bool(fl & 4), 'term': bool(fl & 8),
@@ -135,9 +146,9 @@ def osm_fallback(cc, sites, dist_km=0.3):
     return extra
 
 
-def write(cc, sites, stand, src, license_txt, extra=None, fallback=True):
+def write(cc, sites, stand, src, license_txt, extra=None, fallback=True, match=None):
     if fallback:
-        sites = sites + osm_fallback(cc, sites)
+        sites = sites + osm_fallback(cc, sites, match=match)
     out = os.path.join(HERE, '..', 'data', cc)
     os.makedirs(out, exist_ok=True)
     opsl = sorted({s['op'] for s in sites})
