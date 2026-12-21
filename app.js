@@ -1129,13 +1129,19 @@
   }
   // Station teilen (z. B. in WhatsApp-Gruppen): Link öffnet die Karte direkt bei dieser Station
   const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
-  // Koordinaten ohne Länderpräfix (die Stations-ID „DE-49.3…“ lesen Navi-Apps wie OsmAnd sonst als −49.3)
-  const shareCoords = (s) => s.lat.toFixed(5) + ', ' + s.lon.toFixed(5);
-  const shareFull = (s) => shareText(s) + '\n' + L('Koordinaten: ', 'Coordinates: ') + shareCoords(s);
-  function shareText(s) {
-    const st = statusOf(s);
-    const what = st ? STATUS_TXT[st] + (nRatings(s.st) > 1 ? ' (' + nRatings(s.st) + L(' Bewertungen)', ' ratings)') : '') : opTrailer(s) ? L('Durchfahrt laut Betreiber', 'drive-through according to operator') : truckPkw(s) ? L('Lkw-Ladepark mit langen Stellplätzen, wahrscheinlich ohne Abkoppeln, aber mit Rangieren', 'truck charging park with long bays, probably no unhitching, but manoeuvring needed') : L('noch nicht bewertet – warst du schon da?', 'not rated yet – have you been there?');
-    return L('Mit Anhänger laden: ', 'Charging with a trailer: ') + (s.name || s.op) + (s.city && !s.atPh ? ', ' + s.city : '') + ' – ' + what;
+  // Teilen ist für Menschen: Stationsname, Bewertung (falls vorhanden) und unser Link. Weitere Ortsangaben (Koordinaten, fremde Links) verwirren
+  // Navi-Apps wie OsmAnd; zum Navigieren gibt es navUrl.
+  const shareName = (s) => s.name || s.op + (s.city && !s.atPh ? ', ' + s.city : '');
+  const shareText = (s) => shareName(s) + (statusOf(s) ? '\n' + L('Laden mit Anhänger: ', 'Charging with a trailer: ') + STATUS_TXT[statusOf(s)] : '');
+  const shareFull = (s) => shareText(s) + '\n' + shareUrl(s);
+  // Navigieren ist für Apps: genau eine Ortsangabe, Dezimalgrad mit Punkt, 5 Nachkommastellen (nie Grad/Minuten/Sekunden)
+  const navPos = (s) => s.lat.toFixed(5) + ',' + s.lon.toFixed(5);
+  const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function navUrl(s) {
+    const pos = navPos(s), name = encodeURIComponent((s.name || s.op || '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim());
+    if (IS_APP) return 'geo:' + pos + '?q=' + pos + '(' + name + ')';  // die App zeigt dazu die Auswahl „Navigieren mit“ (NavLinks.kt)
+    if (IS_IOS) return 'https://maps.apple.com/?ll=' + pos + '&q=' + name;
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + pos;
   }
   function applyHash() {
     let h = '';
@@ -1333,8 +1339,9 @@
     $('#back').addEventListener('click', closeDetail);
     setTimeout(() => {
       const b1 = $('#share'), b2 = $('#sharecopy');
-      if (b1) b1.onclick = () => navigator.share({ title: 'Gespann-Lader', text: shareFull(s), url: shareUrl(s), lat: s.lat, lon: s.lon, name: s.name || s.op }).catch(() => {});
-      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareFull(s) + '\n' + shareUrl(s)).then(() => toast(L('Link kopiert – einfach in die Gruppe einfügen.', 'Link copied – just paste it into the group.'))); } catch (e) { prompt(L('Link kopieren:', 'Copy link:'), shareUrl(s)); } };
+      if (b1) b1.onclick = () => navigator.share(IS_APP ? { title: 'Gespann-Lader', text: shareFull(s) }  // Link im Text: App 2.5.1 hängt sonst einen Google-Link an
+        : { title: 'Gespann-Lader', text: shareText(s), url: shareUrl(s) }).catch(() => {});
+      if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareFull(s)).then(() => toast(L('Link kopiert – einfach in die Gruppe einfügen.', 'Link copied – just paste it into the group.'))); } catch (e) { prompt(L('Link kopieren:', 'Copy link:'), shareUrl(s)); } };
     }, 0);
     const chips = [];
     if (s.atPh && !s.atTried) { s.atTried = true; atFetch(s.lat, s.lon, true).then((ok) => { if (detail === s && s.atPh) { s.atNoData = true; renderDetail(); } }); }
@@ -1350,16 +1357,14 @@
     if (s.tnear) chips.push('<span class="chip hint">' + L('Lkw-Ladepark nebenan', 'Truck charging park next door') + '</span>');
     if (s.at) atLimits((s.at.raw.points || []).filter((p) => (p.electricityType || []).includes('DC'))).forEach((t) => chips.push('<span class="chip hint">' + esc(t) + '</span>'));
     if (s.since) chips.push('<span class="chip">' + L('seit ', 'since ') + esc(s.since.slice(0, 7).split('-').reverse().join('/')) + '</span>');
-    const ll = s.lat + ',' + s.lon;
+    const ll = navPos(s);
     const links = [
       ['https://www.google.com/maps/@?api=1&map_action=map&center=' + ll + '&zoom=19&basemap=satellite', ICON.sat, L('Luftbild Google', 'Aerial Google')],
       ['https://maps.apple.com/?ll=' + ll + '&z=19&t=k', ICON.sat, L('Luftbild Apple', 'Aerial Apple')],
-    ].concat(IS_APP ? [  // Android-App: nur ein Navi-Knopf (geo:, Auswahl aller Navi-Apps); Street View geht aus dem Luftbild
-      ['geo:' + ll + '?q=' + ll + '(' + encodeURIComponent((s.name || s.op || '').replace(/[()]/g, ' ')) + ')', ICON.nav, L('Navi-App', 'Nav app')],
-    ] : [
+    ].concat(IS_APP ? [] : [  // Android-App: Street View geht aus dem Luftbild
       ['https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' + ll, ICON.sv, 'Street View'],
-      ['https://www.google.com/maps/dir/?api=1&destination=' + ll + '&travelmode=driving', ICON.nav, L('Navi Google', 'Route Google')],
-      ['https://maps.apple.com/?daddr=' + ll + '&dirflg=d', ICON.nav, L('Navi Apple', 'Route Apple')],
+    ], [
+      [navUrl(s), ICON.nav, L('Navigieren', 'Navigate')],
     ]).map(([h, ic, t]) => '<a href="' + h + '" target="_blank" rel="noopener">' + ic + '<span>' + t + '</span></a>').join('');
     body.innerHTML = '<div class="det">' +
       '<h3>' + esc(s.name || s.op) + '</h3>' +
@@ -1372,7 +1377,7 @@
       '<div class="chips">' + chips.join('') + '</div>' +
       '<div class="links">' + links + '</div>' +
       '<div class="sharebar">' + (navigator.share ? '<button type="button" class="sharebtn" id="share">' + ICON.share + L(' Station teilen', ' Share station') + '</button>'
-        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareFull(s) + '\n' + shareUrl(s)) + '">' + ICON.share + L(' Per WhatsApp teilen', ' Share via WhatsApp') + '</a><button type="button" class="sharebtn alt" id="sharecopy">' + L('Link kopieren', 'Copy link') + '</button>') + '</div>' +
+        : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareFull(s)) + '">' + ICON.share + L(' Per WhatsApp teilen', ' Share via WhatsApp') + '</a><button type="button" class="sharebtn alt" id="sharecopy">' + L('Link kopieren', 'Copy link') + '</button>') + '</div>' +
       '<div class="sec"><h4>' + L('Mit Gespann – Bewertungen', 'With a trailer – ratings') + '</h4>' + communityHtml(s) +
       (s.opInfo ? '<div class="note opok"><b>' + L('Durchfahrt laut Betreiber.', 'Drive-through according to the operator.') + '</b> ' + esc(s.opInfo.hinweis || '') + L(' Quelle: ', ' Source: ') + srcLink(s.opInfo) + '. ' +
         (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Noch von niemandem aus der Community bestätigt.', 'Not yet confirmed by anyone from the community.')) + '</div>'

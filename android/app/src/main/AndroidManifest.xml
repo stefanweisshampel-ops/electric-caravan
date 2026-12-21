@@ -14,6 +14,18 @@
          kein Start nach dem Hochfahren. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
 
+    <!-- Auswahl „Navigieren mit“ (NavPicker): Ab Android 11 sieht die App andere Apps nur, wenn sie hier angibt, wonach sie sucht. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <!-- allowBackup=false: Anmeldung und Website-Daten nicht in Cloud-Backups kopieren. -->
     <application
         android:allowBackup="false"

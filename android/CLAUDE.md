@@ -8,12 +8,18 @@ und vor größeren Änderungen nachfragen.
 - Eine WebView zeigt immer die Live-Website `https://gespann-lader.de/?app=1`. Neuerungen der Website
   kommen ohne App-Update an. Die App hängt `GespannLaderApp/<version>` an den User-Agent.
 - Nativ kommt nur dazu: Standortabfrage (nur bei Nutzung), Teilen (`navigator.share` wird über
-  `GLNative` bereitgestellt, nur für gespann-lader.de; bei Stationen hängt die App einen Google-Maps-Link an; Knopf „Navi-App“
-  in der Stationsansicht = `geo:`-Link, die App zeigt dafür immer die Auswahl „Navigieren mit“. Zusatzeinträge im
-  Teilen-Menü (EXTRA_INITIAL_INTENTS) zeigt Android 16 nicht an, darum nicht verwenden), „Einfügen“ des Anmeldecodes
+  `GLNative` bereitgestellt, nur für gespann-lader.de), Auswahl „Navigieren mit“ (siehe unten), „Einfügen“ des Anmeldecodes
   (`window.glReadClipboard()`, gibt nur 6–10 Ziffern aus der Zwischenablage weiter, nur auf Knopfdruck), App-Links und „Mit Gespann-Lader öffnen“
   (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie,
   fremde Links öffnen außerhalb der App.
+- Teilen und Navigieren sind getrennt. **Teilen** (für Menschen): Stationsname, bei bewerteten Stationen eine Zeile mit der Bewertung, `#s=`-Link; die App hängt nichts an.
+  **Navigieren** (für Apps): genau eine Ortsangabe, Dezimalgrad mit Punkt, 5 Nachkommastellen, nie Grad/Minuten/Sekunden
+  (OsmAnd liest sonst Unsinn). Die Website schickt `geo:LAT,LNG?q=LAT,LNG(Name)`, die App zeigt eine eigene Liste
+  (`NavPicker.kt`, Formate in `NavLinks.kt`, Tests in `NavLinksTest.kt`): Apps mit `geo:` bekommen diesen Link; Karten- und
+  Auto-Apps, die nur Geteiltes annehmen (z. B. VW), nur den Google-Maps-Link `search`; „Andere App …“ = Teilen-Menü mit
+  demselben Link. Eigene Liste, weil Android 16 Zusatzeinträge (EXTRA_INITIAL_INTENTS) in seiner Auswahl nicht anzeigt.
+  Testmenü mit vier Formaten: langer Druck auf „Navigieren“, nur in Debug und im Play-AAB mit Häkchen „Testmenü“
+  (`BuildConfig.TEST_MENU`), nie in der GitHub-APK und nie in der Produktion.
 - Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen (siehe unten: ggf. auch türkisen) Lader vom letzten
   Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
   nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Standort nur bei App-Nutzung, über „Aktualisieren“
