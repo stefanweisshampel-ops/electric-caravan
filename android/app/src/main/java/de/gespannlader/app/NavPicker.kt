@@ -27,10 +27,10 @@ import java.text.Collator
  */
 object NavPicker {
 
-    /** Apps der Autohersteller (Anfang des Paketnamens). Gezeigt werden sie nur, wenn sie geteilten Text annehmen. */
+    /** Apps der Autohersteller und Garmin (Anfang des Paketnamens). Gezeigt werden sie nur, wenn sie geteilten Text annehmen. */
     private val CAR_APPS = listOf(
         "com.volkswagen.", "cz.skodaauto.", "com.cupra.", "com.seat.", "de.myaudi.", "com.porsche.", "de.bmw.",
-        "com.daimler.", "com.hyundai.", "com.kia.", "com.polestar.", "com.teslamotors.",
+        "com.daimler.", "com.hyundai.", "com.kia.", "com.polestar.", "com.teslamotors.", "com.garmin.",
     )
 
     private class Entry(val label: String, val icon: Drawable?, val intent: Intent)
@@ -62,6 +62,21 @@ object NavPicker {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    /**
+     * Für „Station teilen“: alle Ziele für [send], die ein Navi sein können. Sie werden dort ausgeblendet, weil sie den
+     * geteilten Text falsch lesen; sie stehen unter „Navigieren“. Messenger wie Threema öffnen auch geo:-Links,
+     * nehmen aber anders als Navi-Apps Bilder an und bleiben beim Teilen sichtbar.
+     */
+    fun navTargets(pm: PackageManager, send: Intent): List<ComponentName> {
+        val geo = packages(pm, view("geo:0,0?q=0,0"))
+        val messengers = packages(pm, Intent(Intent.ACTION_SEND).setType("image/jpeg"))
+        return allFor(pm, send).map { it.activityInfo }
+            .filter { isNavApp(it.applicationInfo) || (it.packageName in geo && it.packageName !in messengers) }
+            .map { ComponentName(it.packageName, it.name) }
+    }
+
+    private fun packages(pm: PackageManager, intent: Intent) = allFor(pm, intent).map { it.activityInfo.packageName }.toSet()
 
     /** Testmenü (nur mit BuildConfig.TEST_MENU): vier Formate, damit Tester melden können, was ihre Navi-App versteht. */
     fun showTestMenu(activity: Activity, target: NavLinks.Target) {
