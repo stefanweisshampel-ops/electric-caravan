@@ -19,6 +19,9 @@ object NavLinks {
         /** Für Apps, die nur geteilten Text annehmen */
         val search = "https://www.google.com/maps/search/?api=1&query=$pos"
 
+        /** Für „Andere App …“: nur die Koordinaten. OsmAnd liest sie richtig, aus geteilten Google-Links aber einen falschen Ort. */
+        val coordinates = pos.replace(",", ", ")
+
         // Nur für das Testmenü
         val geoPlain = "geo:$pos"
         val geoZero = "geo:0,0?q=$pos$label"

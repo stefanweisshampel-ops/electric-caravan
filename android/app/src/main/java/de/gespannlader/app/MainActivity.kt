@@ -366,10 +366,9 @@ class MainActivity : ComponentActivity() {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
         o.optString("title").takeIf { it.isNotBlank() }?.let { send.putExtra(Intent.EXTRA_SUBJECT, it) }
         val chooser = Intent.createChooser(send, getString(R.string.share_chooser))
-        // Die App selbst nicht als Ziel anbieten
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, MainActivity::class.java)))
-        }
+        // Die App selbst und alles, was ein Navi sein kann, nicht als Ziel anbieten (dafür gibt es „Navigieren“)
+        val hidden = NavPicker.navTargets(packageManager, send) + ComponentName(this, MainActivity::class.java)
+        chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, hidden.toTypedArray())
         startActivity(chooser)
     }
 

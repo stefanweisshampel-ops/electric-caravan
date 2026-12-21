@@ -22,14 +22,15 @@ import java.text.Collator
 /**
  * Auswahl „Navigieren mit“: Apps, die geo:-Links öffnen, und Karten-/Auto-Apps, die nur geteilten Text annehmen
  * (z. B. Volkswagen), in einer Liste. Jede App bekommt nur das Format, das sie versteht.
+ * „Andere App …“ teilt nur die Koordinaten, ohne Google-Link: Google Maps steht ohnehin oben in der Liste.
  * Eigene Liste statt Android-Auswahl, weil Android 16 dort keine Zusatzeinträge mehr anzeigt.
  */
 object NavPicker {
 
-    /** Apps der Autohersteller (Anfang des Paketnamens). Gezeigt werden sie nur, wenn sie geteilten Text annehmen. */
+    /** Apps der Autohersteller und Garmin (Anfang des Paketnamens). Gezeigt werden sie nur, wenn sie geteilten Text annehmen. */
     private val CAR_APPS = listOf(
         "com.volkswagen.", "cz.skodaauto.", "com.cupra.", "com.seat.", "de.myaudi.", "com.porsche.", "de.bmw.",
-        "com.daimler.", "com.hyundai.", "com.kia.", "com.polestar.", "com.teslamotors.",
+        "com.daimler.", "com.hyundai.", "com.kia.", "com.polestar.", "com.teslamotors.", "com.garmin.",
     )
 
     private class Entry(val label: String, val icon: Drawable?, val intent: Intent)
@@ -45,7 +46,14 @@ object NavPicker {
         val byName = Collator.getInstance()
         val apps = (geoApps.map { entry(pm, it, geo) } + shareApps.map { entry(pm, it, send) })
             .sortedWith { a, b -> byName.compare(a.label, b.label) }
-        val other = Entry(activity.getString(R.string.nav_other), activity.getDrawable(android.R.drawable.ic_menu_share), chooser(activity, send))
+        // Apps mit geo: dort ausblenden, sie bekommen oben das bessere Format
+        val coordinates = text(target.coordinates)
+        val hidden = allFor(pm, coordinates).filter { it.activityInfo.packageName in known }
+            .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+        val other = Entry(
+            activity.getString(R.string.nav_other), activity.getDrawable(android.R.drawable.ic_menu_share),
+            chooser(activity, coordinates, hidden),
+        )
         val entries = apps + other
 
         AlertDialog.Builder(activity)
@@ -54,6 +62,21 @@ object NavPicker {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
+
+    /**
+     * Für „Station teilen“: alle Ziele für [send], die ein Navi sein können. Sie werden dort ausgeblendet, weil sie den
+     * geteilten Text falsch lesen; sie stehen unter „Navigieren“. Messenger wie Threema öffnen auch geo:-Links,
+     * nehmen aber anders als Navi-Apps Bilder an und bleiben beim Teilen sichtbar.
+     */
+    fun navTargets(pm: PackageManager, send: Intent): List<ComponentName> {
+        val geo = packages(pm, view("geo:0,0?q=0,0"))
+        val messengers = packages(pm, Intent(Intent.ACTION_SEND).setType("image/jpeg"))
+        return allFor(pm, send).map { it.activityInfo }
+            .filter { isNavApp(it.applicationInfo) || (it.packageName in geo && it.packageName !in messengers) }
+            .map { ComponentName(it.packageName, it.name) }
+    }
+
+    private fun packages(pm: PackageManager, intent: Intent) = allFor(pm, intent).map { it.activityInfo.packageName }.toSet()
 
     /** Testmenü (nur mit BuildConfig.TEST_MENU): vier Formate, damit Tester melden können, was ihre Navi-App versteht. */
     fun showTestMenu(activity: Activity, target: NavLinks.Target) {
@@ -77,16 +100,19 @@ object NavPicker {
 
     private fun text(link: String) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
 
-    private fun chooser(activity: Activity, intent: Intent): Intent =
+    private fun chooser(activity: Activity, intent: Intent, hidden: List<ComponentName> = emptyList()): Intent =
         Intent.createChooser(intent, activity.getString(R.string.nav_chooser))
-            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(activity, MainActivity::class.java)))
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, (hidden + ComponentName(activity, MainActivity::class.java)).toTypedArray())
 
     /** Alle Apps für diese Absicht, jede nur einmal, ohne Gespann-Lader selbst (auch nicht die Testversion daneben). */
-    @Suppress("DEPRECATION")
     private fun appsFor(pm: PackageManager, intent: Intent): List<ResolveInfo> =
-        pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        allFor(pm, intent)
             .filter { it.activityInfo.exported && !it.activityInfo.packageName.startsWith("de.gespannlader.app") }
             .distinctBy { it.activityInfo.packageName }
+
+    @Suppress("DEPRECATION")
+    private fun allFor(pm: PackageManager, intent: Intent): List<ResolveInfo> =
+        pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
 
     private fun isNavApp(app: ApplicationInfo): Boolean =
         CAR_APPS.any { app.packageName.startsWith(it) } ||
