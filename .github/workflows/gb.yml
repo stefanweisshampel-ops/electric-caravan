@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: '37 4 * * 2'
   workflow_dispatch:
+    inputs:
+      max_up:
+        description: 'Höchstens so viel mal mehr Standorte als bisher (1.25 = +25 %). Nur erhöhen, wenn ein neuer Betreiber dazukommt.'
+        default: '1.25'
 
 permissions:
   contents: write
@@ -74,6 +78,7 @@ jobs:
         id: check
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          MAX_UP: ${{ inputs.max_up || '1.25' }}
         run: |
           set +e
           python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/GB/sites.json "$RUNNER_TEMP/bericht.md"

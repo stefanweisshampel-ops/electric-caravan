@@ -325,10 +325,17 @@ def num(x):
         return None
 
 
+def snake(x):
+    """Feldnamen wie in OCPI: Osprey schreibt in den Tarifen priceComponents statt price_components."""
+    if isinstance(x, dict):
+        return {re.sub(r'(?<=[a-z])([A-Z])', r'_\1', k).lower(): snake(v) for k, v in x.items()}
+    return [snake(v) for v in x] if isinstance(x, list) else x
+
+
 def tariff_prices(tars):
     """Tarif-ID → (Energiepreis in EUR/kWh inkl. MwSt. ohne Zeit-/Mengenstaffeln, ausdrücklich Ad-hoc-Tarif?)."""
     out = {}
-    for t in tars:
+    for t in snake(tars):
         tid = t.get('id')
         if tid is None or (t.get('currency') or 'GBP').upper() != 'GBP':
             continue
