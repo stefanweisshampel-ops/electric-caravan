@@ -1129,10 +1129,11 @@
   }
   // Station teilen (z. B. in WhatsApp-Gruppen): Link öffnet die Karte direkt bei dieser Station
   const shareUrl = (s) => 'https://gespann-lader.de/#s=' + s.key;
-  // Teilen ist für Menschen: nur Stationsname und unser Link. Weitere Ortsangaben (Koordinaten, fremde Links) verwirren
+  // Teilen ist für Menschen: Stationsname, Bewertung (falls vorhanden) und unser Link. Weitere Ortsangaben (Koordinaten, fremde Links) verwirren
   // Navi-Apps wie OsmAnd; zum Navigieren gibt es navUrl.
   const shareName = (s) => s.name || s.op + (s.city && !s.atPh ? ', ' + s.city : '');
-  const shareFull = (s) => shareName(s) + '\n' + shareUrl(s);
+  const shareText = (s) => shareName(s) + (statusOf(s) ? '\n' + L('Laden mit Anhänger: ', 'Charging with a trailer: ') + STATUS_TXT[statusOf(s)] : '');
+  const shareFull = (s) => shareText(s) + '\n' + shareUrl(s);
   // Navigieren ist für Apps: genau eine Ortsangabe, Dezimalgrad mit Punkt, 5 Nachkommastellen (nie Grad/Minuten/Sekunden)
   const navPos = (s) => s.lat.toFixed(5) + ',' + s.lon.toFixed(5);
   const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1339,7 +1340,7 @@
     setTimeout(() => {
       const b1 = $('#share'), b2 = $('#sharecopy');
       if (b1) b1.onclick = () => navigator.share(IS_APP ? { title: 'Gespann-Lader', text: shareFull(s) }  // Link im Text: App 2.5.1 hängt sonst einen Google-Link an
-        : { title: 'Gespann-Lader', text: shareName(s), url: shareUrl(s) }).catch(() => {});
+        : { title: 'Gespann-Lader', text: shareText(s), url: shareUrl(s) }).catch(() => {});
       if (b2) b2.onclick = () => { try { navigator.clipboard.writeText(shareFull(s)).then(() => toast(L('Link kopiert – einfach in die Gruppe einfügen.', 'Link copied – just paste it into the group.'))); } catch (e) { prompt(L('Link kopieren:', 'Copy link:'), shareUrl(s)); } };
     }, 0);
     const chips = [];

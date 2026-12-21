@@ -12,7 +12,7 @@ und vor größeren Änderungen nachfragen.
   (`window.glReadClipboard()`, gibt nur 6–10 Ziffern aus der Zwischenablage weiter, nur auf Knopfdruck), App-Links und „Mit Gespann-Lader öffnen“
   (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie,
   fremde Links öffnen außerhalb der App.
-- Teilen und Navigieren sind getrennt. **Teilen** (für Menschen): nur Stationsname + `#s=`-Link, die App hängt nichts an.
+- Teilen und Navigieren sind getrennt. **Teilen** (für Menschen): Stationsname, bei bewerteten Stationen eine Zeile mit der Bewertung, `#s=`-Link; die App hängt nichts an.
   **Navigieren** (für Apps): genau eine Ortsangabe, Dezimalgrad mit Punkt, 5 Nachkommastellen, nie Grad/Minuten/Sekunden
   (OsmAnd liest sonst Unsinn). Die Website schickt `geo:LAT,LNG?q=LAT,LNG(Name)`, die App zeigt eine eigene Liste
   (`NavPicker.kt`, Formate in `NavLinks.kt`, Tests in `NavLinksTest.kt`): Apps mit `geo:` bekommen diesen Link; Karten- und
