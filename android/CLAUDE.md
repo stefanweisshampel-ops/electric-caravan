@@ -16,8 +16,8 @@ und vor größeren Änderungen nachfragen.
   **Navigieren** (für Apps): genau eine Ortsangabe, Dezimalgrad mit Punkt, 5 Nachkommastellen, nie Grad/Minuten/Sekunden
   (OsmAnd liest sonst Unsinn). Die Website schickt `geo:LAT,LNG?q=LAT,LNG(Name)`, die App zeigt eine eigene Liste
   (`NavPicker.kt`, Formate in `NavLinks.kt`, Tests in `NavLinksTest.kt`): Apps mit `geo:` bekommen diesen Link; Karten- und
-  Auto-Apps, die nur Geteiltes annehmen (z. B. VW), nur den Google-Maps-Link `search`; „Andere App …“ = Teilen-Menü mit
-  demselben Link. Eigene Liste, weil Android 16 Zusatzeinträge (EXTRA_INITIAL_INTENTS) in seiner Auswahl nicht anzeigt.
+  Auto-Apps, die nur Geteiltes annehmen (z. B. VW), nur den Google-Maps-Link `search`; „Andere App …“ = Teilen-Menü nur mit den
+  Koordinaten als Text, ohne die geo:-Apps von oben (OsmAnd liest geteilte Google-Links falsch, Koordinaten richtig). Eigene Liste, weil Android 16 Zusatzeinträge (EXTRA_INITIAL_INTENTS) in seiner Auswahl nicht anzeigt.
   Testmenü mit vier Formaten: langer Druck auf „Navigieren“, nur in Debug und im Play-AAB mit Häkchen „Testmenü“
   (`BuildConfig.TEST_MENU`), nie in der GitHub-APK und nie in der Produktion.
 - Widget „Durchfahrt in der Nähe“ (Jetpack Glance, `NearbyWidget.kt`): die 5 nächsten grünen (siehe unten: ggf. auch türkisen) Lader vom letzten

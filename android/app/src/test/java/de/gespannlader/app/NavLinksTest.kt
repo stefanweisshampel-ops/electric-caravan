@@ -13,6 +13,7 @@ class NavLinksTest {
         assertEquals("Ladepark Nürnberg", t.name)
         assertEquals("geo:49.36570,11.20740?q=49.36570,11.20740(Ladepark%20N%C3%BCrnberg)", t.geo)
         assertEquals("https://www.google.com/maps/search/?api=1&query=49.36570,11.20740", t.search)
+        assertEquals("49.36570, 11.20740", t.coordinates)
         assertEquals("geo:49.36570,11.20740", t.geoPlain)
         assertEquals("geo:0,0?q=49.36570,11.20740(Ladepark%20N%C3%BCrnberg)", t.geoZero)
         assertEquals("https://www.google.com/maps/dir/?api=1&destination=49.36570,11.20740", t.directions)
