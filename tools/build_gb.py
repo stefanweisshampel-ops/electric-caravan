@@ -25,7 +25,7 @@ Aufruf:  python3 build_gb.py --fetch <Verzeichnis>
          python3 build_gb.py <Verzeichnis>
 Ausgabe: ../data/GB/sites.json (Spalte 14 = Quelle 'pcpr' bzw. 'osm')
 """
-import base64, collections, gzip, json, os, re, sys, time, urllib.parse, urllib.request
+import base64, collections, concurrent.futures, gzip, json, os, re, sys, time, urllib.parse, urllib.request
 from registerlib import clean, cluster, merge_hours, motorway, osm_fallback, write, TRUCK_RE
 
 UA = 'gespann-lader.de/1.0 (info@gespann-lader.de)'
@@ -80,6 +80,7 @@ FEEDS = {
 }
 PLATFORMS = {'monta', 'chargepoint'}   # Plattformen mit vielen Betreibern: kein vollständiges Netz eines Betreibers
 MAX_PAGES = 400
+BUDGET = 480      # Sekunden je Abruf (Standorte bzw. Tarife eines Betreibers): Ein hängender Server hält nicht den Lauf auf
 # Feeds, die GitHub-Server zeitweise sperren (GeniePoint: HTTP 403): Der letzte erfolgreiche Abruf liegt in
 # tools/cache/gb und springt ein, damit die Standortzahl nicht von Woche zu Woche schwankt.
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,28 +103,46 @@ def auth_header(f):
     return 'Bearer ' + v[0] if f['auth'] == 'bearer' else ''
 
 
-def get(url, auth=''):
-    """JSON und Kopfzeilen einer Seite."""
+def host(url):
+    return urllib.parse.urlsplit(url).netloc
+
+
+def get(url, auth='', end=None):
+    """JSON und Kopfzeilen einer Seite; end = Zeitpunkt (time.monotonic), ab dem aufgegeben wird."""
+    end = end or time.monotonic() + BUDGET
     req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json', 'Accept-Encoding': 'gzip'})
     if auth:
         req.add_unredirected_header('Authorization', auth)   # bei Umleitungen nicht an andere Server weitergeben
     for attempt in range(4):
+        left = end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('Zeitgrenze von %d s erreicht' % BUDGET)
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
-                b = r.read()
+            with urllib.request.urlopen(req, timeout=min(120, left)) as r:
+                parts = []
+                while True:
+                    b = r.read1(1 << 16)   # stückweise, damit die Zeitgrenze auch bei tröpfelnder Antwort greift
+                    if not b:
+                        break
+                    parts.append(b)
+                    if time.monotonic() > end:
+                        raise TimeoutError('Zeitgrenze von %d s erreicht' % BUDGET)
                 hdr = r.headers
+            b = b''.join(parts)
             return json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b), hdr
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
                 raise
-            wait = int(e.headers.get('Retry-After') or 0) or 30 * (attempt + 1)
-            if wait > 900:
-                raise           # Stundenkontingent verbraucht: nicht den ganzen Lauf aufhalten
-            time.sleep(wait)
-        except (urllib.error.URLError, TimeoutError):
+            ra = e.headers.get('Retry-After') or ''
+            why, wait = 'HTTP %d' % e.code, int(ra) if ra.isdigit() and int(ra) else 30 * (attempt + 1)
+        except OSError as e:   # URLError, Zeitüberschreitung, abgebrochene Verbindung
             if attempt == 3:
                 raise
-            time.sleep(30 * (attempt + 1))
+            why, wait = str(e), 30 * (attempt + 1)
+        if time.monotonic() + wait > end:
+            raise TimeoutError('%s, nächster Versuch erst in %d s, Zeitgrenze %d s' % (why, wait, BUDGET))
+        print('%s: %s, neuer Versuch in %d s' % (host(url), why, wait))
+        time.sleep(wait)
 
 
 def items(d, kind='loc'):
@@ -142,6 +161,7 @@ def items(d, kind='loc'):
 
 def fetch_all(url, paging, size, pause, auth='', kind='loc'):
     out, page, after, nxt = [], 0, None, None
+    t0 = time.monotonic()
     while page < MAX_PAGES:
         if page:
             time.sleep(pause)
@@ -153,10 +173,12 @@ def fetch_all(url, paging, size, pause, auth='', kind='loc'):
             u = nxt or url + '?offset=0&limit=%d' % size
         else:
             u = url
-        d, hdr = get(u, auth)
+        d, hdr = get(u, auth, t0 + BUDGET)
         got = items(d, kind)
         out += got
         page += 1
+        if page % 10 == 0:
+            print('%s: Seite %d, %d Einträge, %d s' % (host(url), page, len(out), time.monotonic() - t0))
         if paging == 'none' or not got:
             break
         if paging == 'offset':
@@ -244,27 +266,35 @@ def load_combined(f, auth):
     return locs, tars
 
 
+def fetch_feed(d, fid, f):
+    name, auth = f['name'], auth_header(f)
+    if auth is None:
+        print('%s: Zugangsdaten fehlen (%s), übersprungen' % (name, ', '.join(f['secrets'])))
+        return 0
+    t0 = time.monotonic()
+    if f['tar'] == COMBINED:
+        locs, tars = load_combined(f, auth)
+    else:
+        locs = load_feed(fid, f, 'loc', auth)
+        tars = load_feed(fid, f, 'tar', auth) if locs and f['tar'] else None
+    if not locs:
+        return 0
+    json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
+    if tars:
+        json.dump(tars, open(os.path.join(d, fid + '.tar.json'), 'w', encoding='utf-8'))
+    print('%s: Standorte %d, Tarife %d, %d s' % (name, len(locs), len(tars or []), time.monotonic() - t0))
+    return 1
+
+
 def fetch(d):
     os.makedirs(d, exist_ok=True)
-    ok = 0
+    sys.stdout.reconfigure(line_buffering=True)   # Protokoll auch bei einem Abbruch vollständig
+    # Verschiedene Server gleichzeitig, Quellen auf demselben Server nacheinander
+    groups = collections.defaultdict(list)
     for fid, f in FEEDS.items():
-        name, auth = f['name'], auth_header(f)
-        if auth is None:
-            print('%s: Zugangsdaten fehlen (%s), übersprungen' % (name, ', '.join(f['secrets'])))
-            continue
-        if f['tar'] == COMBINED:
-            locs, tars = load_combined(f, auth)
-        else:
-            locs = load_feed(fid, f, 'loc', auth)
-            tars = load_feed(fid, f, 'tar', auth) if locs and f['tar'] else None
-        if not locs:
-            continue
-        json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
-        print(name, 'Standorte', len(locs))
-        ok += 1
-        if tars:
-            json.dump(tars, open(os.path.join(d, fid + '.tar.json'), 'w', encoding='utf-8'))
-            print(name, 'Tarife', len(tars))
+        groups[host(f['loc'])].append((fid, f))
+    with concurrent.futures.ThreadPoolExecutor(len(groups)) as ex:
+        ok = sum(ex.map(lambda g: sum(fetch_feed(d, fid, f) for fid, f in g), groups.values()))
     try:
         rate = ecb_eur_gbp()  # erst abrufen: bei einem Fehler keine leere rate.txt hinterlassen
         open(os.path.join(d, 'rate.txt'), 'w').write(str(rate))
