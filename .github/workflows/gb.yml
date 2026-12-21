@@ -97,7 +97,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Großbritannien (Betreiberdaten) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md")"
-          git pull --rebase origin main
+          git pull --rebase origin "$GITHUB_REF_NAME"
           git push
 
       - name: Issue bei Auffälligkeiten
