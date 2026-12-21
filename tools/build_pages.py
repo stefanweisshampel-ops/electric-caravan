@@ -181,7 +181,7 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None):
 {ld}
 </head>
 <body>
-<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/app/">App</a><a href="/neu/">Neu</a></nav></header>
+<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/faq/">FAQ</a><a href="/app/">App</a><a href="/neu/">Neu</a></nav></header>
 <main>
 {body}
 </main>
