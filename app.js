@@ -970,7 +970,7 @@
 
   const srcLink = (x) => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.quelle || L('Quelle', 'Source')) + '</a>' : esc(x.quelle || '');
   // Link zur App-Seite nicht in der App selbst (dort geht es um Download und den Test bei Google Play)
-  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App</a> · ') + '<a href="/neu/">Was ist neu?</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/autobahn/">Motorways</a> · <a href="/betreiber/">Operators</a> · <a href="/ratgeber/">Guide (German)</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App (German)</a> · ') + '<a href="/neu/">What&rsquo;s new (German)</a> · <a href="impressum.html">Legal notice</a> · <a href="datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
+  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="/faq/">FAQ</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App</a> · ') + '<a href="/neu/">Was ist neu?</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/autobahn/">Motorways</a> · <a href="/betreiber/">Operators</a> · <a href="/ratgeber/">Guide (German)</a> · <a href="/faq/">FAQ (German)</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App (German)</a> · ') + '<a href="/neu/">What&rsquo;s new (German)</a> · <a href="impressum.html">Legal notice</a> · <a href="datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
   function rowHtml(s, extra) {
     const st = statusOf(s);
     const sub = [];
@@ -1143,6 +1143,7 @@
     if (!h || /access_token|error/.test(h)) return;
     const am = /^a\s*(\d{1,3})$/i.exec(h);
     if (am && AS.has('A' + am[1])) { q.value = 'A' + am[1]; startRoute('A' + am[1]); return; }
+    if (h === 'info') { $('#ibtn').click(); return; }  // Link aus der FAQ zu den Quellen
     if (h === 'hier') { setTimeout(iAmHere, 300); return; }
     const gm = /^at=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(h);  // z. B. aus Google Maps geteilt (Android-App)
     if (gm) { openAt(+gm[1], +gm[2]); return; }

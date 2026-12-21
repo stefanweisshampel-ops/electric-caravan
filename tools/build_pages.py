@@ -4,6 +4,7 @@
   /autobahn/                 Übersicht aller Autobahnen
   /autobahn/a9/              Schnelllader entlang der A9 mit Preisen und Gespann-Bewertungen
   /app/                      App-Seite mit dem Test bei Google Play (aus tools/app.html)
+  /faq/                      Häufige Fragen (aus tools/faq.html)
   /sitemap.xml               alle Seiten
 
 Die Bewertungen holt das Skript über die öffentliche Abfrage site_stats aus Supabase
@@ -180,13 +181,13 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None):
 {ld}
 </head>
 <body>
-<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/app/">App</a><a href="/neu/">Neu</a></nav></header>
+<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/faq/">FAQ</a><a href="/app/">App</a><a href="/neu/">Neu</a></nav></header>
 <main>
 {body}
 </main>
 <footer>
 <p>Stationsdaten: Ladesäulenregister der Bundesnetzagentur (CC BY 4.0). Bewertungen: Nutzerinnen und Nutzer von Gespann-Lader. Preise: eigene Recherche, ohne Gewähr – verbindlich ist der Preis vor dem Ladestart.</p>
-<p><a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a></p>
+<p><a href="/faq/">Häufige Fragen</a> · <a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a></p>
 </footer>
 </body>
 </html>
@@ -360,6 +361,32 @@ def build_neu():
                      '/neu/', body, [('Start', '/'), ('Was ist neu?', '/neu/')]))
 
 
+def faq_ld(body):
+    """FAQPage aus dem sichtbaren HTML, damit der Text der strukturierten Daten immer der Seite entspricht."""
+    def plain(h):
+        h = re.sub(r'<ol>(.*?)</ol>', lambda m: re.sub(r'<li>', lambda _, n=iter(range(1, 100)): f'{next(n)}. ', m.group(1)), h, flags=re.S)
+        h = h.replace('<li>', '- ')
+        return re.sub(r'\n\s*', '\n', html.unescape(re.sub(r'<[^>]+>', '', h))).strip()
+
+    faq = []
+    for q, a in re.findall(r'<h3[^>]*>(.*?)</h3>(.*?)(?=<h[23]|<p><a class="btn"|</article>)', body, re.S):
+        faq.append({'@type': 'Question', 'name': re.sub(r'^\d+\. ', '', plain(q)),
+                    'acceptedAnswer': {'@type': 'Answer', 'text': plain(a)}})
+    if not faq or len(faq) != body.count('<h3') or not all(x['acceptedAnswer']['text'] for x in faq):
+        raise SystemExit('tools/faq.html: Frage ohne Antwort oder unerwarteter Aufbau')
+    return {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': faq}
+
+
+def build_faq():
+    tpl = open(os.path.join(ROOT, 'tools', 'faq.html'), encoding='utf-8').read()
+    body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
+    os.makedirs(os.path.join(ROOT, 'faq'), exist_ok=True)
+    with open(os.path.join(ROOT, 'faq', 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(page('FAQ: Laden mit E-Auto und Anhänger oder Wohnwagen | Gespann-Lader',
+                     'Antworten für Gespanne mit E-Auto: Laden ohne Abkoppeln, Reichweite mit Wohnwagen, Routenplanung, Ausland, Campingplatz und App.',
+                     '/faq/', body, [('Start', '/'), ('Häufige Fragen', '/faq/')], [faq_ld(body)]))
+
+
 def build_app():
     tpl = open(os.path.join(ROOT, 'tools', 'app.html'), encoding='utf-8').read()
     body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
@@ -411,7 +438,7 @@ def build():
         for a in s['A']:
             by_a.setdefault(a, []).append(s)
     axes = d.get('axes', {})
-    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8'), ('/neu/', '0.5'), ('/app/', '0.6')]
+    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8'), ('/faq/', '0.8'), ('/neu/', '0.5'), ('/app/', '0.6')]
     overview = []
 
     for a in sorted(by_a, key=lambda x: int(re.sub(r'\D', '', x) or 0)):
@@ -507,6 +534,7 @@ def build():
 
     betreiber = build_betreiber(car, stand, urls)
     build_ratgeber(car, stand, betreiber)
+    build_faq()
     build_neu()
     build_app()
     urls += [('/impressum.html', '0.1'), ('/datenschutz.html', '0.1')]
