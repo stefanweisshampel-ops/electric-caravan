@@ -58,6 +58,10 @@ Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alp
   ```
 - [ ] `targetSdk` jährlich an die Google-Play-Vorgabe anpassen (aktuell API 36).
 
+## Neue Funktionen
+
+- [ ] Ansicht für Android Auto entwickeln. Die FAQ (`tools/faq.html`, Frage 24) kündigt sie als „in Arbeit“ an; im Code gibt es dazu noch nichts. Welche Lader sie zeigt, regelt `android/CLAUDE.md` (Bewertungsstufen und „bevorzugte“ Lader).
+
 ## Technik (optional)
 
 - [ ] Warnung „keine Offenlegungsdatei“ ignorieren, solange kein R8/ProGuard genutzt wird. Wird R8 später eingeschaltet, die `mapping.txt` mit hochladen.
