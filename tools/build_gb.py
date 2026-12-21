@@ -7,11 +7,13 @@ Quelle:  Public Charge Point Regulations 2023 (PCPR), reg. 10: Jeder Betreiber �
          github.com/osholt/tailendcharlie (docs/ev-charging-open-data-feeds.md),
          github.com/JamieNathaniel97/ev-charging-prices (feeds/registry.toml).
          Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta.
-         Feeds mit Schlüssel über Eco-Movement (open-chargepoints.com, ein Token je Betreiber, Umgebungsvariable
-         KEY_<ID>, z. B. KEY_BPPULSE): BP Pulse, Shell Recharge, IONITY, Allego, Blink, EVYVE, Source EV, ChargePoint.
-         Fehlt der Schlüssel, wird der Betreiber übersprungen. Grenze laut Eco-Movement: 30 Abrufe je Stunde und Endpunkt.
+         Feeds mit Zugangsdaten (GitHub-Secrets, siehe FEEDS): Osprey (OSPREY_USER, OSPREY_PASS) sowie über Eco-Movement
+         (open-chargepoints.com, ein Token je Betreiber) BP Pulse (BPPULSE_TOKEN), Shell Recharge, IONITY, Allego, Blink,
+         EVYVE, Source EV, ChargePoint (KEY_<ID>). Fehlt ein Secret, wird der Betreiber übersprungen.
+         Grenze laut Eco-Movement: 30 Abrufe je Stunde und Endpunkt, höchstens 1000 Einträge je Seite.
          Nicht aufgenommen, weil dort nur langsam (AC) geladen wird: char.gy (Laternen-Lader), Urban Fox (Straßenrand),
-         ubitricity. Arnold Clark (Fuuse) ist ohne bekannten Pfad. GRIDSERVE, Fastned, Osprey folgen später.
+         ubitricity. Arnold Clark (Fuuse) ist ohne bekannten Pfad. GRIDSERVE, InstaVolt, Fastned folgen später:
+         dafür genügt ein Eintrag in FEEDS (und die Secrets in .github/workflows/gb.yml).
 Rückfall: Alle übrigen Betreiber (u. a. Tesla, InstaVolt, GRIDSERVE) kommen aus OpenStreetMap (data/GB/osm.json,
          monatlich vom Europa-Workflow). Ein OSM-Standort fällt nur weg, wenn ein Feed-Standort desselben Betreibers
          in der Nähe liegt: An britischen Raststätten stehen oft mehrere Betreiber nebeneinander.
@@ -23,7 +25,7 @@ Aufruf:  python3 build_gb.py --fetch <Verzeichnis>
          python3 build_gb.py <Verzeichnis>
 Ausgabe: ../data/GB/sites.json (Spalte 14 = Quelle 'pcpr' bzw. 'osm')
 """
-import collections, gzip, json, os, re, sys, time, urllib.parse, urllib.request
+import base64, collections, concurrent.futures, gzip, json, os, re, sys, time, urllib.parse, urllib.request
 from registerlib import clean, cluster, merge_hours, motorway, osm_fallback, write, TRUCK_RE
 
 UA = 'gespann-lader.de/1.0 (info@gespann-lader.de)'
@@ -31,20 +33,54 @@ MIN_KW = 50
 VAT = 20.0
 SMART = 'https://info.smartcharging.uk/public_feed/locations/'
 ECO = 'https://open-chargepoints.com/api/ocpi/cpo/2.2.1/'
-# id: (Name, Standorte-URL, Tarife-URL, Seitenart, Seitengröße, Pause zwischen Abrufen in s, Schlüssel-Variable)
-FEEDS = {
-    'cps': ('ChargePlace Scotland', SMART + '2463', SMART + '2463/tariffs', 'offset', 500, 1.0, ''),
-    'evolt': ('Evolt', SMART + '3666', SMART + '3666/tariffs', 'offset', 500, 1.0, ''),
-    'pogo': ('PoGo Charge', SMART + '4009', SMART + '4009/tariffs', 'offset', 500, 1.0, ''),
-    'geniepoint': ('GeniePoint', 'https://opendata.geniepoint.co.uk/locations', 'https://opendata.geniepoint.co.uk/tariffs', 'none', 0, 1.0, ''),
-    'monta': ('Monta', 'https://public-api.monta.com/api/v1/open-data/locations', '', 'cursor', 500, 1.0, ''),
-}
-for _id, _name in (('bppulse', 'BP Pulse'), ('shell', 'Shell Recharge'), ('ionity', 'IONITY'), ('allego', 'Allego'),
-                   ('blink', 'Blink'), ('evyve', 'EVYVE'), ('sourceev', 'Source EV'), ('chargepoint', 'ChargePoint')):
+# Eine Quelle = ein Eintrag. Felder:
+#   name     Betreibername auf der Karte
+#   loc      URL der Standorte
+#   tar      URL der Tarife; '' = keine; COMBINED = stehen in derselben Antwort wie die Standorte
+#   auth     'none', 'basic' (secrets = Benutzer, Passwort) oder 'bearer' (secrets = Token)
+#   secrets  Namen der Umgebungsvariablen (GitHub-Secrets); fehlt eine, wird die Quelle übersprungen
+#   paging   'none', 'offset' (offset/limit), 'link' (OCPI-Link-Header) oder 'cursor' (Monta)
+#   size     Einträge je Seite;  pause = Sekunden zwischen zwei Seiten
+#   match    Regex für Schreibweisen des Betreibers (Feeds und OSM), damit OSM-Standorte nicht doppelt erscheinen
+COMBINED = 'combined'
+
+
+def feed(name, loc, tar='', auth='none', secrets=(), paging='none', size=0, pause=1.0, match=''):
+    assert len(secrets) == {'none': 0, 'basic': 2, 'bearer': 1}[auth], name
+    return {'name': name, 'loc': loc, 'tar': tar, 'auth': auth, 'secrets': secrets, 'paging': paging, 'size': size,
+            'pause': pause, 'match': re.compile(match, re.I) if match else None}
+
+
+def smart(name, no, match):
+    return feed(name, SMART + no, SMART + no + '/tariffs', paging='offset', size=500, match=match)
+
+
+def eco(name, secret, match=''):
     # Schrägstrich am Ende: ohne ihn antwortet Eco-Movement mit einer Umleitung (307)
-    FEEDS[_id] = (_name, ECO + 'locations/', ECO + 'tariffs/', 'link', 1000, 5.0, 'KEY_' + _id.upper())
+    return feed(name, ECO + 'locations/', ECO + 'tariffs/', 'bearer', (secret,), 'link', 1000, 5.0, match)
+
+
+FEEDS = {
+    'geniepoint': feed('GeniePoint', 'https://opendata.geniepoint.co.uk/locations', 'https://opendata.geniepoint.co.uk/tariffs',
+                       match=r'genie'),
+    'cps': smart('ChargePlace Scotland', '2463', r'chargeplace|\bcps\b'),
+    'evolt': smart('Evolt', '3666', r'e\.?\s?volt|swarco'),
+    'pogo': smart('PoGo Charge', '4009', r'\bpogo'),
+    'monta': feed('Monta', 'https://public-api.monta.com/api/v1/open-data/locations', paging='cursor', size=500),
+    'osprey': feed('Osprey', 'https://apigw.ospreycharging.co.uk/portal/backend/opendata/ocpi221', COMBINED,
+                   'basic', ('OSPREY_USER', 'OSPREY_PASS'), match=r'\bosprey'),
+    'bppulse': eco('BP Pulse', 'BPPULSE_TOKEN', r'\bbp\b|bp ?pulse|^pulse$|chargemaster|polar'),
+    'shell': eco('Shell Recharge', 'KEY_SHELL', r'shell'),
+    'ionity': eco('IONITY', 'KEY_IONITY', r'ionity'),
+    'allego': eco('Allego', 'KEY_ALLEGO', r'allego'),
+    'blink': eco('Blink', 'KEY_BLINK', r'blink|electric ?blue|\beb charging'),
+    'evyve': eco('EVYVE', 'KEY_EVYVE', r'evyve'),
+    'sourceev': eco('Source EV', 'KEY_SOURCEEV', r'source ?ev'),
+    'chargepoint': eco('ChargePoint', 'KEY_CHARGEPOINT'),
+}
 PLATFORMS = {'monta', 'chargepoint'}   # Plattformen mit vielen Betreibern: kein vollständiges Netz eines Betreibers
 MAX_PAGES = 400
+BUDGET = 480      # Sekunden je Abruf (Standorte bzw. Tarife eines Betreibers): Ein hängender Server hält nicht den Lauf auf
 # Feeds, die GitHub-Server zeitweise sperren (GeniePoint: HTTP 403): Der letzte erfolgreiche Abruf liegt in
 # tools/cache/gb und springt ein, damit die Standortzahl nicht von Woche zu Woche schwankt.
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,42 +93,75 @@ PAY_CAPS = {'CREDIT_CARD_PAYABLE', 'DEBIT_CARD_PAYABLE', 'CONTACTLESS_CARD_SUPPO
 
 # ---------------------------------------------------------------- Abruf
 
-def get(url, key=''):
-    """JSON und Kopfzeilen einer Seite; key = Token für Eco-Movement (Authorization: Token …)."""
-    h = {'User-Agent': UA, 'Accept': 'application/json', 'Accept-Encoding': 'gzip'}
-    if key:
-        h['Authorization'] = 'Token ' + key
-    req = urllib.request.Request(url, headers=h)
+def auth_header(f):
+    """Wert der Kopfzeile Authorization; '' = ohne Anmeldung, None = Zugangsdaten fehlen."""
+    v = [os.environ.get(n, '').strip() for n in f['secrets']]
+    if not all(v):
+        return None
+    if f['auth'] == 'basic':
+        return 'Basic ' + base64.b64encode(':'.join(v).encode('utf-8')).decode('ascii')
+    return 'Bearer ' + v[0] if f['auth'] == 'bearer' else ''
+
+
+def host(url):
+    return urllib.parse.urlsplit(url).netloc
+
+
+def get(url, auth='', end=None):
+    """JSON und Kopfzeilen einer Seite; end = Zeitpunkt (time.monotonic), ab dem aufgegeben wird."""
+    end = end or time.monotonic() + BUDGET
+    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json', 'Accept-Encoding': 'gzip'})
+    if auth:
+        req.add_unredirected_header('Authorization', auth)   # bei Umleitungen nicht an andere Server weitergeben
     for attempt in range(4):
+        left = end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('Zeitgrenze von %d s erreicht' % BUDGET)
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
-                b = r.read()
+            with urllib.request.urlopen(req, timeout=min(120, left)) as r:
+                parts = []
+                while True:
+                    b = r.read1(1 << 16)   # stückweise, damit die Zeitgrenze auch bei tröpfelnder Antwort greift
+                    if not b:
+                        break
+                    parts.append(b)
+                    if time.monotonic() > end:
+                        raise TimeoutError('Zeitgrenze von %d s erreicht' % BUDGET)
                 hdr = r.headers
+            b = b''.join(parts)
             return json.loads(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b), hdr
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
                 raise
-            wait = int(e.headers.get('Retry-After') or 0) or 30 * (attempt + 1)
-            if wait > 900:
-                raise           # Stundenkontingent verbraucht: nicht den ganzen Lauf aufhalten
-            time.sleep(wait)
-        except (urllib.error.URLError, TimeoutError):
+            ra = e.headers.get('Retry-After') or ''
+            why, wait = 'HTTP %d' % e.code, int(ra) if ra.isdigit() and int(ra) else 30 * (attempt + 1)
+        except OSError as e:   # URLError, Zeitüberschreitung, abgebrochene Verbindung
             if attempt == 3:
                 raise
-            time.sleep(30 * (attempt + 1))
+            why, wait = str(e), 30 * (attempt + 1)
+        if time.monotonic() + wait > end:
+            raise TimeoutError('%s, nächster Versuch erst in %d s, Zeitgrenze %d s' % (why, wait, BUDGET))
+        print('%s: %s, neuer Versuch in %d s' % (host(url), why, wait))
+        time.sleep(wait)
 
 
-def items(d):
+def items(d, kind='loc'):
+    """Liste der Standorte bzw. Tarife aus einer Antwort: reine Liste, OCPI-Hülle {"data": [...]} oder beides zusammen
+    ({"locations": [...], "tariffs": [...]}, auch unterhalb von "data")."""
     if isinstance(d, list):
         return d
-    x = d.get('data')
-    if isinstance(x, dict):
-        x = x.get('locations') or x.get('tariffs') or x.get('items')
-    return x if isinstance(x, list) else []
+    if not isinstance(d, dict):
+        return []
+    low = {k.lower(): v for k, v in d.items()}
+    for k in ('locations', 'items') if kind == 'loc' else ('tariffs', 'items'):
+        if isinstance(low.get(k), (list, dict)):
+            return items(low[k], kind)
+    return items(low['data'], kind) if isinstance(low.get('data'), (list, dict)) else []
 
 
-def fetch_all(url, paging, size, pause, key=''):
+def fetch_all(url, paging, size, pause, auth='', kind='loc'):
     out, page, after, nxt = [], 0, None, None
+    t0 = time.monotonic()
     while page < MAX_PAGES:
         if page:
             time.sleep(pause)
@@ -104,10 +173,12 @@ def fetch_all(url, paging, size, pause, key=''):
             u = nxt or url + '?offset=0&limit=%d' % size
         else:
             u = url
-        d, hdr = get(u, key)
-        got = items(d)
+        d, hdr = get(u, auth, t0 + BUDGET)
+        got = items(d, kind)
         out += got
         page += 1
+        if page % 10 == 0:
+            print('%s: Seite %d, %d Einträge, %d s' % (host(url), page, len(out), time.monotonic() - t0))
         if paging == 'none' or not got:
             break
         if paging == 'offset':
@@ -124,6 +195,8 @@ def fetch_all(url, paging, size, pause, key=''):
             if not m:
                 break
             nxt = urllib.parse.urljoin(u, m.group(1))
+            if urllib.parse.urlsplit(nxt)[:2] != urllib.parse.urlsplit(url)[:2]:
+                raise ValueError('Folgeseite auf fremdem Server')   # Zugangsdaten nicht dorthin schicken
     if page >= MAX_PAGES:
         print('::warning::%s: mehr als %d Seiten, Rest nicht geladen' % (url, MAX_PAGES))
     return out
@@ -164,36 +237,64 @@ def cache_get(fid, kind, name):
     return c['data']
 
 
-def load_feed(fid, name, url, paging, size, pause, kind, key=''):
+def load_feed(fid, f, kind, auth):
+    what = 'Standorte' if kind == 'loc' else 'Tarife'
     try:
-        data = fetch_all(url, paging, size, pause, key)
+        data = fetch_all(f[kind], f['paging'], f['size'], f['pause'], auth, kind)
     except Exception as e:  # ein ausgefallener Betreiber soll die übrigen nicht aufhalten
-        print('::warning::%s: %s nicht geladen (%s)' % (name, 'Standorte' if kind == 'loc' else 'Tarife', e))
-        return cache_get(fid, kind, name)
+        print('::warning::%s: %s nicht geladen (%s)' % (f['name'], what, e))
+        return cache_get(fid, kind, f['name'])
+    if not data:
+        print('::warning::%s: Antwort ohne %s' % (f['name'], what))
     if fid in CACHED and data:
         cache_put(fid, kind, data)
     return data
 
 
+def load_combined(f, auth):
+    """Standorte und Tarife aus einer einzigen Antwort (Osprey)."""
+    try:
+        d, _ = get(f['loc'], auth)
+    except Exception as e:
+        print('::warning::%s: nicht geladen (%s)' % (f['name'], e))
+        return [], []
+    # Eine reine Liste enthielte nur Standorte, also keine Tarife
+    locs, tars = items(d, 'loc'), items(d, 'tar') if isinstance(d, dict) and not isinstance(d.get('data'), list) else []
+    if not locs or not tars:
+        print('::warning::%s: Antwort mit %d Standorten und %d Tarifen, Felder: %s' % (
+            f['name'], len(locs), len(tars), ', '.join(sorted(d)) if isinstance(d, dict) else type(d).__name__))
+    return locs, tars
+
+
+def fetch_feed(d, fid, f):
+    name, auth = f['name'], auth_header(f)
+    if auth is None:
+        print('%s: Zugangsdaten fehlen (%s), übersprungen' % (name, ', '.join(f['secrets'])))
+        return 0
+    t0 = time.monotonic()
+    if f['tar'] == COMBINED:
+        locs, tars = load_combined(f, auth)
+    else:
+        locs = load_feed(fid, f, 'loc', auth)
+        tars = load_feed(fid, f, 'tar', auth) if locs and f['tar'] else None
+    if not locs:
+        return 0
+    json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
+    if tars:
+        json.dump(tars, open(os.path.join(d, fid + '.tar.json'), 'w', encoding='utf-8'))
+    print('%s: Standorte %d, Tarife %d, %d s' % (name, len(locs), len(tars or []), time.monotonic() - t0))
+    return 1
+
+
 def fetch(d):
     os.makedirs(d, exist_ok=True)
-    ok = 0
-    for fid, (name, loc_url, tar_url, paging, size, pause, key_env) in FEEDS.items():
-        key = os.environ.get(key_env, '').strip() if key_env else ''
-        if key_env and not key:
-            print('%s: kein Schlüssel (%s), übersprungen' % (name, key_env))
-            continue
-        locs = load_feed(fid, name, loc_url, paging, size, pause, 'loc', key)
-        if not locs:
-            continue
-        json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
-        print(name, 'Standorte', len(locs))
-        ok += 1
-        if tar_url:
-            tars = load_feed(fid, name, tar_url, paging, size, pause, 'tar', key)
-            if tars:
-                json.dump(tars, open(os.path.join(d, fid + '.tar.json'), 'w', encoding='utf-8'))
-                print(name, 'Tarife', len(tars))
+    sys.stdout.reconfigure(line_buffering=True)   # Protokoll auch bei einem Abbruch vollständig
+    # Verschiedene Server gleichzeitig, Quellen auf demselben Server nacheinander
+    groups = collections.defaultdict(list)
+    for fid, f in FEEDS.items():
+        groups[host(f['loc'])].append((fid, f))
+    with concurrent.futures.ThreadPoolExecutor(len(groups)) as ex:
+        ok = sum(ex.map(lambda g: sum(fetch_feed(d, fid, f) for fid, f in g), groups.values()))
     try:
         rate = ecb_eur_gbp()  # erst abrufen: bei einem Fehler keine leere rate.txt hinterlassen
         open(os.path.join(d, 'rate.txt'), 'w').write(str(rate))
@@ -224,10 +325,17 @@ def num(x):
         return None
 
 
+def snake(x):
+    """Feldnamen wie in OCPI: Osprey schreibt in den Tarifen priceComponents statt price_components."""
+    if isinstance(x, dict):
+        return {re.sub(r'(?<=[a-z])([A-Z])', r'_\1', k).lower(): snake(v) for k, v in x.items()}
+    return [snake(v) for v in x] if isinstance(x, list) else x
+
+
 def tariff_prices(tars):
-    """Tarif-ID → Ad-hoc-Energiepreis in EUR/kWh inkl. MwSt. (ohne Zeit-/Mengenstaffeln)."""
+    """Tarif-ID → (Energiepreis in EUR/kWh inkl. MwSt. ohne Zeit-/Mengenstaffeln, ausdrücklich Ad-hoc-Tarif?)."""
     out = {}
-    for t in tars:
+    for t in snake(tars):
         tid = t.get('id')
         if tid is None or (t.get('currency') or 'GBP').upper() != 'GBP':
             continue
@@ -236,7 +344,7 @@ def tariff_prices(tars):
         best = None
         for el in t.get('elements') or []:
             r = el.get('restrictions') or {}
-            if any(k in r for k in ('start_time', 'end_time', 'day_of_week', 'min_kwh', 'max_kwh', 'min_duration',
+            if any(r.get(k) not in (None, '', []) for k in ('start_time', 'end_time', 'day_of_week', 'min_kwh', 'max_kwh', 'min_duration',
                                     'max_duration', 'min_current', 'min_power', 'reservation')):
                 continue
             for pc in el.get('price_components') or []:
@@ -253,7 +361,7 @@ def tariff_prices(tars):
         if best is not None:
             eur = best / EUR_GBP
             if 0.15 <= eur <= 2.0:
-                out[str(tid)] = round(eur, 2)
+                out[str(tid)] = (round(eur, 2), t.get('type') == 'AD_HOC_PAYMENT')
     return out
 
 
@@ -262,17 +370,7 @@ def party(o):
 
 
 # Schreibweisen eines Betreibers (Feeds und OSM) → Schlüssel und einheitlicher Name auf der Karte
-ALIAS = [(re.compile(r'genie', re.I), 'geniepoint', 'GeniePoint'),
-         (re.compile(r'chargeplace|\bcps\b', re.I), 'cps', 'ChargePlace Scotland'),
-         (re.compile(r'e\.?\s?volt|swarco', re.I), 'evolt', 'Evolt'),
-         (re.compile(r'\bpogo', re.I), 'pogo', 'PoGo Charge'),
-         (re.compile(r'\bbp\b|bp ?pulse|^pulse$|chargemaster|polar', re.I), 'bppulse', 'BP Pulse'),
-         (re.compile(r'shell', re.I), 'shell', 'Shell Recharge'),
-         (re.compile(r'ionity', re.I), 'ionity', 'IONITY'),
-         (re.compile(r'allego', re.I), 'allego', 'Allego'),
-         (re.compile(r'blink|electric ?blue|\beb charging', re.I), 'blink', 'Blink'),
-         (re.compile(r'evyve', re.I), 'evyve', 'EVYVE'),
-         (re.compile(r'source ?ev', re.I), 'sourceev', 'Source EV')]
+ALIAS = [(f['match'], fid, f['name']) for fid, f in FEEDS.items() if f['match']]
 
 
 def opkey(op):
@@ -299,7 +397,8 @@ def operator(loc, feed_name):
 
 
 cand, stats = [], collections.Counter()
-for fid, (fname, *_rest) in FEEDS.items():
+for fid, f in FEEDS.items():
+    fname = f['name']
     p = os.path.join(D, fid + '.loc.json')
     if not os.path.exists(p):
         print('fehlt:', fname)
@@ -335,9 +434,9 @@ for fid, (fname, *_rest) in FEEDS.items():
                 std = str(c.get('standard') or '')
                 ecc |= 'COMBO' in std
                 ech |= 'CHADEMO' in std
-                for tid in c.get('tariff_ids') or []:
-                    if str(tid) in tar:
-                        prices.append(tar[str(tid)])
+                pr = [tar[str(tid)] for tid in c.get('tariff_ids') or [] if str(tid) in tar]
+                # Nennt der Anschluss einen Ad-hoc-Tarif, zählt nur dieser und nicht der allgemeine (REGULAR)
+                prices += [v for v, adhoc in pr if adhoc] or [v for v, _ in pr]
             if ekw >= MIN_KW:
                 n += 1
                 kw = max(kw, ekw)
@@ -375,7 +474,10 @@ for fid, (fname, *_rest) in FEEDS.items():
             'price': min(prices) if prices else None, 'since': '', 'src': 'pcpr', 'feed': fid,
         })
     stats[fname] = n_dc
-    print('%s: Standorte %d, davon DC ab %d kW %d, Tarife mit Preis %d' % (fname, len(locs), MIN_KW, n_dc, len(tar)))
+    pr = sorted(c['price'] for c in cand if c['feed'] == fid and c['price'] is not None)
+    print('%s: Standorte %d, davon DC ab %d kW %d, Tarife mit Preis %d, Preise %s' % (
+        fname, len(locs), MIN_KW, n_dc, len(tar),
+        '%.2f–%.2f €, Mitte %.2f €' % (pr[0], pr[-1], pr[len(pr) // 2]) if pr else 'keine'))
 
 if not cand:
     sys.exit('Keine Standorte aus den Feeds')
@@ -383,7 +485,7 @@ STAND = time.strftime('%Y-%m-%d')  # Tag des Abrufs (die Feeds sind Livedaten)
 print('EUR/GBP', EUR_GBP, '· Feed-Kandidaten', len(cand), dict(stats))
 
 # Betreiber mit eigenem Feed (z. B. EVYVE) nicht zusätzlich über eine Plattform (Monta) zählen
-OWN = {opkey(FEEDS[f][0]) for f in FEEDS if f not in PLATFORMS and stats.get(FEEDS[f][0])}
+OWN = {fid for fid, f in FEEDS.items() if fid not in PLATFORMS and stats.get(f['name'])}
 n0 = len(cand)
 cand = [c for c in cand if not (c['feed'] in PLATFORMS and opkey(c['op']) in OWN)]
 if len(cand) < n0:

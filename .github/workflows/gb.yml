@@ -1,8 +1,8 @@
 # Holt einmal pro Woche (dienstags) die offenen Daten britischer Ladepunktbetreiber nach den Public Charge Point
 # Regulations 2023 (OCPI, Open Government Licence v3.0) und baut data/GB/sites.json (tools/build_gb.py).
-# Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta. Mit Schlüssel über Eco-Movement
-# (Secrets KEY_BPPULSE, KEY_SHELL, KEY_IONITY …): BP Pulse, Shell Recharge, IONITY, Allego, Blink, EVYVE, Source EV, ChargePoint.
-# Alle übrigen Betreiber (Tesla, GRIDSERVE, InstaVolt, BP Pulse …) ergänzt OpenStreetMap (data/GB/osm.json,
+# Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta. Mit Zugangsdaten: Osprey (Secrets
+# OSPREY_USER, OSPREY_PASS) und über Eco-Movement (BPPULSE_TOKEN, KEY_SHELL, KEY_IONITY …): BP Pulse, Shell Recharge, IONITY, Allego, Blink, EVYVE, Source EV, ChargePoint.
+# Alle übrigen Betreiber (Tesla, GRIDSERVE, InstaVolt …) ergänzt OpenStreetMap (data/GB/osm.json,
 # monatlich vom Europa-Workflow). Sperrt GeniePoint die GitHub-Server, springt der letzte Abruf aus tools/cache/gb ein.
 name: Großbritannien (Betreiberdaten) aktualisieren
 
@@ -10,6 +10,10 @@ on:
   schedule:
     - cron: '37 4 * * 2'
   workflow_dispatch:
+    inputs:
+      max_up:
+        description: 'Höchstens so viel mal mehr Standorte als bisher (1.25 = +25 %). Nur erhöhen, wenn ein neuer Betreiber dazukommt.'
+        default: '1.25'
 
 permissions:
   contents: write
@@ -31,10 +35,12 @@ jobs:
       - run: pip install shapely
 
       - name: Daten laden
-        # Schlüssel der Betreiber über Eco-Movement (Repo-Einstellungen → Secrets and variables → Actions).
+        # Zugangsdaten der Betreiber (Repo-Einstellungen → Secrets and variables → Actions).
         # Fehlt ein Secret, wird der Betreiber übersprungen und kommt weiter aus OpenStreetMap.
         env:
-          KEY_BPPULSE: ${{ secrets.KEY_BPPULSE }}
+          OSPREY_USER: ${{ secrets.OSPREY_USER }}
+          OSPREY_PASS: ${{ secrets.OSPREY_PASS }}
+          BPPULSE_TOKEN: ${{ secrets.BPPULSE_TOKEN }}
           KEY_SHELL: ${{ secrets.KEY_SHELL }}
           KEY_IONITY: ${{ secrets.KEY_IONITY }}
           KEY_ALLEGO: ${{ secrets.KEY_ALLEGO }}
@@ -72,6 +78,7 @@ jobs:
         id: check
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          MAX_UP: ${{ inputs.max_up || '1.25' }}
         run: |
           set +e
           python3 tools/register_update.py "$RUNNER_TEMP/alt.json" data/GB/sites.json "$RUNNER_TEMP/bericht.md"
@@ -90,7 +97,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Großbritannien (Betreiberdaten) aktualisieren" -m "$(cat "$RUNNER_TEMP/bericht.md")"
-          git pull --rebase origin main
+          git pull --rebase origin "$GITHUB_REF_NAME"
           git push
 
       - name: Issue bei Auffälligkeiten
