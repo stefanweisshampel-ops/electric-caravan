@@ -20,7 +20,8 @@ Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alp
 
 ## Produktion
 
-- [ ] Release für die Produktion erstellen (gleiches AAB oder neue Version), Länder wählen, einreichen.
+- [ ] **AAB für die Produktion ohne Testmenü bauen:** im Workflow „Android-App bauen“ das Häkchen „Testmenü“ nicht setzen. Der Name des Artifacts darf nicht auf `-mit-testmenue` enden. Ein AAB aus dem geschlossenen Test mit Testmenü nicht in die Produktion übernehmen.
+- [ ] Release für die Produktion erstellen (neues AAB ohne Testmenü, siehe oben), Länder wählen, einreichen.
 - [ ] Website anpassen, sobald die App im Play Store ist:
   - `app/index.html`: Der Satz „Die App ist nicht im Play Store …“ stimmt dann nicht mehr. Play-Store-Link ergänzen; APK-Download und Obtainium als Alternative behalten.
   - Startseite / „Was ist neu?“ (`neu/index.html`): Hinweis auf den Play Store.
@@ -47,6 +48,7 @@ Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alp
 
 ## Jedes Update über Google Play
 
+- [ ] Nur für Tester: Mit dem Häkchen „Testmenü“ zeigt ein langer Druck auf „Navigieren“ vier Navi-Formate zum Ausprobieren. Sobald klar ist, welche Formate funktionieren, das Testmenü wieder ausbauen (`TEST_MENU`, `NavPicker.showTestMenu`).
 - [ ] Release wie bisher über GitHub Actions bauen (`.github/workflows/android.yml`); der `VERSION_CODE` steigt automatisch.
 - [ ] Das AAB aus dem Artifact in der Play Console hochladen (erst „Alpha“, später Produktion), Versionshinweise in de-DE eintragen, einreichen.
 - [ ] Versionshinweise in der Play Console in diesem Format eintragen (jede Sprache in eigenen Zeilen):

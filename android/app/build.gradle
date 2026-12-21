@@ -16,6 +16,9 @@ android {
         targetSdk = 36
         versionCode = Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
         versionName = System.getenv('VERSION_NAME') ?: '2.3-dev'
+        // Testmenü für Navi-Formate (langer Druck auf „Navigieren“): nur für die Testversion im Play Store,
+        // im Workflow über das Häkchen „Testmenü“. Standard aus, die GitHub-APK hat es nie.
+        buildConfigField 'boolean', 'TEST_MENU', String.valueOf(System.getenv('TEST_MENU') == 'true')
     }
 
     signingConfigs {
@@ -32,6 +35,7 @@ android {
             // Testversion läuft neben der installierten App (eigener Name in src/debug/res)
             applicationIdSuffix = '.debug'
             versionNameSuffix = '-debug'
+            buildConfigField 'boolean', 'TEST_MENU', 'true'
         }
         release {
             // R8: verkleinert und verschleiert den Code (Google Play verlangt das, siehe GOOGLE-PLAY-TODO.md).

@@ -3,6 +3,9 @@
     <string name="share_target">Open with Gespann-Lader</string>
     <string name="share_chooser">Share station</string>
     <string name="nav_chooser">Navigate with</string>
+    <string name="nav_other">Other app …</string>
+    <string name="nav_test_title">Test menu: which format does your navigation app understand?</string>
+    <string name="nav_test_note">Test version only. Tap a format, choose an app and check that the place is correct.</string>
     <string name="no_link_found">The shared text contains no place and no link to gespann-lader.de.</string>
     <string name="no_app_for_link">No app found that can open this link.</string>
     <string name="offline_title">No connection right now</string>
