@@ -1143,6 +1143,7 @@
     if (!h || /access_token|error/.test(h)) return;
     const am = /^a\s*(\d{1,3})$/i.exec(h);
     if (am && AS.has('A' + am[1])) { q.value = 'A' + am[1]; startRoute('A' + am[1]); return; }
+    if (h === 'info') { $('#ibtn').click(); return; }  // Link aus der FAQ zu den Quellen
     if (h === 'hier') { setTimeout(iAmHere, 300); return; }
     const gm = /^at=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(h);  // z. B. aus Google Maps geteilt (Android-App)
     if (gm) { openAt(+gm[1], +gm[2]); return; }
