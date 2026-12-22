@@ -30,7 +30,7 @@ jobs:
           mkdir -p out
           curl -sSfL --retry 2 -A "gespann-lader.de (info@gespann-lader.de)" -o "out/$NAME" "$URL"
           ls -l out
-          file "out/$NAME"
+          file "out/$NAME" | sed 's/##\[/# # [/g'   # nennt auch Titel aus der fremden Datei
           gzip -9 "out/$NAME"
           ls -l out
       - name: Ablegen

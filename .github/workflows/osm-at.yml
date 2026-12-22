@@ -47,7 +47,8 @@ jobs:
       - name: Daten bauen
         run: |
           if [ -f data/AT/sites.json ]; then cp data/AT/sites.json "$RUNNER_TEMP/alt.json"; fi
-          cd tools && python3 build_at.py
+          set -o pipefail
+          cd tools && python3 build_at.py 2>&1 | python3 sauber.py
 
       - name: Prüfen
         id: check

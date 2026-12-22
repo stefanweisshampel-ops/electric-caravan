@@ -75,7 +75,8 @@ jobs:
       - name: Auswerten
         if: always()
         run: |
-          python3 tools/mobilithek_probe.py probe/raw probe
+          set -o pipefail
+          python3 tools/mobilithek_probe.py probe/raw probe 2>&1 | python3 tools/sauber.py
           cat probe/secrets.txt 2>/dev/null || true
 
       - name: Zusammenfassung ablegen (Branch mobilithek-probe)

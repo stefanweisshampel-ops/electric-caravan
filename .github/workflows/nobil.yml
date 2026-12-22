@@ -33,7 +33,8 @@ jobs:
           NOBIL_API_KEY: ${{ secrets.NOBIL_API_KEY }}
         run: |
           if [ -z "$NOBIL_API_KEY" ]; then echo "::error::Secret NOBIL_API_KEY fehlt (Repo-Einstellungen → Secrets and variables → Actions)"; exit 1; fi
-          cd tools && python3 build_nobil.py --fetch "$RUNNER_TEMP/nobil"
+          set -o pipefail
+          cd tools && python3 build_nobil.py --fetch "$RUNNER_TEMP/nobil" 2>&1 | python3 sauber.py
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
         id: ne
@@ -57,7 +58,7 @@ jobs:
             if [ "$SRC" = osm ] && [ ! -f data/$C/osm.json ]; then cp data/$C/sites.json data/$C/osm.json; fi
             if [ "$SRC" = nobil ]; then cp data/$C/sites.json "$RUNNER_TEMP/alt-$C.json"; fi
           done
-          cd tools && python3 build_nobil.py "$RUNNER_TEMP/nobil" | tee "$RUNNER_TEMP/build.log"
+          cd tools && python3 build_nobil.py "$RUNNER_TEMP/nobil" 2>&1 | python3 sauber.py | tee "$RUNNER_TEMP/build.log"
           cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prüfen

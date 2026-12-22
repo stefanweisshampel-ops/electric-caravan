@@ -20,6 +20,7 @@ durch die alte ersetzt, damit ein Workflow nie ungeprüfte Daten vorfindet.
 import json, math, os, shutil, sys, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sauber import text, zeile  # Bericht landet in Commit-Nachricht, Issue und Log
 
 PIN_KM = 0.15
 CC = 'DE'  # wird aus der neuen Datei übernommen (Feld "country")
@@ -43,7 +44,7 @@ def rated_keys():
             stats = build_pages.fetch_stats()
         return {s['site_key'] for s in stats if s.get('site_key')} or None
     except Exception as e:  # ohne Bewertungen weiter, aber im Bericht vermerken
-        print('Bewertungen nicht abrufbar:', e)
+        print(zeile(f'Bewertungen nicht abrufbar: {e}'))
         return None
 
 
@@ -70,10 +71,10 @@ def main(old_p, new_p, rep_p):
     CC = new.get('country', 'DE')
     rep = []
     if new.get('stand') == old.get('stand') and not os.environ.get('FORCE'):  # FORCE: Handstart übernimmt auch am selben Tag
-        print('Registerstand unverändert:', new.get('stand'))
+        print('Registerstand unverändert:', text(new.get('stand')))
         return 1
     n_old, n_new = len(old['sites']), len(new['sites'])
-    rep.append(f"Registerstand {old.get('stand')} → {new.get('stand')}, Standorte {n_old} → {n_new}.")
+    rep.append(f"Registerstand {text(old.get('stand'))} → {text(new.get('stand'))}, Standorte {n_old} → {n_new}.")
     if n_new < 0.9 * n_old or n_new > MAX_UP * n_old:
         rep.append('**Abgebrochen:** Die Zahl der Standorte ändert sich ungewöhnlich stark. '
                    'Bitte prüfen, ob die Quelle (ratopi/ladesaeule) vollständig ist.')
@@ -114,7 +115,7 @@ def main(old_p, new_p, rep_p):
                        'Ihre Bewertungen bleiben in der Datenbank, werden aber nicht mehr angezeigt:')
             for k in lost:
                 r = old_by_key[k]
-                rep.append(f'- {old["ops"][r[2]]}, {r[4]} (`{k}`)')
+                rep.append(f'- {text(old["ops"][r[2]])}, {text(r[4], 120)} (`{k}`)')
     open(rep_p, 'w', encoding='utf-8').write('\n\n'.join(rep) + '\n')
     print('\n'.join(rep))
     return code
@@ -124,7 +125,8 @@ def run(old_p, new_p, rep_p):
     try:
         code = main(old_p, new_p, rep_p)
     except Exception as e:  # sonst endet Python mit 1, und das hieße „nichts Neues“
-        traceback.print_exc()
+        for z in traceback.format_exc().splitlines():  # die Meldung kann Text aus den Daten enthalten
+            print(zeile(z), file=sys.stderr)
         with open(rep_p, 'w', encoding='utf-8') as f:
             f.write(f'**Abgebrochen:** Fehler bei der Prüfung ({type(e).__name__}), siehe Protokoll des Laufs.\n')
         code = 2

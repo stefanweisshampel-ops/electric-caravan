@@ -14,7 +14,8 @@ jobs:
         run: |
           curl -sSfL -A "gespann-lader.de/1.0 (info@gespann-lader.de)" -o "$RUNNER_TEMP/AT.zip" https://download.geonames.org/export/dump/AT.zip
           unzip -o -q "$RUNNER_TEMP/AT.zip" -d "$RUNNER_TEMP"
-          python3 tools/build_orte_at.py "$RUNNER_TEMP/AT.txt"
+          set -o pipefail
+          python3 tools/build_orte_at.py "$RUNNER_TEMP/AT.txt" 2>&1 | python3 tools/sauber.py
       - name: Übernehmen
         run: |
           git add data/AT/orte.json

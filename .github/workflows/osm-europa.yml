@@ -80,7 +80,7 @@ jobs:
               # Länder aus amtlichen Registern (sites.json mit anderer Quelle): OSM nur als Ergänzung in osm.json
               OUTN=sites.json
               if [ -f "data/$CC/sites.json" ] && python3 -c "import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get('source') not in (None,'osm') else 1)" "data/$CC/sites.json"; then OUTN=osm.json; fi
-              (cd tools && OUT_NAME=$OUTN OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC") | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
+              (cd tools && OUT_NAME=$OUTN OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC" 2>&1 | python3 sauber.py) | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
             fi
             if [ $ok = 1 ]; then
               set +e

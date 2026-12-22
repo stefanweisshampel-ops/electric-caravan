@@ -50,7 +50,7 @@ jobs:
           KEY_CHARGEPOINT: ${{ secrets.KEY_CHARGEPOINT }}
         run: |
           set -o pipefail
-          cd tools && python3 build_gb.py --fetch "$RUNNER_TEMP/gb" | tee "$RUNNER_TEMP/fetch.log"
+          cd tools && python3 build_gb.py --fetch "$RUNNER_TEMP/gb" 2>&1 | python3 sauber.py | tee "$RUNNER_TEMP/fetch.log"
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
         id: ne
@@ -74,7 +74,7 @@ jobs:
           if [ "$SRC" = osm ] && [ ! -f data/GB/osm.json ]; then cp data/GB/sites.json data/GB/osm.json; fi
           if [ "$SRC" = pcpr ]; then cp data/GB/sites.json "$RUNNER_TEMP/alt.json"; fi
           { grep -E "warning|Standorte|Tarife" "$RUNNER_TEMP/fetch.log" || true; } >> "$GITHUB_STEP_SUMMARY"
-          cd tools && python3 build_gb.py "$RUNNER_TEMP/gb" | tee "$RUNNER_TEMP/build.log"
+          cd tools && python3 build_gb.py "$RUNNER_TEMP/gb" 2>&1 | python3 sauber.py | tee "$RUNNER_TEMP/build.log"
           cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prüfen

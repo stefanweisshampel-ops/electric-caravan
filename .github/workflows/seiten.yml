@@ -37,4 +37,5 @@ jobs:
           # --autostash: eine von build_pages.py geschriebene, oben nicht aufgeführte Datei soll den Lauf nicht abbrechen
           git pull --rebase --autostash origin main
           git push
-          python3 tools/indexnow.py
+          set -o pipefail
+          python3 tools/indexnow.py 2>&1 | python3 tools/sauber.py
