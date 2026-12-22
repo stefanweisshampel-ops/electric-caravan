@@ -1,0 +1,68 @@
+<!-- Vorlage für /en/app/ (englische Fassung von app.html). Änderungen an app.html bitte hier nachziehen, vor allem den Test bei Google Play und die Versionen. -->
+<p class="crumbs"><a href="/en/">Home</a> › App</p>
+<article>
+<img class="appicon" src="/icons/icon-192.png" alt="">
+<h1>Gespann-Lader as an app</h1>
+<p class="lead">You’re at a fast charger – with or without a trailer – and can see whether you could drive through? Open the app, tap <b>“I’m at a charger”</b>, choose a colour, send. Done.</p>
+<p>The app shows the same map as the website, just without the browser bar and with its own icon on your home screen. New features arrive automatically, without an app update.</p>
+
+<!-- Test bei Google Play: nur auf Android und am Computer, nie auf iPhone/iPad und nie in der App (Skript unten) -->
+<section id="playtest" hidden>
+<h2>Test the app on Google Play</h2>
+<p>Gespann-Lader is on its way to the Play Store. Before that, Google requires a closed test: at least 12 testers who stay for 14 days. Help us get there!</p>
+<p><a class="btn" href="https://play.google.com/apps/testing/de.gespannlader.app" target="_blank" rel="noopener">Test the Android app (Google Play)</a></p>
+<ol>
+  <li>Join the <a href="https://groups.google.com/g/gespann-lader-tester" target="_blank" rel="noopener">Google group</a>.</li>
+  <li>Open the <a href="https://play.google.com/apps/testing/de.gespannlader.app" target="_blank" rel="noopener">test link</a> and tap <b>“Become a tester”</b>.</li>
+</ol>
+<p>Please stay for at least 14 days and open the app now and then. Your current app will simply be updated.</p>
+<ul class="hint">
+  <li>On a computer you can sign up the same way. Then install the app from Google Play on your Android phone, using the same Google account.</li>
+  <li>If Google Play says the app can’t be found right after you sign up, wait a few minutes and open the test link again.</li>
+  <li>To leave the test, open the test link and choose “Leave the program”.</li>
+</ul>
+</section>
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+  var inApp = /GespannLaderApp\//.test(ua) || /[?&]app=1/.test(location.search) || document.referrer.indexOf('android-app://') === 0;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!inApp && !ios) document.getElementById('playtest').hidden = false;
+})();
+</script>
+
+<h2>Android</h2>
+<p><a class="btn" href="https://github.com/stefanweisshampel-ops/electric-caravan/releases/latest">Download the Android app</a></p>
+<ol>
+  <li>On the download page, tap the file <b>gespann-lader-….apk</b>.</li>
+  <li>Open it and allow installation “from this source” if Android asks.</li>
+  <li>Done – Gespann-Lader appears on your home screen.</li>
+</ol>
+<p class="hint">For automatic updates you can install the app with <a href="https://obtainium.imranr.dev/" target="_blank" rel="noopener">Obtainium</a> instead: choose “Add App” there and enter <code>github.com/stefanweisshampel-ops/electric-caravan</code> as the source.</p>
+<p class="hint">Prefer no download? Open the map in Chrome, then menu (⋮) → “Add to Home screen” or “Install app”.</p>
+
+<h2>iPhone and iPad</h2>
+<ol>
+  <li>Open <a href="/en/">gespann-lader.de</a> in <b>Safari</b>.</li>
+  <li>Tap the share icon (square with an upward arrow).</li>
+  <li>Choose <b>“Add to Home Screen”</b>.</li>
+</ol>
+
+<h2>What the app may do</h2>
+<ul>
+  <li><b>Location:</b> only when you tap “I’m at a charger” or “Centre map”. It is not stored; only in Austria is it sent, rounded to about 1 km, as a search point to the E-Control charging point register. Chrome asks for the permission.</li>
+  <li>No tracking, no ads, no other permissions. The source code is open on <a href="https://github.com/stefanweisshampel-ops/electric-caravan" target="_blank" rel="noopener">GitHub</a>.</li>
+</ul>
+<h2>Versions</h2>
+<ul class="hint">
+  <li><b>2.5.3</b> (21 Dec 2026) – “Navigate” with its own list of your navigation apps; “Share station” no longer shows navigation apps.</li>
+  <li><b>2.5.1</b> (20 Dec 2026) – Button for choosing any navigation app on the phone.</li>
+  <li><b>2.5</b> (18 Dec 2026) – Much smaller (under 1 MB to download) and uses less memory.</li>
+  <li><b>2.4</b> (17 Dec 2026) – Preparation for Google Play. Now requires Android 7 or later.</li>
+  <li><b>2.3</b> (17 Dec 2026) – With “I manoeuvre confidently with a trailer”, the widget also shows turquoise chargers (long bays, manoeuvring needed).</li>
+  <li><b>2.2</b> (17 Dec 2026) – Trip mode in the widget: the nearest chargers every 5 minutes or 3 km while driving.</li>
+  <li><b>2.1</b> (14 Dec 2026) – Widget with drive-through chargers nearby, sharing from Google Maps.</li>
+  <li><b>2.0</b> (14 Dec 2026) – Native app instead of a web app, pasting the sign-in code.</li>
+  <li><b>1.0–1.3</b> (29–30 Nov 2026) – First versions.</li>
+</ul>
+</article>

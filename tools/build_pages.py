@@ -5,6 +5,8 @@
   /autobahn/a9/              Schnelllader entlang der A9 mit Preisen und Gespann-Bewertungen
   /app/                      App-Seite mit dem Test bei Google Play (aus tools/app.html)
   /faq/                      Häufige Fragen (aus tools/faq.html)
+  /en/…                      dieselben Seiten auf Englisch (Vorlagen tools/*.en.html); /en/ selbst ist die Karte,
+                             erzeugt aus index.html
   /sitemap.xml               alle Seiten
 
 Die Bewertungen holt das Skript über die öffentliche Abfrage site_stats aus Supabase
@@ -24,6 +26,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SITE = 'https://gespann-lader.de'
 MIN_KW = 100
 STATUS = {'ja': 'Durchfahrt möglich', 'rangieren': 'Ohne Abkoppeln, rangieren nötig', 'eng': 'Nur wenn wenig los', 'nein': 'Abkoppeln nötig', 'ungeeignet': 'Ungeeignet für Gespanne'}
+STATUS_EN = {'ja': 'Drive-through possible', 'rangieren': 'No unhitching, manoeuvring needed', 'eng': 'Only when quiet', 'nein': 'Unhitching needed', 'ungeeignet': 'Unsuitable for trailers'}
 E = html.escape
 
 
@@ -48,12 +51,15 @@ def fetch_stats():
         return []
 
 
-def fmt_eur(v):
+def fmt_eur(v, lang='de'):
+    if lang == 'en':
+        return f'€{v:.2f}'
     return f'{v:.2f}'.replace('.', ',') + ' €'
 
 
-def fmt_km(v):
-    return (f'{v:.1f}'.replace('.', ',') if v < 10 else str(round(v))) + ' km'
+def fmt_km(v, lang='de'):
+    x = f'{v:.1f}' if v < 10 else str(round(v))
+    return (x if lang == 'en' else x.replace('.', ',')) + ' km'
 
 
 def load_sites():
@@ -147,23 +153,42 @@ def status_of(s):
             return k
 
 
-def page(title, desc, path, body, crumbs=None, extra_ld=None):
-    ld = ''
+def page(title, desc, path, body, crumbs=None, extra_ld=None, lang='de', alt=None):
+    """alt: Pfad derselben Seite in der anderen Sprache (für hreflang und den Sprachlink)."""
+    de = lang == 'de'
+    ld = []
     if crumbs:
-        ld = '<script type="application/ld+json">' + json.dumps({
+        ld.append({
             '@context': 'https://schema.org', '@type': 'BreadcrumbList',
             'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'name': n, 'item': SITE + u}
-                                for i, (n, u) in enumerate(crumbs)]}, ensure_ascii=False) + '</script>'
-    for x in extra_ld or []:
-        ld += '\n<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False) + '</script>'
+                                for i, (n, u) in enumerate(crumbs)]})
+    ld += extra_ld or []
+    ld = '\n'.join(ld_tag(x) for x in ld)
+    hl = ''
+    if alt:
+        hl = '\n' + hreflang(path if de else alt, alt if de else path)
+    p = P[lang]
+    nav = [(p['karte'], p['home']), (p['autobahnen'], p['autobahn']), (p['betreiber_t'], p['betreiber']),
+           (p['ratgeber_t'], p['ratgeber']), ('FAQ', p['faq']), ('App', p['app'])]
+    top = nav + ([('Neu', '/neu/')] if de else [])
+    links = ''.join(f'<a href="{u}">{n}</a>' for n, u in top)
+    other = ''
+    if alt:
+        other = f'<a href="{alt}" hreflang="{"en" if de else "de"}" lang="{"en" if de else "de"}">{"English" if de else "Deutsch"}</a>'
+        links += other
+    foot = [f'<a href="{u}">{n}</a>' for n, u in (
+        (p['karte'], p['home']), (p['f_autobahn'], p['autobahn']), (p['f_betreiber'], p['betreiber']),
+        (p['f_ratgeber'], p['ratgeber']), (p['f_faq'], p['faq']), ('App', p['app']))] + ([other] if other else [])
+    legal = ('<a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a>' if de else
+             '<a href="/impressum.html" hreflang="de">Legal notice (German)</a> · <a href="/datenschutz.html" hreflang="de">Privacy (German)</a>')
     return f'''<!DOCTYPE html>
-<html lang="de">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{E(title)}</title>
 <meta name="description" content="{E(desc)}">
-<link rel="canonical" href="{SITE}{path}">
+<link rel="canonical" href="{SITE}{path}">{hl}
 <meta name="theme-color" content="#0f5f6e">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -171,7 +196,7 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None):
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Gespann-Lader">
-<meta property="og:locale" content="de_DE">
+<meta property="og:locale" content="{'de_DE' if de else 'en_GB'}">
 <meta property="og:url" content="{SITE}{path}">
 <meta property="og:title" content="{E(title)}">
 <meta property="og:description" content="{E(desc)}">
@@ -181,184 +206,286 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None):
 {ld}
 </head>
 <body>
-<header class="top"><a class="brand" href="/">Gespann-Lader</a><nav><a href="/">Karte</a><a href="/autobahn/">Autobahnen</a><a href="/betreiber/">Betreiber</a><a href="/ratgeber/">Ratgeber</a><a href="/faq/">FAQ</a><a href="/app/">App</a><a href="/neu/">Neu</a></nav></header>
+<header class="top"><a class="brand" href="{p['home']}">Gespann-Lader</a><nav>{links}</nav></header>
 <main>
 {body}
 </main>
 <footer>
-<p>Stationsdaten: Ladesäulenregister der Bundesnetzagentur (CC BY 4.0). Bewertungen: Nutzerinnen und Nutzer von Gespann-Lader. Preise: eigene Recherche, ohne Gewähr – verbindlich ist der Preis vor dem Ladestart.</p>
-<p><a href="/faq/">Häufige Fragen</a> · <a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a></p>
+<p>{' · '.join(foot)}</p>
+<p>{p['quelle']}</p>
+<p>{legal}</p>
 </footer>
 </body>
 </html>
 '''
 
 
-# Betreiberseiten: (Pfad, Anzeigename, Suchtext im Betreibernamen, Überschrift)
+# Adressen und feste Texte je Sprache
+P = {
+    'de': {'home': '/', 'autobahn': '/autobahn/', 'betreiber': '/betreiber/', 'ratgeber': '/ratgeber/', 'faq': '/faq/', 'app': '/app/',
+           'start': 'Start', 'karte': 'Karte', 'autobahnen': 'Autobahnen', 'betreiber_t': 'Betreiber', 'ratgeber_t': 'Ratgeber',
+           'f_autobahn': 'Schnelllader nach Autobahn', 'f_betreiber': 'Ladestationen nach Betreiber', 'f_ratgeber': 'Ratgeber: Laden mit Anhänger',
+           'f_faq': 'Häufige Fragen',
+           'quelle': 'Stationsdaten: Ladesäulenregister der Bundesnetzagentur (CC BY 4.0). Bewertungen: Nutzerinnen und Nutzer von Gespann-Lader. '
+                     'Preise: eigene Recherche, ohne Gewähr – verbindlich ist der Preis vor dem Ladestart.'},
+    'en': {'home': '/en/', 'autobahn': '/en/motorway/', 'betreiber': '/en/operator/', 'ratgeber': '/en/guide/', 'faq': '/en/faq/', 'app': '/en/app/',
+           'start': 'Home', 'karte': 'Map', 'autobahnen': 'Motorways', 'betreiber_t': 'Operators', 'ratgeber_t': 'Guide',
+           'f_autobahn': 'Fast chargers by motorway', 'f_betreiber': 'Charging stations by operator', 'f_ratgeber': 'Guide: charging with a trailer',
+           'f_faq': 'FAQ',
+           'quelle': 'Station data: charging register of the German Federal Network Agency (Bundesnetzagentur, CC BY 4.0). Ratings: users of Gespann-Lader. '
+                     'Prices: own research, no guarantee – the price shown before charging starts is binding.'},
+}
+LANGS = ('de', 'en')
+
+
+def ld_tag(x):
+    # "</" darf in einem <script> nicht vorkommen (Stationsnamen kommen aus fremden Daten)
+    return '<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+
+
+def hreflang(de_path, en_path):
+    return '\n'.join(f'<link rel="alternate" hreflang="{h}" href="{SITE}{u}">'
+                     for h, u in (('de', de_path), ('en', en_path), ('x-default', de_path)))
+
+
+def write(path, txt):
+    d = os.path.join(ROOT, *path.strip('/').split('/'))
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(txt)
+
+
+# Betreiberseiten: (Pfad, Anzeigename, Suchtext im Betreibernamen, Überschrift, Name im Titel deutsch, englisch)
 BETREIBER = [
-    ('tesla', 'Tesla', 'tesla', 'Tesla Supercharger mit Anhänger'),
-    ('ionity', 'IONITY', 'ionity', 'IONITY mit Anhänger oder Wohnwagen'),
-    ('enbw', 'EnBW', 'enbw', 'EnBW-Schnelllader mit Anhänger'),
-    ('ewe-go', 'EWE Go', 'ewe go', 'EWE Go mit Anhänger'),
-    ('aral-pulse', 'Aral pulse', 'aral pulse', 'Aral pulse mit Anhänger'),
-    ('shell', 'Shell Recharge', 'shell', 'Shell Recharge mit Anhänger'),
-    ('allego', 'Allego', 'allego', 'Allego mit Anhänger'),
-    ('fastned', 'Fastned', 'fastned', 'Fastned mit Anhänger'),
-    ('pfalzwerke', 'Pfalzwerke', 'pfalzwerke', 'Pfalzwerke-Schnelllader mit Anhänger'),
-    ('vattenfall', 'Vattenfall', 'vattenfall', 'Vattenfall-Schnelllader mit Anhänger'),
-    ('aldi', 'ALDI', 'aldi', 'Bei ALDI mit Anhänger laden'),
-    ('eon', 'E.ON Drive', 'e.on', 'E.ON-Schnelllader mit Anhänger'),
-    ('mer', 'Mer', 'mer germany', 'Mer-Schnelllader mit Anhänger'),
-    ('circle-k', 'Circle K', 'circle k', 'Circle K mit Anhänger'),
-    ('electra', 'Electra', 'electra', 'Electra mit Anhänger'),
-    ('jolt', 'Jolt', 'jolt', 'Jolt mit Anhänger'),
-    ('totalenergies', 'TotalEnergies', 'totalenergies', 'TotalEnergies mit Anhänger'),
-    ('comfort-charge', 'Comfort Charge', 'comfort charge', 'Comfort Charge mit Anhänger'),
+    ('tesla', 'Tesla', 'tesla', 'Tesla Supercharger mit Anhänger', 'Tesla Supercharger', 'Tesla Superchargers'),
+    ('ionity', 'IONITY', 'ionity', 'IONITY mit Anhänger oder Wohnwagen', 'IONITY', 'IONITY'),
+    ('enbw', 'EnBW', 'enbw', 'EnBW-Schnelllader mit Anhänger', 'EnBW-Ladesäulen', 'EnBW chargers'),
+    ('ewe-go', 'EWE Go', 'ewe go', 'EWE Go mit Anhänger', 'EWE Go', 'EWE Go'),
+    ('aral-pulse', 'Aral pulse', 'aral pulse', 'Aral pulse mit Anhänger', 'Aral pulse', 'Aral pulse'),
+    ('shell', 'Shell Recharge', 'shell', 'Shell Recharge mit Anhänger', 'Shell Recharge', 'Shell Recharge'),
+    ('allego', 'Allego', 'allego', 'Allego mit Anhänger', 'Allego', 'Allego'),
+    ('fastned', 'Fastned', 'fastned', 'Fastned mit Anhänger', 'Fastned', 'Fastned'),
+    ('pfalzwerke', 'Pfalzwerke', 'pfalzwerke', 'Pfalzwerke-Schnelllader mit Anhänger', 'Pfalzwerke', 'Pfalzwerke'),
+    ('vattenfall', 'Vattenfall', 'vattenfall', 'Vattenfall-Schnelllader mit Anhänger', 'Vattenfall', 'Vattenfall'),
+    ('aldi', 'ALDI', 'aldi', 'Bei ALDI mit Anhänger laden', 'ALDI-Ladesäulen', 'ALDI chargers'),
+    ('eon', 'E.ON Drive', 'e.on', 'E.ON-Schnelllader mit Anhänger', 'E.ON-Ladesäulen', 'E.ON chargers'),
+    ('mer', 'Mer', 'mer germany', 'Mer-Schnelllader mit Anhänger', 'Mer-Ladesäulen', 'Mer chargers'),
+    ('circle-k', 'Circle K', 'circle k', 'Circle K mit Anhänger', 'Circle K', 'Circle K'),
+    ('electra', 'Electra', 'electra', 'Electra mit Anhänger', 'Electra', 'Electra'),
+    ('jolt', 'Jolt', 'jolt', 'Jolt mit Anhänger', 'Jolt', 'Jolt'),
+    ('totalenergies', 'TotalEnergies', 'totalenergies', 'TotalEnergies mit Anhänger', 'TotalEnergies', 'TotalEnergies'),
+    ('comfort-charge', 'Comfort Charge', 'comfort charge', 'Comfort Charge mit Anhänger', 'Comfort Charge', 'Comfort Charge'),
 ]
 
 
-def badge(s):
+def t(lang, de, en):
+    return de if lang == 'de' else en
+
+
+def a_num(a):
+    return int(re.sub(r'\D', '', a) or 0)
+
+
+def is_drive(s):
+    """Durchfahrt laut Community oder, solange niemand bewertet hat, laut Betreiber (wie grün auf der Karte)."""
+    st = status_of(s)
+    return st == 'ja' or (st is None and bool(s.get('optrailer')))
+
+
+def badge(s, lang):
     st = status_of(s)
     n = sum(s['st'].values()) if s['st'] else 0
     if st:
-        return f'<span class="b {st}">{STATUS[st]}</span>' + (f'<small>{n} Bewertungen</small>' if n > 1 else '')
+        return f'<span class="b {st}">{t(lang, STATUS, STATUS_EN)[st]}</span>' + (f'<small>{n} {t(lang, "Bewertungen", "ratings")}</small>' if n > 1 else '')
     if s.get('optrailer'):
-        return '<span class="b ja">Durchfahrt laut Betreiber</span>'
-    if s['pkwok']:
-        return PKW_BADGE
-    return '<span class="b open">noch nicht bewertet</span>'
+        return f'<span class="b ja">{t(lang, "Durchfahrt laut Betreiber", "Drive-through according to operator")}</span>'
+    if s['pkwok']:  # Lkw-Ladepark mit Pkw-Freigabe ohne Bewertung: lange Stellplätze, kein Abkoppeln, aber rangieren (wie app.js)
+        return t(lang, '<span class="b rangieren">↩ Lange Stellplätze, rangieren nötig</span><small>Einschätzung, keine Betreiberangabe</small>',
+                 '<span class="b rangieren">↩ Long bays, manoeuvring needed</span><small>our assessment, not from the operator</small>')
+    return f'<span class="b open">{t(lang, "noch nicht bewertet", "not rated yet")}</span>'
 
 
-# Lkw-Ladepark mit Pkw-Freigabe ohne Bewertung: lange Stellplätze, kein Abkoppeln, aber rangieren (wie app.js)
-PKW_BADGE = '<span class="b rangieren">↩ Lange Stellplätze, rangieren nötig</span><small>Einschätzung, keine Betreiberangabe</small>'
+def counts_text(cnt, n_r, lang):
+    """„Gespannfahrer haben davon 5 bewertet: 3 mit Durchfahrt und 2 nur mit Abkoppeln.“ Stufen ohne Stationen fallen weg."""
+    words = t(lang,
+              {'ja': 'mit Durchfahrt', 'rangieren': 'ohne Abkoppeln, aber mit Rangieren', 'eng': 'nur wenn wenig los ist',
+               'nein': 'nur mit Abkoppeln', 'ungeeignet': 'gar nicht für Gespanne'},
+              {'ja': 'drive-through', 'rangieren': 'without unhitching but with manoeuvring', 'eng': 'only when quiet',
+               'nein': 'only after unhitching', 'ungeeignet': 'unsuitable for trailers'})
+    teile = [f'{cnt[k]} {w}' for k, w in words.items() if cnt[k]]
+    if n_r == 1:
+        w = next(w for k, w in words.items() if cnt[k])
+        return t(lang, f'Gespannfahrer haben davon bisher einen bewertet: {w}.', f'So far, one of them has been rated by people towing a trailer: {w}.')
+    und = t(lang, ' und ', ' and ')
+    liste = ', '.join(teile[:-1]) + und + teile[-1] if len(teile) > 1 else teile[0]
+    return t(lang, f'Gespannfahrer haben davon {n_r} bewertet: {liste}.', f'People towing a trailer have rated {n_r} of them: {liste}.')
 
 
-def teile_of(cnt):
-    teile = [f'{cnt["ja"]} mit Durchfahrt']
-    if cnt['rangieren']:
-        teile.append(f'{cnt["rangieren"]} ohne Abkoppeln, aber mit Rangieren')
-    teile += [f'{cnt["eng"]} nur wenn wenig los ist', f'{cnt["nein"]} nur mit Abkoppeln']
-    if cnt['ungeeignet']:
-        teile.append(f'{cnt["ungeeignet"]} gar nicht für Gespanne')
-    return teile
+def station_link(s, lang):
+    """Öffnet die Karte genau an dieser Station."""
+    return f'<a href="{P[lang]["home"]}#s={E(s["key"])}">{E(s["name"] or s["op"])}</a>'
 
 
-def counts_text(cnt, n_r):
-    teile = teile_of(cnt)
-    return f'{n_r} davon haben Gespannfahrer schon bewertet: ' + ', '.join(teile[:-1]) + ' und ' + teile[-1] + '. '
+def drive_box(lst, lang):
+    good = [s for s in lst if is_drive(s)]
+    if not good:
+        return ''
+    lb = t(lang, ', laut Betreiber', ', according to operator')
+    return (f'<div class="box"><b>{t(lang, "Mit Durchfahrt", "Drive-through")}:</b> '
+            + ', '.join(f'{station_link(s, lang)} ({E(s["city"])}{"" if status_of(s) else lb})' for s in good) + '</div>')
+
+
+def item_list(name, lst, lang):
+    """Strukturierte Daten: Stationen in der Reihenfolge der Tabelle, mit Ort und Link zur Karte."""
+    return {'@context': 'https://schema.org', '@type': 'ItemList', 'name': name, 'numberOfItems': len(lst),
+            'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'item': {
+                '@type': 'Place', 'name': s['name'] or s['op'],
+                'address': {'@type': 'PostalAddress', 'addressLocality': s['city'], 'addressCountry': 'DE'},
+                'url': f'{SITE}{P[lang]["home"]}#s={s["key"]}'}} for i, s in enumerate(lst)]}
+
+
+def points(s, lang):
+    return f'{s["n"]} ' + t(lang, 'Ladepunkt' + ('e' if s['n'] != 1 else ''), 'charging point' + ('s' if s['n'] != 1 else ''))
 
 
 def build_betreiber(car, stand, urls):
     ORDER = {'ja': 0, 'rangieren': 1, 'eng': 2, 'nein': 3, 'ungeeignet': 4, None: 5}
     overview = []
-    for slug, name, needle, h1 in BETREIBER:
+    for slug, name, needle, h1_de, label_de, label_en in BETREIBER:
         lst = [s for s in car if needle in s['op'].lower()]
         if len(lst) < 20:
             continue
         cnt = {k: sum(1 for s in lst if status_of(s) == k) for k in STATUS}
         n_r = sum(cnt.values())
-        overview.append((slug, name, len(lst), cnt['ja'], n_r))
+        n_good = sum(1 for s in lst if is_drive(s))
+        overview.append((slug, name, len(lst), n_good, n_r))
         rated = sorted((s for s in lst if status_of(s)), key=lambda s: (ORDER[status_of(s)], s['city']))
         near = sorted((s for s in lst if not status_of(s) and s['mw'] is not None and s['mw'] <= 1),
                       key=lambda s: (sorted(s['A'])[0] if s['A'] else 'Z', s['city']))
         prices = sorted(s['best'] for s in lst if s['best'] is not None)
 
-        def rows(xs):
-            out = []
-            for s in xs:
-                sub = E(s['city']) + ((' · ' + ', '.join(sorted(s['A'], key=lambda a: int(re.sub(r'\D', '', a) or 0)))) if s['A'] else '')
-                out.append(f'<tr><td><a href="/#s={E(s["key"])}">{E(s["name"] or s["op"])}</a><div class="sub">{sub}</div></td>'
-                           f'<td class="num">{s["kw"]} kW<div class="sub">{s["n"]} Ladepunkt{"e" if s["n"] != 1 else ""}</div></td>'
-                           f'<td>{badge(s)}</td></tr>')
-            return '\n'.join(out)
+        for lang in LANGS:
+            p = P[lang]
 
-        intro = f'{name} betreibt in Deutschland {len(lst)} Schnellladestandorte für Pkw mit mindestens {MIN_KW} kW. '
-        intro += counts_text(cnt, n_r) if n_r else 'Bewertet hat davon noch niemand einen – fang gern an. '
-        intro += 'Ob man mit Wohnwagen oder Anhänger ohne Abkoppeln laden kann, hängt vom einzelnen Standort ab: Manche Ladeparks haben Durchfahrtsplätze, viele nur Parkbuchten.'
-        price = ''
-        if prices:
-            price = f'<p>Preis ohne Abo laut unseren Daten: ab {fmt_eur(prices[0])} pro kWh. Verbindlich ist der Preis vor dem Ladestart.</p>'
-        good = [s for s in lst if status_of(s) == 'ja']
-        goodbox = ('<div class="box"><b>Mit Durchfahrt bewertet:</b> ' + ', '.join(
-            f'<a href="/#s={E(s["key"])}">{E(s["name"] or s["op"])}</a> ({E(s["city"])})' for s in good) + '</div>') if good else ''
-        table_r = (f'<h2>Bewertete Standorte ({n_r})</h2><div class="tw"><table><thead><tr><th>Standort</th><th>Leistung</th><th>Mit Gespann</th></tr></thead><tbody>\n{rows(rated)}\n</tbody></table></div>') if rated else ''
-        table_n = (f'<h2>Direkt an der Autobahn, noch nicht bewertet ({len(near)})</h2><p class="hint">Höchstens einen Kilometer von der Autobahn entfernt. Wer einen davon kennt: bitte auf der Karte bewerten.</p>'
-                   f'<div class="tw"><table><thead><tr><th>Standort</th><th>Leistung</th><th>Mit Gespann</th></tr></thead><tbody>\n{rows(near)}\n</tbody></table></div>') if near else ''
-        body = f'''<p class="crumbs"><a href="/">Start</a> › <a href="/betreiber/">Betreiber</a> › {E(name)}</p>
-<h1>{E(h1)}: Wo ist Durchfahrt möglich?</h1>
+            def table(xs):
+                out = []
+                for s in xs:
+                    sub = E(s['city']) + ((' · ' + ', '.join(sorted(s['A'], key=a_num))) if s['A'] else '')
+                    out.append(f'<tr><td>{station_link(s, lang)}<div class="sub">{sub}</div></td>'
+                               f'<td class="num">{s["kw"]} kW<div class="sub">{points(s, lang)}</div></td>'
+                               f'<td>{badge(s, lang)}</td></tr>')
+                th = t(lang, ('Standort', 'Leistung', 'Mit Gespann'), ('Site', 'Power', 'With a trailer'))
+                return ('<div class="tw"><table><thead><tr>' + ''.join(f'<th>{x}</th>' for x in th) + '</tr></thead><tbody>\n'
+                        + '\n'.join(out) + '\n</tbody></table></div>')
+
+            h1 = t(lang, f'{h1_de}: Wo ist Durchfahrt möglich?', f'{label_en} with a trailer or caravan: where can you drive through?')
+            intro = t(lang, f'{name} betreibt in Deutschland {len(lst)} Schnellladestandorte ab {MIN_KW} kW. ',
+                      f'{name} runs {len(lst)} fast-charging sites of {MIN_KW} kW or more in Germany. ')
+            intro += counts_text(cnt, n_r, lang) if n_r else t(
+                lang, 'Ob man dort mit Anhänger oder Wohnwagen ohne Abkoppeln laden kann, hat noch niemand bewertet.',
+                'Nobody has rated yet whether you can charge there with a trailer or caravan without unhitching.')
+            btn = t(lang, f'Alle {len(lst)} Standorte von {name} auf der Karte', f'All {len(lst)} {name} sites on the map')
+            price = ''
+            if prices:
+                price = '<p>' + t(lang, f'Preis ohne Abo laut unseren Daten: ab {fmt_eur(prices[0])} pro kWh. Verbindlich ist der Preis vor dem Ladestart.',
+                                  f'Price without a subscription according to our data: from {fmt_eur(prices[0], lang)} per kWh. The price shown before charging starts is binding.') + '</p>'
+            table_r = f'<h2>{t(lang, "Bewertete Standorte", "Rated sites")} ({n_r})</h2>{table(rated)}' if rated else ''
+            table_n = ('<h2>' + t(lang, 'Direkt an der Autobahn, noch nicht bewertet', 'Right by the motorway, not rated yet') + f' ({len(near)})</h2><p class="hint">'
+                       + t(lang, 'Höchstens einen Kilometer von der Autobahn entfernt. Wer einen davon kennt: bitte auf der Karte bewerten.',
+                           'At most one kilometre from the motorway. If you know one of them, please rate it on the map.')
+                       + f'</p>{table(near)}') if near else ''
+            hint = t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Die Bewertungen werden täglich aktualisiert, ganz aktuell sind sie auf der Karte. '
+                           f'Mehr zum Laden mit Gespann im <a href="{p["ratgeber"]}">Ratgeber</a>.',
+                     f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}. Ratings are updated daily; the map always has the latest. '
+                     f'More about charging with a trailer in the <a href="{p["ratgeber"]}">guide</a>.')
+            body = f'''<p class="crumbs"><a href="{p['home']}">{p['start']}</a> › <a href="{p['betreiber']}">{p['betreiber_t']}</a> › {E(name)}</p>
+<h1>{E(h1)}</h1>
 <p class="lead">{E(intro)}</p>
-<p><a class="btn" href="/#op={E(needle)}">Alle {len(lst)} Standorte von {E(name)} auf der Karte</a></p>
-{goodbox}
+<p><a class="btn" href="{p['home']}#op={E(needle)}">{E(btn)}</a></p>
+{drive_box(lst, lang)}
 {price}
 {table_r}
 {table_n}
-<p class="hint">Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Die Bewertungen werden täglich aktualisiert, ganz aktuell sind sie auf der Karte. Mehr zum Laden mit Gespann im <a href="/ratgeber/">Ratgeber</a>.</p>'''
-        title = f'{h1}: Ladestationen mit Durchfahrt | Gespann-Lader'
-        desc = (f'{len(lst)} Schnelllader von {name}: Wo kann man mit E-Auto und Wohnwagen oder Anhänger laden, ohne abzukoppeln? '
-                f'Bewertet von Gespannfahrern.')
-        path = f'/betreiber/{slug}/'
-        os.makedirs(os.path.join(ROOT, 'betreiber', slug), exist_ok=True)
-        with open(os.path.join(ROOT, 'betreiber', slug, 'index.html'), 'w', encoding='utf-8') as f:
-            f.write(page(title, desc, path, body, [('Start', '/'), ('Betreiber', '/betreiber/'), (name, path)]))
-        urls.append((path, '0.6'))
+<p class="hint">{hint}</p>'''
+            title = t(lang, f'{label_de} mit Anhänger oder Wohnwagen – ohne Abkoppeln', f'{label_en} with a trailer or caravan – no unhitching')
+            if n_good:
+                desc = t(lang, f'{len(lst)} Ladestationen von {name}, {n_good} davon mit Durchfahrt für Gespanne: E-Auto mit Anhänger oder Wohnwagen laden, ohne abzukoppeln.',
+                         f'{len(lst)} {name} fast-charging sites in Germany, {n_good} of them drive-through: charge your EV with a trailer or caravan without unhitching.')
+            else:
+                desc = t(lang, f'{len(lst)} Ladestationen von {name}: Wo passt das Gespann an die Ladesäule? Laden mit Anhänger oder Wohnwagen, ohne abzukoppeln.',
+                         f'{len(lst)} {name} fast-charging sites in Germany: where does your car fit with a trailer or caravan attached? With ratings and map.')
+            path, alt = f'{p["betreiber"]}{slug}/', f'{P[t(lang, "en", "de")]["betreiber"]}{slug}/'
+            shown = rated + near
+            extra = [item_list(h1, shown, lang)] if shown else None
+            write(path, page(title, desc, path, body, [(p['start'], p['home']), (p['betreiber_t'], p['betreiber']), (name, path)], extra, lang, alt))
+        urls.append((P['de']['betreiber'] + slug + '/', P['en']['betreiber'] + slug + '/', '0.6'))
 
-    items = ''.join(f'<li><a href="/betreiber/{slug}/"><b>{E(name)}</b></a><span>{n} Schnelllader'
-                    + (f' · {r} bewertet' if r else '') + (f' · {g} mit Durchfahrt' if g else '') + '</span></li>'
-                    for slug, name, n, g, r in overview)
-    body = f'''<p class="crumbs"><a href="/">Start</a> › Betreiber</p>
-<h1>Ladestationen für Gespanne nach Betreiber</h1>
-<p class="lead">Welche Schnelllader von Tesla, IONITY, EnBW, Aral pulse und anderen Betreibern lassen sich mit E-Auto und Anhänger oder Wohnwagen anfahren, ohne abzukoppeln? Für jeden großen Betreiber gibt es hier alle bisherigen Bewertungen von Gespannfahrern.</p>
-<ul class="alist">{items}</ul>
-<p class="hint">Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Gezählt sind Pkw-Schnelllader ab {MIN_KW} kW.</p>'''
-    os.makedirs(os.path.join(ROOT, 'betreiber'), exist_ok=True)
-    with open(os.path.join(ROOT, 'betreiber', 'index.html'), 'w', encoding='utf-8') as f:
-        f.write(page('Ladestationen mit Durchfahrt nach Betreiber: Tesla, IONITY, EnBW … | Gespann-Lader',
-                     'Schnelllader von Tesla, IONITY, EnBW, Aral pulse und anderen: Wo kann man mit Anhänger oder Wohnwagen laden, ohne abzukoppeln?',
-                     '/betreiber/', body, [('Start', '/'), ('Betreiber', '/betreiber/')]))
-    urls.insert(3, ('/betreiber/', '0.8'))
+    for lang in LANGS:
+        p = P[lang]
+        body = f'''<p class="crumbs"><a href="{p['home']}">{p['start']}</a> › {p['betreiber_t']}</p>
+<h1>{t(lang, 'Mit Anhänger oder Wohnwagen laden: Ladestationen nach Betreiber', 'Charging with a trailer or caravan: stations by operator')}</h1>
+<p class="lead">{t(lang, 'An welcher Ladesäule von Tesla, IONITY, EnBW, Aral pulse und anderen Betreibern kann das Gespann beim Laden angehängt bleiben? Hier stehen für jeden großen Betreiber alle bisherigen Bewertungen von Gespannfahrern.',
+                         'Which chargers of Tesla, IONITY, EnBW, Aral pulse and other operators in Germany work with the trailer still attached? Here you find all ratings so far for each large operator.')}</p>
+{betreiber_links(overview, lang, True)}
+<p class="hint">{t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Gezählt sind Pkw-Schnelllader ab {MIN_KW} kW.',
+                   f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}. Counted are fast chargers for cars from {MIN_KW} kW.')}</p>'''
+        write(p['betreiber'], page(
+            t(lang, 'Ladesäulen mit Anhänger nach Betreiber: Tesla, IONITY, EnBW', 'Charging with a trailer by operator: Tesla, IONITY, EnBW'),
+            t(lang, 'E-Auto mit Anhänger oder Wohnwagen laden: Welche Ladestationen von Tesla, IONITY, EnBW und Aral pulse gehen mit Gespann, ohne abzukoppeln?',
+              'Charging an EV with a trailer or caravan in Germany: which Tesla, IONITY, EnBW and Aral pulse stations work without unhitching?'),
+            p['betreiber'], body, [(p['start'], p['home']), (p['betreiber_t'], p['betreiber'])], None, lang, P[t(lang, 'en', 'de')]['betreiber']))
+    urls.append((P['de']['betreiber'], P['en']['betreiber'], '0.8'))
     return overview
 
 
-def build_ratgeber(car, stand, betreiber):
-    tpl = open(os.path.join(ROOT, 'tools', 'ratgeber.html'), encoding='utf-8').read()
-    tpl = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
+def betreiber_links(overview, lang, mit_durchfahrt=False):
+    return '<ul class="alist">' + ''.join(
+        f'<li><a href="{P[lang]["betreiber"]}{slug}/"><b>{E(name)}</b></a><span>{n} {t(lang, "Schnelllader", "fast-charging sites")}'
+        + (f' · {r} {t(lang, "bewertet", "rated")}' if r else '')
+        + (f' · {g} {t(lang, "mit Durchfahrt", "drive-through")}' if g and mit_durchfahrt else '') + '</span></li>'
+        for slug, name, n, g, r in overview) + '</ul>'
+
+
+def template(name, lang):
+    txt = open(os.path.join(ROOT, 'tools', name + t(lang, '', '.en') + '.html'), encoding='utf-8').read()
+    return re.sub(r'^<!--.*?-->\s*', '', txt, flags=re.S)
+
+
+def build_ratgeber(car, stand, betreiber, autobahnen):
     cnt = {k: sum(1 for s in car if status_of(s) == k) for k in STATUS}
     n_r = sum(cnt.values())
-    links = '<ul class="alist">' + ''.join(
-        f'<li><a href="/betreiber/{slug}/"><b>{E(name)}</b></a><span>{n} Schnelllader' + (f' · {r} bewertet' if r else '') + '</span></li>'
-        for slug, name, n, g, r in betreiber) + '</ul>'
     pct = round(100 * cnt['ja'] / n_r) if n_r else 0
-    p_ja = f'{pct} Prozent'
-    vals = {'STAND': stand, 'N_FAST': f'{len(car):,}'.replace(',', '.'), 'N_RATED': str(n_r), 'N_JA': str(cnt['ja']),
-            'N_RANG': str(cnt['rangieren']), 'N_ENG': str(cnt['eng']), 'N_NEIN': str(cnt['nein']), 'N_UNG': str(cnt['ungeeignet']), 'P_JA': p_ja,
-            'BETREIBER_LINKS': links}
-    body = re.sub(r'\{\{(\w+)\}\}', lambda m: vals[m.group(1)], tpl)
-    faq = []
-    for q, a in re.findall(r'<h3>(.*?)</h3>\s*<p>(.*?)</p>', body, re.S):
-        faq.append({'@type': 'Question', 'name': re.sub('<[^>]+>', '', q),
-                    'acceptedAnswer': {'@type': 'Answer', 'text': re.sub('<[^>]+>', '', a)}})
-    extra = [{'@context': 'https://schema.org', '@type': 'Article',
-              'headline': 'E-Auto mit Anhänger oder Wohnwagen laden – ohne Abkoppeln', 'inLanguage': 'de',
-              'author': {'@type': 'Organization', 'name': 'Gespann-Lader', 'url': SITE + '/'},
-              'mainEntityOfPage': SITE + '/ratgeber/'}]
-    if faq:
-        extra.append({'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': faq})
-    os.makedirs(os.path.join(ROOT, 'ratgeber'), exist_ok=True)
-    with open(os.path.join(ROOT, 'ratgeber', 'index.html'), 'w', encoding='utf-8') as f:
-        f.write(page('E-Auto mit Anhänger oder Wohnwagen laden: Ladestationen mit Durchfahrt | Gespann-Lader',
-                     'Wie lädt man ein Elektroauto mit Anhänger oder Wohnwagen, ohne abzukoppeln? Woran man Ladestationen mit Durchfahrt erkennt, '
-                     'wie viel Reichweite der Anhänger kostet und was bei Lkw-Ladeparks gilt.',
-                     '/ratgeber/', body, [('Start', '/'), ('Ratgeber', '/ratgeber/')], extra))
+    top = sorted(sorted(autobahnen, key=lambda x: -x[1])[:15], key=lambda x: a_num(x[0]))
+    for lang in LANGS:
+        p = P[lang]
+        vals = {'STAND': stand, 'N_FAST': f'{len(car):,}'.replace(',', t(lang, '.', ',')), 'N_RATED': str(n_r), 'N_JA': str(cnt['ja']),
+                'N_RANG': str(cnt['rangieren']), 'N_ENG': str(cnt['eng']), 'N_NEIN': str(cnt['nein']), 'N_UNG': str(cnt['ungeeignet']),
+                'P_JA': f'{pct} {t(lang, "Prozent", "percent")}', 'BETREIBER_LINKS': betreiber_links(betreiber, lang),
+                'AUTOBAHN_LINKS': ' · '.join(f'<a href="{p["autobahn"]}{a[0].lower()}/">{a[0]}</a>' for a in top)}
+        body = re.sub(r'\{\{(\w+)\}\}', lambda m: vals[m.group(1)], template('ratgeber', lang))
+        faq = []
+        for q, a in re.findall(r'<h3>(.*?)</h3>\s*<p>(.*?)</p>', body, re.S):
+            faq.append({'@type': 'Question', 'name': re.sub('<[^>]+>', '', q),
+                        'acceptedAnswer': {'@type': 'Answer', 'text': re.sub('<[^>]+>', '', a)}})
+        extra = [{'@context': 'https://schema.org', '@type': 'Article',
+                  'headline': t(lang, 'E-Auto mit Anhänger oder Wohnwagen laden – ohne Abkoppeln',
+                                'Charging an electric car with a trailer or caravan – without unhitching'), 'inLanguage': lang,
+                  'author': {'@type': 'Organization', 'name': 'Gespann-Lader', 'url': SITE + '/'},
+                  'mainEntityOfPage': SITE + p['ratgeber']}]
+        if faq:
+            extra.append({'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': faq})
+        write(p['ratgeber'], page(
+            t(lang, 'E-Auto mit Anhänger oder Wohnwagen laden: Ladestationen mit Durchfahrt | Gespann-Lader', 'Charging an EV with a trailer or caravan: the guide'),
+            t(lang, 'Wie lädt man ein Elektroauto mit Anhänger oder Wohnwagen, ohne abzukoppeln? Woran man Ladestationen mit Durchfahrt erkennt, '
+                    'wie viel Reichweite der Anhänger kostet und was bei Lkw-Ladeparks gilt.',
+              'How to charge an electric car with a trailer or caravan without unhitching: drive-through stations, range when towing and truck charging parks.'),
+            p['ratgeber'], body, [(p['start'], p['home']), (p['ratgeber_t'], p['ratgeber'])], extra, lang, P[t(lang, 'en', 'de')]['ratgeber']))
 
 
-def build_neu():
-    tpl = open(os.path.join(ROOT, 'tools', 'neu.html'), encoding='utf-8').read()
-    body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
-    os.makedirs(os.path.join(ROOT, 'neu'), exist_ok=True)
-    with open(os.path.join(ROOT, 'neu', 'index.html'), 'w', encoding='utf-8') as f:
-        f.write(page('Was ist neu? Versionsgeschichte | Gespann-Lader',
-                     'Neuerungen auf Gespann-Lader, der Karte der Schnelllader für E-Autos mit Anhänger oder Wohnwagen.',
-                     '/neu/', body, [('Start', '/'), ('Was ist neu?', '/neu/')]))
+def build_neu():  # nur auf Deutsch
+    write('/neu/', page('Was ist neu? Versionsgeschichte | Gespann-Lader',
+                        'Neuerungen auf Gespann-Lader, der Karte der Schnelllader für E-Autos mit Anhänger oder Wohnwagen.',
+                        '/neu/', template('neu', 'de'), [('Start', '/'), ('Was ist neu?', '/neu/')]))
 
 
 def faq_ld(body):
@@ -373,32 +500,96 @@ def faq_ld(body):
         faq.append({'@type': 'Question', 'name': re.sub(r'^\d+\. ', '', plain(q)),
                     'acceptedAnswer': {'@type': 'Answer', 'text': plain(a)}})
     if not faq or len(faq) != body.count('<h3') or not all(x['acceptedAnswer']['text'] for x in faq):
-        raise SystemExit('tools/faq.html: Frage ohne Antwort oder unerwarteter Aufbau')
+        raise SystemExit('tools/faq.html oder faq.en.html: Frage ohne Antwort oder unerwarteter Aufbau')
     return {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': faq}
 
 
 def build_faq():
-    tpl = open(os.path.join(ROOT, 'tools', 'faq.html'), encoding='utf-8').read()
-    body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
-    os.makedirs(os.path.join(ROOT, 'faq'), exist_ok=True)
-    with open(os.path.join(ROOT, 'faq', 'index.html'), 'w', encoding='utf-8') as f:
-        f.write(page('FAQ: Laden mit E-Auto und Anhänger oder Wohnwagen | Gespann-Lader',
-                     'Antworten für Gespanne mit E-Auto: Laden ohne Abkoppeln, Reichweite mit Wohnwagen, Routenplanung, Ausland, Campingplatz und App.',
-                     '/faq/', body, [('Start', '/'), ('Häufige Fragen', '/faq/')], [faq_ld(body)]))
+    n = set()
+    for lang in LANGS:
+        p, body = P[lang], template('faq', lang)
+        n.add(body.count('<h3'))
+        write(p['faq'], page(
+            t(lang, 'FAQ: Laden mit E-Auto und Anhänger oder Wohnwagen | Gespann-Lader', 'FAQ: charging an EV with a trailer or caravan'),
+            t(lang, 'Antworten für Gespanne mit E-Auto: Laden ohne Abkoppeln, Reichweite mit Wohnwagen, Routenplanung, Ausland, Campingplatz und App.',
+              'Answers for towing with an electric car: charging without unhitching, range with a caravan, route planning, travelling abroad, campsites and the app.'),
+            p['faq'], body, [(p['start'], p['home']), (p['f_faq'], p['faq'])], [faq_ld(body)], lang, P[t(lang, 'en', 'de')]['faq']))
+    if len(n) > 1:
+        print('Hinweis: faq.html und faq.en.html haben unterschiedlich viele Fragen – Übersetzung nachziehen.', file=sys.stderr)
 
 
 def build_app():
-    tpl = open(os.path.join(ROOT, 'tools', 'app.html'), encoding='utf-8').read()
-    body = re.sub(r'^<!--.*?-->\s*', '', tpl, flags=re.S)
-    os.makedirs(os.path.join(ROOT, 'app'), exist_ok=True)
-    with open(os.path.join(ROOT, 'app', 'index.html'), 'w', encoding='utf-8') as f:
-        f.write(page('Gespann-Lader als App – Android und iPhone',
-                     'Gespann-Lader als App: kostenlose Android-App zum Herunterladen oder als Web-App auf dem iPhone. '
-                     'Mit „Ich bin an einem Lader“ in Sekunden bewerten.',
-                     '/app/', body, [('Start', '/'), ('App', '/app/')]))
+    for lang in LANGS:
+        p = P[lang]
+        write(p['app'], page(
+            t(lang, 'Gespann-Lader als App – Android und iPhone', 'Gespann-Lader as an app – Android and iPhone'),
+            t(lang, 'Gespann-Lader als App: kostenlose Android-App zum Herunterladen oder als Web-App auf dem iPhone. '
+                    'Mit „Ich bin an einem Lader“ in Sekunden bewerten.',
+              'Gespann-Lader as an app: free Android app to download, or as a web app on the iPhone. Rate a charger for trailers in seconds.'),
+            p['app'], template('app', lang), [(p['start'], p['home']), ('App', p['app'])], None, lang, P[t(lang, 'en', 'de')]['app']))
 
 
-def lastmod(url, _old={}):
+def build_start_en():
+    """/en/: die Karte auf Englisch, aus index.html erzeugt. Die Texte stehen dort schon in data-en, data-en-ph und data-en-al."""
+    s = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
+
+    def ersetze(alt, neu, regex=False):
+        nonlocal s
+        s, n = re.subn(alt if regex else re.escape(alt), lambda m: neu, s, flags=re.S)
+        if n != 1:
+            raise SystemExit(f'index.html hat sich geändert, build_start_en anpassen ({n} Treffer): {alt[:80]}')
+
+    def inhalt(m):
+        tag, vor, en, nach, innen = m.groups()
+        if re.search(rf'<{tag}\b', innen):
+            raise SystemExit(f'index.html: verschachteltes <{tag}> in einem Element mit data-en')
+        return f'<{tag}{vor}{nach}>{html.unescape(en)}</{tag}>'
+
+    s = re.sub(r'<(\w+)([^<>]*?)\s+data-en="([^"]*)"([^<>]*)>(.*?)</\1>', inhalt, s, flags=re.S)
+
+    def attribute(m):
+        tag = m.group(0)
+        for quelle, ziel in (('data-en-ph', 'placeholder'), ('data-en-al', 'aria-label')):
+            x = re.search(rf'\s+{quelle}="([^"]*)"', tag)
+            if x:
+                tag = tag.replace(x.group(0), '')
+                tag = re.sub(rf'\s{ziel}="[^"]*"', lambda _: f' {ziel}="{x.group(1)}"', tag)
+        return tag
+
+    s = re.sub(r'<\w+[^<>]*\sdata-en-(?:ph|al)="[^<>]*>', attribute, s)
+    if 'data-en' in s:
+        raise SystemExit('index.html: data-en in /en/ nicht vollständig ersetzt')
+
+    title = 'EV charging with a trailer or caravan – no unhitching'
+    desc = 'Map of drive-through EV charging stations in Germany and Europe: charge with a trailer or caravan without unhitching. Rated by drivers, free, no ads.'
+    ersetze('<html lang="de">', '<html lang="en">')
+    ersetze(r'<title>[^<]*</title>', f'<title>{E(title)}</title>', True)
+    ersetze(r'<meta name="description" content="[^"]*">', f'<meta name="description" content="{E(desc)}">', True)
+    ersetze(f'<link rel="canonical" href="{SITE}/">', f'<link rel="canonical" href="{SITE}/en/">')
+    ersetze('content="de_DE"', 'content="en_GB"')
+    ersetze(f'<meta property="og:url" content="{SITE}/">', f'<meta property="og:url" content="{SITE}/en/">')
+    ersetze(r'<meta property="og:title" content="[^"]*">', f'<meta property="og:title" content="{E(title)}">', True)
+    ersetze(r'<meta property="og:description" content="[^"]*">', f'<meta property="og:description" content="{E(desc)}">', True)
+    ersetze(r'<meta property="og:image:alt" content="[^"]*">', '<meta property="og:image:alt" content="Gespann-Lader: map of fast chargers with trailer ratings">', True)
+    ersetze(r'<script type="application/ld\+json">.*?</script>', ld_tag({
+        '@context': 'https://schema.org', '@type': 'WebApplication', 'name': 'Gespann-Lader', 'url': SITE + '/en/', 'description': desc,
+        'applicationCategory': 'TravelApplication', 'operatingSystem': 'Web', 'inLanguage': ['de', 'en'], 'isAccessibleForFree': True,
+        'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'EUR'}, 'image': SITE + '/og.png',
+        'areaServed': {'@type': 'Place', 'name': 'Europe'}}), True)
+    ersetze(r'<h1 class="sr">.*?</h1>', '<h1 class="sr">Gespann-Lader – drive-through charging stations for electric cars with a trailer or caravan</h1>', True)
+    ersetze(r'<noscript>.*?</noscript>', '<noscript><div style="padding:20px;max-width:700px;font:16px/1.5 sans-serif"><p><b>Gespann-Lader</b> shows fast chargers where you can '
+            'charge an electric car with a caravan or trailer without unhitching – rated by people towing trailers. The map needs JavaScript.</p>'
+            '<p><a href="/en/motorway/">Fast chargers by German motorway</a> · <a href="/en/guide/">Guide: charging with a trailer</a> · '
+            '<a href="/impressum.html">Legal notice</a></p></div></noscript>', True)
+    ersetze('aria-label="Farben auf der Karte ein- und ausblenden"', 'aria-label="Show or hide colours on the map"')
+    ersetze('aria-label="Autobahn-Ansicht beenden"', 'aria-label="Close motorway view"')
+    ersetze('aria-label="Liste vergrößern oder verkleinern"', 'aria-label="Enlarge or shrink the list"')
+    # Die Seite liegt eine Ebene tiefer: Dateien ab der Wurzel laden
+    s = re.sub(r'(\s(?:href|src)=")(?![a-z]+:|/|#)', r'\1/', s)
+    write('/en/', s.replace('<head>\n', '<head>\n<!-- Von tools/build_pages.py aus index.html erzeugt, nicht von Hand ändern. -->\n', 1))
+
+
+def lastmod(url, _old={}, _changed=set()):
     """Änderungsdatum für die Sitemap: heute, wenn sich die Seite gegenüber dem letzten Commit geändert hat,
     sonst das bisherige Datum. So bleibt lastmod ehrlich und die Sitemap ändert sich nicht jeden Tag."""
     import subprocess
@@ -409,17 +600,136 @@ def lastmod(url, _old={}):
         except OSError:
             pass
         _old.setdefault('_', '')
-    f = url.strip('/') + '/index.html' if url.endswith('/') and url != '/' else ('index.html' if url == '/' else url.lstrip('/'))
-    try:
-        tracked = subprocess.run(['git', 'ls-files', '--error-unmatch', f], cwd=ROOT, capture_output=True).returncode == 0
-        changed = not tracked or subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', f], cwd=ROOT).returncode != 0
-    except OSError:
-        changed = False
+        try:  # ein Aufruf für alle Seiten: geänderte und neue Dateien
+            out = subprocess.run(['git', 'status', '--porcelain', '-uall'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8').stdout
+            _changed.update(z[3:] for z in out.splitlines())
+        except OSError:
+            pass
+    if url == '/':  # index.html ist beim Bauen schon committet; ob sie sich geändert hat, zeigt die daraus erzeugte /en/
+        url = '/en/'
+    changed = url.strip('/') + '/index.html' in _changed
     return datetime.date.today().isoformat() if changed or url not in _old else _old[url]
 
 
-def axis_label(o):
-    return ('Süd → Nord', 'Nord → Süd') if o == 'ns' else ('West → Ost', 'Ost → West')
+def build_sitemap(urls):
+    """urls: (deutscher Pfad, englischer Pfad oder None, Priorität). Seiten mit noindex (Impressum, Datenschutz) gehören nicht hinein."""
+    sm = ['<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    n = 0
+    for de, en, prio in urls:
+        alt = ''.join(f'<xhtml:link rel="alternate" hreflang="{h}" href="{SITE}{u}"/>'
+                      for h, u in (('de', de), ('en', en), ('x-default', de))) if en else ''
+        for u in (de, en):
+            if u:
+                sm.append(f'  <url><loc>{SITE}{u}</loc><lastmod>{lastmod(u)}</lastmod><priority>{prio}</priority>{alt}</url>')
+                n += 1
+    sm.append('</urlset>')
+    with open(os.path.join(ROOT, 'sitemap.xml'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(sm) + '\n')
+    return n
+
+
+def build_autobahn(car, stand, pstand, axes, urls):
+    by_a = {}
+    for s in car:
+        for a in s['A']:
+            by_a.setdefault(a, []).append(s)
+    overview = []
+    for a in sorted(by_a, key=a_num):
+        lst = sorted(by_a[a], key=lambda s: s['A'][a])
+        p0 = lst[0]['A'][a]
+        slug = a.lower()
+        cnt = {k: sum(1 for s in lst if status_of(s) == k) for k in STATUS}
+        n_r = sum(cnt.values())
+        n_good = sum(1 for s in lst if is_drive(s))
+        n_cheap = sum(1 for s in lst if s['best'] is not None and s['best'] <= 0.62)
+        overview.append((a, len(lst), n_good, n_r))
+        for lang in LANGS:
+            p = P[lang]
+            rows, prev = [], None
+            for s in lst:
+                km = s['A'][a] - p0
+                gap = '' if prev is None else f'<span class="gap">+{round(s["A"][a] - prev)} km</span>'
+                prev = s['A'][a]
+                sub = (E(s['op']) + ' · ' if s['name'] else '') + E(s['city'])
+                extra = []
+                if s['mw'] is not None:
+                    extra.append(fmt_km(s['mw'], lang) + t(lang, ' von der Autobahn', ' from the motorway'))
+                if s['rest']:
+                    extra.append(t(lang, 'Autohof/Rastanlage', 'Truck stop / service area'))
+                if s['term']:
+                    extra.append(t(lang, 'Kartenterminal', 'Card terminal'))
+                if s['pkwok']:
+                    extra.append(t(lang, 'Lkw-Ladepark, laut Betreiber auch für Pkw mit Anhänger', 'Truck charging park, also open to cars with trailers according to the operator'))
+                rows.append(
+                    f'<tr><td class="km">{round(km)}{gap}</td>'
+                    f'<td>{station_link(s, lang)}<div class="sub">{sub}</div>'
+                    + (f'<div class="sub">{E(" · ".join(extra))}</div>' if extra else '') +
+                    f'</td><td class="num">{s["kw"]} kW<div class="sub">{points(s, lang)}</div></td>'
+                    f'<td class="num">{(t(lang, "ab ", "from ") + fmt_eur(s["best"], lang)) if s["best"] is not None else "–"}</td>'
+                    f'<td>{badge(s, lang)}</td></tr>')
+            d1 = axis_label(axes.get(a, 'ns'), lang)
+            eins = len(lst) == 1
+            intro = t(lang, f'An der {a} {"liegt" if eins else "liegen"} {len(lst)} Schnelllader ab {MIN_KW} kW, höchstens drei Kilometer von der Autobahn entfernt. ',
+                      f'There {"is 1 fast-charging site" if eins else f"are {len(lst)} fast-charging sites"} of {MIN_KW} kW or more within three kilometres of the {a} motorway in Germany. ')
+            intro += counts_text(cnt, n_r, lang) if n_r else t(
+                lang, 'Ob man dort mit Anhänger oder Wohnwagen ohne Abkoppeln laden kann, hat noch niemand bewertet.',
+                'Nobody has rated yet whether you can charge there with a trailer or caravan without unhitching.')
+            h1 = t(lang, f'{a}: Schnelllader für E-Autos mit Wohnwagen oder Anhänger', f'{a} motorway (Germany): fast chargers for cars with a caravan or trailer')
+            hint1 = t(lang, f'Reihenfolge {d1}, Kilometer entlang der Autobahn gemessen. Ein Standort fehlt oder ist falsch bewertet? Tippe ihn auf der Karte an und trage ein, ob man mit Gespann durchfahren kann.',
+                      f'Listed {d1}, kilometres measured along the motorway. Is a site rated wrongly? Tap it on the map and tell others whether you can drive through with a trailer.')
+            hint2 = t(lang, f'{n_cheap} Standorte gehören zu Betreibern, die ohne Abo höchstens 0,62 € pro kWh verlangen. Lkw-Ladeparks sind nur aufgeführt, wenn der Betreiber sie ausdrücklich auch für Pkw mit Anhänger freigibt.',
+                      f'{n_cheap} sites belong to operators charging at most €0.62 per kWh without a subscription. Truck charging parks are only listed if the operator explicitly opens them to cars with trailers.')
+            hint3 = t(lang, f'Stationsdaten Stand {E(stand)}, Preise recherchiert am {E(pstand)}, Ad-hoc-Preise von EnBW, Tesla, EWE Go und Stadtwerken laut AFIR-Daten der Betreiber (Mobilithek). Die Bewertungen werden täglich aktualisiert, ganz aktuell sind sie auf der Karte.',
+                      f'Station data as of {E(stand)}, prices researched on {E(pstand)}, ad hoc prices of EnBW, Tesla, EWE Go and municipal utilities from the operators’ AFIR data (Mobilithek). Ratings are updated daily; the map always has the latest.')
+            th = t(lang, ('km', 'Standort', 'Leistung', 'Preis ohne Abo', 'Mit Gespann'), ('km', 'Site', 'Power', 'Price without subscription', 'With a trailer'))
+            body = f'''<p class="crumbs"><a href="{p['home']}">{p['start']}</a> › <a href="{p['autobahn']}">{p['autobahnen']}</a> › {a}</p>
+<h1>{h1}</h1>
+<p class="lead">{E(intro)}</p>
+<p><a class="btn" href="{p['home']}#{a}">{t(lang, f'{a} auf der Karte öffnen', f'Open the {a} on the map')}</a></p>
+{drive_box(lst, lang)}
+<p class="hint">{hint1}</p>
+<div class="tw"><table>
+<thead><tr>{''.join(f'<th>{x}</th>' for x in th)}</tr></thead>
+<tbody>
+{chr(10).join(rows)}
+</tbody></table></div>
+<p class="hint">{hint2}</p>
+<p class="hint">{hint3}</p>'''
+            title = t(lang, f'{a}: Schnelllader mit Anhänger oder Wohnwagen – ohne Abkoppeln', f'{a} Germany: fast chargers with a trailer or caravan')
+            if n_good:
+                desc = t(lang, f'{len(lst)} Schnelllader an der {a}, {n_good} davon mit Durchfahrt: E-Auto mit Anhänger oder Wohnwagen laden, ohne abzukoppeln. Mit Preisen und Karte.',
+                         f'{len(lst)} fast-charging sites on the German {a}, {n_good} of them drive-through: charge with a trailer or caravan without unhitching. With prices and map.')
+            else:
+                desc = t(lang, f'{len(lst)} Schnelllader an der {a}: An welcher Ladesäule ist Durchfahrt mit Anhänger oder Wohnwagen möglich? Mit Preisen, Luftbild und Karte.',
+                         f'{len(lst)} fast-charging site{"" if eins else "s"} on the German {a}: where can you drive through with a trailer or caravan? With prices, aerial view and map.')
+            path = f'{p["autobahn"]}{slug}/'
+            write(path, page(title, desc, path, body, [(p['start'], p['home']), (p['autobahnen'], p['autobahn']), (a, path)],
+                             [item_list(h1, lst, lang)], lang, f'{P[t(lang, "en", "de")]["autobahn"]}{slug}/'))
+        urls.append((f'{P["de"]["autobahn"]}{slug}/', f'{P["en"]["autobahn"]}{slug}/', '0.6'))
+
+    total_rated = sum(1 for s in car if status_of(s))
+    for lang in LANGS:
+        p = P[lang]
+        items = ''.join(
+            f'<li><a href="{p["autobahn"]}{a.lower()}/"><b>{a}</b></a><span>{n} {t(lang, "Schnelllader", "fast-charging sites")}'
+            + (f' · {g} {t(lang, "mit Durchfahrt", "drive-through")}' if g else '') + '</span></li>' for a, n, g, _ in overview)
+        body = f'''<p class="crumbs"><a href="{p['home']}">{p['start']}</a> › {p['autobahnen']}</p>
+<h1>{t(lang, 'Schnelllader für Gespanne an deutschen Autobahnen', 'Fast chargers for cars with trailers on German motorways')}</h1>
+<p class="lead">{t(lang, f'Für jede Autobahn alle Pkw-Schnelllader ab {MIN_KW} kW in höchstens drei Kilometern Entfernung – mit Preisen ohne Abo und der Einschätzung anderer Gespannfahrer, ob man mit Anhänger oder Wohnwagen ohne Abkoppeln laden kann. Bisher sind {total_rated} Standorte bewertet.',
+                         f'All fast chargers for cars from {MIN_KW} kW within three kilometres of each German motorway – with prices without a subscription and ratings by people towing trailers on whether you can charge without unhitching. So far {total_rated} sites have been rated.')}</p>
+<ul class="alist">{items}</ul>
+<p class="hint">{t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}.', f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}.')}</p>'''
+        write(p['autobahn'], page(
+            t(lang, 'Autobahn: Schnelllader mit Anhänger oder Wohnwagen', 'German motorways: fast chargers with a trailer or caravan'),
+            t(lang, 'Ladestationen an allen deutschen Autobahnen für E-Auto mit Anhänger oder Wohnwagen: Wo ist Durchfahrt ohne Abkoppeln möglich? Mit Preisen ohne Abo.',
+              'Charging stations along all German motorways for EVs towing a trailer or caravan: where can you charge without unhitching? With prices.'),
+            p['autobahn'], body, [(p['start'], p['home']), (p['autobahnen'], p['autobahn'])], None, lang, P[t(lang, 'en', 'de')]['autobahn']))
+    return overview, total_rated
+
+
+def axis_label(o, lang):
+    return t(lang, 'Süd → Nord', 'south → north') if o == 'ns' else t(lang, 'West → Ost', 'west → east')
 
 
 def build():
@@ -431,121 +741,18 @@ def build():
     d, sites = load_sites()
     attach_stats(sites, stats)
     stand = '.'.join(reversed(d['stand'].split('-')))
-    pstand = d.get('priceStand', '')
     car = [s for s in sites if (not s['truck'] or s['pkwok']) and s['kw'] >= MIN_KW]
-    by_a = {}
-    for s in car:
-        for a in s['A']:
-            by_a.setdefault(a, []).append(s)
-    axes = d.get('axes', {})
-    urls = [('/', '1.0'), ('/autobahn/', '0.8'), ('/ratgeber/', '0.8'), ('/faq/', '0.8'), ('/neu/', '0.5'), ('/app/', '0.6')]
-    overview = []
-
-    for a in sorted(by_a, key=lambda x: int(re.sub(r'\D', '', x) or 0)):
-        lst = sorted(by_a[a], key=lambda s: s['A'][a])
-        p0 = lst[0]['A'][a]
-        slug = a.lower()
-        n_r = sum(1 for s in lst if status_of(s))
-        cnt = {k: sum(1 for s in lst if status_of(s) == k) for k in STATUS}
-        good = [s for s in lst if status_of(s) == 'ja']
-        cheap = [s for s in lst if s['best'] is not None and s['best'] <= 0.62]
-        overview.append((a, len(lst), cnt['ja'], n_r))
-        rows = []
-        prev = None
-        for s in lst:
-            km = s['A'][a] - p0
-            gap = '' if prev is None else f'<span class="gap">+{round(s["A"][a] - prev)} km</span>'
-            prev = s['A'][a]
-            st = status_of(s)
-            n = sum(s['st'].values()) if s['st'] else 0
-            badge = (f'<span class="b {st}">{STATUS[st]}</span>' + (f'<small>{n} Bewertungen</small>' if n > 1 else '')) if st \
-                else ('<span class="b ja">Durchfahrt laut Betreiber</span>' if s.get('optrailer')
-                      else PKW_BADGE if s['pkwok']
-                      else '<span class="b open">noch nicht bewertet</span>')
-            name = s['name'] or s['op']
-            sub = (E(s['op']) + ' · ' if s['name'] else '') + E(s['city'])
-            extra = []
-            if s['mw'] is not None:
-                extra.append(fmt_km(s['mw']) + ' von der Autobahn')
-            if s['rest']:
-                extra.append('Autohof/Rastanlage')
-            if s['term']:
-                extra.append('Kartenterminal')
-            if s['pkwok']:
-                extra.append('Lkw-Ladepark, laut Betreiber auch für Pkw mit Anhänger')
-            rows.append(
-                f'<tr><td class="km">{round(km)}{gap}</td>'
-                f'<td><a href="/#s={E(s["key"])}">{E(name)}</a><div class="sub">{sub}</div>'
-                + (f'<div class="sub">{E(" · ".join(extra))}</div>' if extra else '') +
-                f'</td><td class="num">{s["kw"]} kW<div class="sub">{s["n"]} Ladepunkt{"e" if s["n"] != 1 else ""}</div></td>'
-                f'<td class="num">{("ab " + fmt_eur(s["best"])) if s["best"] is not None else "–"}</td>'
-                f'<td>{badge}</td></tr>')
-        d1, _ = axis_label(axes.get(a, 'ns'))
-        intro = (f'Entlang der {a} gibt es {len(lst)} Schnellladestandorte für Pkw mit mindestens {MIN_KW} kW, '
-                 f'höchstens drei Kilometer von der Autobahn entfernt. ')
-        if n_r:
-            teile = teile_of(cnt)
-            intro += (f'{n_r} davon haben Gespannfahrer schon bewertet: '
-                      + ', '.join(teile[:-1]) + ' und ' + teile[-1] + '. ')
-        else:
-            intro += 'Noch hat niemand einen davon bewertet – fang gern an. '
-        intro += (f'{len(cheap)} Standorte gehören zu Betreibern, die ohne Abo höchstens 0,62 € pro kWh verlangen. '
-                  'Lkw-Ladeparks sind nur aufgeführt, wenn der Betreiber sie ausdrücklich auch für Pkw mit Anhänger freigibt.')
-        goodbox = ''
-        if good:
-            goodbox = ('<div class="box"><b>Mit Durchfahrt bewertet:</b> '
-                       + ', '.join(f'<a href="/#s={E(s["key"])}">{E(s["name"] or s["op"])}</a> ({E(s["city"])})' for s in good)
-                       + '</div>')
-        body = f'''<p class="crumbs"><a href="/">Start</a> › <a href="/autobahn/">Autobahnen</a> › {a}</p>
-<h1>{a}: Schnelllader für E-Autos mit Wohnwagen oder Anhänger</h1>
-<p class="lead">{E(intro)}</p>
-<p><a class="btn" href="/#{a}">{a} auf der Karte öffnen</a></p>
-{goodbox}
-<p class="hint">Reihenfolge {d1}, Kilometer entlang der Autobahn gemessen. Ein Standort fehlt oder ist falsch bewertet? Tippe ihn auf der Karte an und trage ein, ob man mit Gespann durchfahren kann.</p>
-<div class="tw"><table>
-<thead><tr><th>km</th><th>Standort</th><th>Leistung</th><th>Preis ohne Abo</th><th>Mit Gespann</th></tr></thead>
-<tbody>
-{chr(10).join(rows)}
-</tbody></table></div>
-<p class="hint">Stationsdaten Stand {E(stand)}, Preise recherchiert am {E(pstand)}, Ad-hoc-Preise von EnBW, Tesla, EWE Go und Stadtwerken laut AFIR-Daten der Betreiber (Mobilithek). Die Bewertungen werden täglich aktualisiert, ganz aktuell sind sie auf der Karte.</p>'''
-        title = f'{a}: Schnelllader mit Durchfahrt für Wohnwagen und Anhänger | Gespann-Lader'
-        desc = (f'{len(lst)} Schnelllader an der {a}: Wo kann man mit E-Auto und Wohnwagen laden, ohne abzukoppeln? '
-                f'Mit Preisen ohne Abo und Bewertungen von Gespannfahrern.')
-        path = f'/autobahn/{slug}/'
-        os.makedirs(os.path.join(ROOT, 'autobahn', slug), exist_ok=True)
-        with open(os.path.join(ROOT, 'autobahn', slug, 'index.html'), 'w', encoding='utf-8') as f:
-            f.write(page(title, desc, path, body, [('Start', '/'), ('Autobahnen', '/autobahn/'), (a, path)]))
-        urls.append((path, '0.6'))
-
-    items = ''.join(
-        f'<li><a href="/autobahn/{a.lower()}/"><b>{a}</b></a><span>{n} Schnelllader'
-        + (f' · {g} mit Durchfahrt' if g else '') + '</span></li>' for a, n, g, _ in overview)
-    total_rated = sum(1 for s in car if status_of(s))
-    body = f'''<p class="crumbs"><a href="/">Start</a> › Autobahnen</p>
-<h1>Schnelllader für Gespanne an deutschen Autobahnen</h1>
-<p class="lead">Mit E-Auto und Wohnwagen auf der Autobahn: Hier findest du für jede Autobahn alle Pkw-Schnelllader ab {MIN_KW} kW in höchstens drei Kilometern Entfernung – mit Preisen ohne Abo und der Einschätzung anderer Gespannfahrer, ob man ohne Abkoppeln laden kann. Bisher sind {total_rated} Standorte bewertet.</p>
-<ul class="alist">{items}</ul>
-<p class="hint">Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}.</p>'''
-    with open(os.path.join(ROOT, 'autobahn', 'index.html'), 'w', encoding='utf-8') as f:
-        f.write(page('Schnelllader für Wohnwagen-Gespanne an allen Autobahnen | Gespann-Lader',
-                     'Alle Schnelllader an deutschen Autobahnen, an denen man mit E-Auto und Wohnwagen laden kann – '
-                     'bewertet von Gespannfahrern, mit Preisen ohne Abo.',
-                     '/autobahn/', body, [('Start', '/'), ('Autobahnen', '/autobahn/')]))
-
+    urls = [('/', '/en/', '1.0')] + [(P['de'][k], P['en'][k], prio) for k, prio in
+                                     (('autobahn', '0.8'), ('ratgeber', '0.8'), ('faq', '0.8'), ('app', '0.6'))] + [('/neu/', None, '0.5')]
+    autobahnen, total_rated = build_autobahn(car, stand, d.get('priceStand', ''), d.get('axes', {}), urls)
     betreiber = build_betreiber(car, stand, urls)
-    build_ratgeber(car, stand, betreiber)
+    build_ratgeber(car, stand, betreiber, autobahnen)
     build_faq()
     build_neu()
     build_app()
-    urls += [('/impressum.html', '0.1'), ('/datenschutz.html', '0.1')]
-    sm = ['<?xml version="1.0" encoding="UTF-8"?>',
-          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    sm += [f'  <url><loc>{SITE}{u}</loc>' + (f'<lastmod>{lm}</lastmod>' if lm else '') + f'<priority>{p}</priority></url>'
-           for u, p in urls for lm in [lastmod(u)]]
-    sm.append('</urlset>')
-    with open(os.path.join(ROOT, 'sitemap.xml'), 'w', encoding='utf-8') as f:
-        f.write('\n'.join(sm) + '\n')
-    print(f'{len(betreiber)} Betreiberseiten, {len(overview)} Autobahn-Seiten, {len(urls)} URLs in der Sitemap, {total_rated} bewertete Standorte')
+    build_start_en()
+    n = build_sitemap(urls)
+    print(f'{len(betreiber)} Betreiberseiten, {len(autobahnen)} Autobahn-Seiten (je Deutsch und Englisch), {n} URLs in der Sitemap, {total_rated} bewertete Standorte')
 
 
 if __name__ == '__main__':

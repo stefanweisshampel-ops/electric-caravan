@@ -54,3 +54,12 @@ Für ein neues Land eine `data/XX/sites.json` im selben Format erzeugen (Felder 
 5. Quellenangabe in `app.js` (Detailansicht und „Quellen“), Lizenz beachten (OSM: ODbL).
 6. Ortssuche testen, auch mit Ersatzschreibweisen für Sonderzeichen (`norm()` in `app.js`).
 7. Eintrag in `tools/neu.html`.
+
+## Seiten auf Deutsch und Englisch
+
+`build_pages.py` baut alle Unterseiten in beiden Sprachen und `/en/` (die Karte auf Englisch) aus `index.html`. Der Workflow
+`seiten.yml` macht das täglich und nach jeder Änderung an `index.html`, `data/` oder den Vorlagen.
+
+- Vorlagen gibt es doppelt: `faq.html` und `faq.en.html`, `ratgeber.html` und `ratgeber.en.html`, `app.html` und `app.en.html`.
+  Änderungen an der deutschen Fassung bitte in der englischen nachziehen. `neu.html` gibt es nur auf Deutsch.
+- `en/index.html` nicht von Hand ändern, sondern `index.html` (englische Texte stehen dort in `data-en`).
