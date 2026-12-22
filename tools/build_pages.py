@@ -5,6 +5,7 @@
   /autobahn/a9/              Schnelllader entlang der A9 mit Preisen und Gespann-Bewertungen
   /app/                      App-Seite mit dem Test bei Google Play (aus tools/app.html)
   /faq/                      Häufige Fragen (aus tools/faq.html)
+  /route/daenemark/          Route nach Dänemark (Text aus tools/route-daenemark.html, Tabellen aus den Bewertungen)
   /en/…                      dieselben Seiten auf Englisch (Vorlagen tools/*.en.html); /en/ selbst ist die Karte,
                              erzeugt aus index.html
   /sitemap.xml               alle Seiten
@@ -178,7 +179,7 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None, lang='de', alt=Non
         links += other
     foot = [f'<a href="{u}">{n}</a>' for n, u in (
         (p['karte'], p['home']), (p['f_autobahn'], p['autobahn']), (p['f_betreiber'], p['betreiber']),
-        (p['f_ratgeber'], p['ratgeber']), (p['f_faq'], p['faq']), ('App', p['app']))] + ([other] if other else [])
+        (p['f_ratgeber'], p['ratgeber']), (p['f_dk'], p['dk']), (p['f_faq'], p['faq']), ('App', p['app']))] + ([other] if other else [])
     legal = ('<a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a>' if de else
              '<a href="/impressum.html" hreflang="de">Legal notice (German)</a> · <a href="/datenschutz.html" hreflang="de">Privacy (German)</a>')
     return f'''<!DOCTYPE html>
@@ -222,16 +223,16 @@ def page(title, desc, path, body, crumbs=None, extra_ld=None, lang='de', alt=Non
 
 # Adressen und feste Texte je Sprache
 P = {
-    'de': {'home': '/', 'autobahn': '/autobahn/', 'betreiber': '/betreiber/', 'ratgeber': '/ratgeber/', 'faq': '/faq/', 'app': '/app/',
+    'de': {'home': '/', 'autobahn': '/autobahn/', 'betreiber': '/betreiber/', 'ratgeber': '/ratgeber/', 'faq': '/faq/', 'app': '/app/', 'dk': '/route/daenemark/',
            'start': 'Start', 'karte': 'Karte', 'autobahnen': 'Autobahnen', 'betreiber_t': 'Betreiber', 'ratgeber_t': 'Ratgeber',
            'f_autobahn': 'Schnelllader nach Autobahn', 'f_betreiber': 'Ladestationen nach Betreiber', 'f_ratgeber': 'Ratgeber: Laden mit Anhänger',
-           'f_faq': 'Häufige Fragen',
+           'f_faq': 'Häufige Fragen', 'f_dk': 'Route Dänemark',
            'quelle': 'Stationsdaten: Ladesäulenregister der Bundesnetzagentur (CC BY 4.0). Bewertungen: Nutzerinnen und Nutzer von Gespann-Lader. '
                      'Preise: eigene Recherche, ohne Gewähr – verbindlich ist der Preis vor dem Ladestart.'},
-    'en': {'home': '/en/', 'autobahn': '/en/motorway/', 'betreiber': '/en/operator/', 'ratgeber': '/en/guide/', 'faq': '/en/faq/', 'app': '/en/app/',
+    'en': {'home': '/en/', 'autobahn': '/en/motorway/', 'betreiber': '/en/operator/', 'ratgeber': '/en/guide/', 'faq': '/en/faq/', 'app': '/en/app/', 'dk': '/en/route/denmark/',
            'start': 'Home', 'karte': 'Map', 'autobahnen': 'Motorways', 'betreiber_t': 'Operators', 'ratgeber_t': 'Guide',
            'f_autobahn': 'Fast chargers by motorway', 'f_betreiber': 'Charging stations by operator', 'f_ratgeber': 'Guide: charging with a trailer',
-           'f_faq': 'FAQ',
+           'f_faq': 'FAQ', 'f_dk': 'Route to Denmark',
            'quelle': 'Station data: charging register of the German Federal Network Agency (Bundesnetzagentur, CC BY 4.0). Ratings: users of Gespann-Lader. '
                      'Prices: own research, no guarantee – the price shown before charging starts is binding.'},
 }
@@ -340,7 +341,7 @@ def item_list(name, lst, lang):
     return {'@context': 'https://schema.org', '@type': 'ItemList', 'name': name, 'numberOfItems': len(lst),
             'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'item': {
                 '@type': 'Place', 'name': s['name'] or s['op'],
-                'address': {'@type': 'PostalAddress', 'addressLocality': s['city'], 'addressCountry': 'DE'},
+                'address': {'@type': 'PostalAddress', 'addressLocality': s['city'], 'addressCountry': s['key'][:2]},
                 'url': f'{SITE}{P[lang]["home"]}#s={s["key"]}'}} for i, s in enumerate(lst)]}
 
 
@@ -480,6 +481,50 @@ def build_ratgeber(car, stand, betreiber, autobahnen):
                     'wie viel Reichweite der Anhänger kostet und was bei Lkw-Ladeparks gilt.',
               'How to charge an electric car with a trailer or caravan without unhitching: drive-through stations, range when towing and truck charging parks.'),
             p['ratgeber'], body, [(p['start'], p['home']), (p['ratgeber_t'], p['ratgeber'])], extra, lang, P[t(lang, 'en', 'de')]['ratgeber']))
+
+
+def load_dk(stats):
+    """Bewertete Stationen in Jütland (Daten aus OpenStreetMap, ohne Adresse – darum der nächste Ort aus orte.json)."""
+    d = json.load(open(os.path.join(ROOT, 'data/DK/sites.json'), encoding='utf-8'))
+    orte = json.load(open(os.path.join(ROOT, 'data/DK/orte.json'), encoding='utf-8'))
+    sites = [{'key': 'DK-%.4f_%.4f' % (r[0], r[1]), 'lat': r[0], 'lon': r[1], 'op': d['ops'][r[2]], 'name': r[3], 'kw': r[6], 'n': r[7],
+              'st': None, 'pkwok': False} for r in d['sites']]
+    attach_stats(sites, stats)
+    out = [s for s in sites if status_of(s) and s['lon'] < 10.6 and s['kw'] >= MIN_KW]
+    for s in out:
+        s['city'] = min(orte, key=lambda o: math.hypot((o[2] - s['lat']) * 110.57, (o[3] - s['lon']) * 62))[0]
+    return sorted(out, key=lambda s: s['lat'])
+
+
+def build_route_dk(car, stats, urls):
+    a7 = sorted((s for s in car if 'A7' in s['A'] and s['lat'] > 53.55 and (status_of(s) or s['optrailer'])), key=lambda s: s['A']['A7'])
+    dk = load_dk(stats)
+    for lang in LANGS:
+        p = P[lang]
+
+        def table(xs):
+            rows = '\n'.join(f'<tr><td>{station_link(s, lang)}<div class="sub">{E(s["city"])}</div></td>'
+                             f'<td class="num">{s["kw"]} kW<div class="sub">{points(s, lang)}</div></td><td>{badge(s, lang)}</td></tr>' for s in xs)
+            th = t(lang, ('Standort', 'Leistung', 'Mit Gespann'), ('Site', 'Power', 'With a trailer'))
+            return ('<div class="tw"><table><thead><tr>' + ''.join(f'<th>{x}</th>' for x in th) + f'</tr></thead><tbody>\n{rows}\n</tbody></table></div>')
+
+        def abschnitt(titel, xs):
+            g = sum(1 for s in xs if is_drive(s))
+            return (f'<h2>{titel}</h2>\n<p>' + t(lang, f'{len(xs)} bewertete Schnelllader ab {MIN_KW} kW, {g} davon mit Durchfahrt. Reihenfolge von Süd nach Nord.',
+                                                 f'{len(xs)} rated fast-charging sites from {MIN_KW} kW, {g} of them drive-through. Listed from south to north.')
+                    + f'</p>\n{drive_box(xs, lang)}\n{table(xs)}') if xs else ''
+
+        tab = (abschnitt(t(lang, 'An der A7 von Hamburg bis zur Grenze', 'On the A7 from Hamburg to the border'), a7) + '\n'
+               + abschnitt(t(lang, 'In Jütland', 'In Jutland'), dk))
+        h1 = t(lang, 'Mit E-Auto und Anhänger nach Dänemark', 'To Denmark by electric car with a trailer')
+        tab = tab.replace('unbekannter Betreiber', t(lang, 'unbekannter Betreiber', 'unknown operator'))
+        write(p['dk'], page(
+            t(lang, 'Mit E-Auto und Anhänger nach Dänemark – ohne Abkoppeln', 'To Denmark by EV with a trailer – no unhitching'),
+            t(lang, 'Mit E-Auto und Anhänger oder Wohnwagen nach Dänemark: Ladestationen mit Durchfahrt an A7 und in Jütland, dazu ein Erfahrungsbericht.',
+              'To Denmark by EV with a trailer or caravan: drive-through charging stations on the A7 and in Jutland, plus a trip report.'),
+            p['dk'], template('route-daenemark', lang).replace('{{TABELLEN}}', tab),
+            [(p['start'], p['home']), (p['f_dk'], p['dk'])], [item_list(h1, a7 + dk, lang)], lang, P[t(lang, 'en', 'de')]['dk']))
+    urls.append((P['de']['dk'], P['en']['dk'], '0.7'))
 
 
 def build_neu():  # nur auf Deutsch
@@ -682,13 +727,15 @@ def build_autobahn(car, stand, pstand, axes, urls):
                       f'{n_cheap} sites belong to operators charging at most €0.62 per kWh without a subscription. Truck charging parks are only listed if the operator explicitly opens them to cars with trailers.')
             hint3 = t(lang, f'Stationsdaten Stand {E(stand)}, Preise recherchiert am {E(pstand)}, Ad-hoc-Preise von EnBW, Tesla, EWE Go und Stadtwerken laut AFIR-Daten der Betreiber (Mobilithek). Die Bewertungen werden täglich aktualisiert, ganz aktuell sind sie auf der Karte.',
                       f'Station data as of {E(stand)}, prices researched on {E(pstand)}, ad hoc prices of EnBW, Tesla, EWE Go and municipal utilities from the operators’ AFIR data (Mobilithek). Ratings are updated daily; the map always has the latest.')
+            dk_link = (t(lang, '<p>Weiter nach Dänemark? <a href="/route/daenemark/">Route mit bewerteten Ladestationen und Erfahrungsbericht</a></p>\n',
+                         '<p>Continuing to Denmark? <a href="/en/route/denmark/">Route with rated charging stations and a trip report</a></p>\n') if a == 'A7' else '')
             th = t(lang, ('km', 'Standort', 'Leistung', 'Preis ohne Abo', 'Mit Gespann'), ('km', 'Site', 'Power', 'Price without subscription', 'With a trailer'))
             body = f'''<p class="crumbs"><a href="{p['home']}">{p['start']}</a> › <a href="{p['autobahn']}">{p['autobahnen']}</a> › {a}</p>
 <h1>{h1}</h1>
 <p class="lead">{E(intro)}</p>
 <p><a class="btn" href="{p['home']}#{a}">{t(lang, f'{a} auf der Karte öffnen', f'Open the {a} on the map')}</a></p>
 {drive_box(lst, lang)}
-<p class="hint">{hint1}</p>
+{dk_link}<p class="hint">{hint1}</p>
 <div class="tw"><table>
 <thead><tr>{''.join(f'<th>{x}</th>' for x in th)}</tr></thead>
 <tbody>
@@ -747,6 +794,7 @@ def build():
     autobahnen, total_rated = build_autobahn(car, stand, d.get('priceStand', ''), d.get('axes', {}), urls)
     betreiber = build_betreiber(car, stand, urls)
     build_ratgeber(car, stand, betreiber, autobahnen)
+    build_route_dk(car, stats, urls)
     build_faq()
     build_neu()
     build_app()
