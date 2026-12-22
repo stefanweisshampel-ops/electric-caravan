@@ -51,6 +51,7 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Erstlauf: Der bisherige OSM-Stand wird zur Ergänzungsdatei osm.json (sonst erst ab dem nächsten Europa-Lauf).
           # Vergleich nur mit einem früheren Eco-Movement-Stand.
           SRC=$(python3 -c "import json;print(json.load(open('data/BE/sites.json')).get('source'))" 2>/dev/null || echo none)

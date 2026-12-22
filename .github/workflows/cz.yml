@@ -53,6 +53,7 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Vergleich nur mit einem früheren MPO-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
           if [ -f data/CZ/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/CZ/sites.json')).get('source')=='mpo' else 1)"; then cp data/CZ/sites.json "$RUNNER_TEMP/alt.json"; fi
           cd tools && python3 build_cz.py "$RUNNER_TEMP/cz.xlsx" | tee "$RUNNER_TEMP/build.log"

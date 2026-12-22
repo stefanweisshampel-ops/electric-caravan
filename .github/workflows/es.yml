@@ -47,6 +47,7 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Vergleich nur mit einem früheren DGT-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
           if [ -f data/ES/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/ES/sites.json')).get('source')=='dgt' else 1)"; then cp data/ES/sites.json "$RUNNER_TEMP/alt.json"; fi
           cd tools && python3 build_es.py "$RUNNER_TEMP/es.xml" | tee "$RUNNER_TEMP/build.log"

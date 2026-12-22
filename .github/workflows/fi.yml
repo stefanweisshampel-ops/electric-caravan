@@ -44,6 +44,7 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Vergleich nur mit einem früheren Fintraffic-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
           if [ -f data/FI/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/FI/sites.json')).get('source')=='fintraffic' else 1)"; then cp data/FI/sites.json "$RUNNER_TEMP/alt.json"; fi
           cd tools && python3 build_fi.py "$RUNNER_TEMP/fi" | tee "$RUNNER_TEMP/build.log"

@@ -14,8 +14,10 @@ Aufruf:  python3 tools/register_update.py <alt/sites.json> <neu/sites.json> <ber
    übernommen – der Workflow legt dann ein Issue an).
 
 Exit-Codes: 0 = alles gut, 1 = nichts Neues, 2 = abgebrochen, 3 = übernommen mit Hinweisen.
+Nur bei 0 und 3 ist die neue Datei geprüft. Bei 1 und 2 (auch bei einem Fehler in der Prüfung selbst) wird sie
+durch die alte ersetzt, damit ein Workflow nie ungeprüfte Daten vorfindet.
 """
-import json, math, os, sys
+import json, math, os, shutil, sys, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -118,5 +120,18 @@ def main(old_p, new_p, rep_p):
     return code
 
 
+def run(old_p, new_p, rep_p):
+    try:
+        code = main(old_p, new_p, rep_p)
+    except Exception as e:  # sonst endet Python mit 1, und das hieße „nichts Neues“
+        traceback.print_exc()
+        with open(rep_p, 'w', encoding='utf-8') as f:
+            f.write(f'**Abgebrochen:** Fehler bei der Prüfung ({type(e).__name__}), siehe Protokoll des Laufs.\n')
+        code = 2
+    if code in (1, 2) and os.path.exists(old_p):
+        shutil.copyfile(old_p, new_p)
+    return code
+
+
 if __name__ == '__main__':
-    sys.exit(main(*sys.argv[1:4]))
+    sys.exit(run(*sys.argv[1:4]))

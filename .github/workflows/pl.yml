@@ -60,6 +60,7 @@ jobs:
         env:
           EIPA_DIR: ${{ runner.temp }}/eipa
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Vergleich nur mit einem früheren EIPA-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
           if [ -f data/PL/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/PL/sites.json')).get('source')=='eipa' else 1)"; then cp data/PL/sites.json "$RUNNER_TEMP/alt.json"; fi
           cd tools && python3 build_pl.py | tee "$RUNNER_TEMP/build.log"

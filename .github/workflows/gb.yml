@@ -48,7 +48,9 @@ jobs:
           KEY_EVYVE: ${{ secrets.KEY_EVYVE }}
           KEY_SOURCEEV: ${{ secrets.KEY_SOURCEEV }}
           KEY_CHARGEPOINT: ${{ secrets.KEY_CHARGEPOINT }}
-        run: cd tools && python3 build_gb.py --fetch "$RUNNER_TEMP/gb" | tee "$RUNNER_TEMP/fetch.log"
+        run: |
+          set -o pipefail
+          cd tools && python3 build_gb.py --fetch "$RUNNER_TEMP/gb" | tee "$RUNNER_TEMP/fetch.log"
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
         id: ne
@@ -65,6 +67,7 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Erstlauf: Der bisherige OSM-Stand wird zur Ergänzungsdatei osm.json (sonst erst ab dem nächsten Europa-Lauf).
           # Vergleich nur mit einem früheren Stand aus den Betreiberdaten.
           SRC=$(python3 -c "import json;print(json.load(open('data/GB/sites.json')).get('source'))" 2>/dev/null || echo none)
