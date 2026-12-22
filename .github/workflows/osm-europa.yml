@@ -52,12 +52,18 @@ jobs:
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
           MAX_UP: '1.5'
+          EINGABE: ${{ github.event.inputs.laender }}   # nur über env, nie direkt ins Skript einsetzen
         run: |
+          # Eingabe prüfen, bevor irgendetwas geladen wird: nur Kürzel aus LAENDER, durch Leerzeichen getrennt
+          L="${EINGABE:-$LAENDER}"
+          if ! [[ "$L" =~ ^[A-Z]{2}(\ [A-Z]{2})*$ ]]; then echo "::error::Ländereingabe ungültig. Erlaubt sind Kürzel mit Leerzeichen dazwischen, z. B. PL CZ"; exit 1; fi
+          for CC in $L; do
+            case " $LAENDER " in *" $CC "*) ;; *) echo "::error::Unbekanntes Land: $CC"; exit 1;; esac
+          done
           git config user.name "github-actions[bot]"   # auch für git pull --rebase nötig
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
           curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/admin1.txt" https://download.geonames.org/export/dump/admin1CodesASCII.txt
-          L="${{ github.event.inputs.laender }}"; [ -z "$L" ] && L="$LAENDER"
           : > "$RUNNER_TEMP/bericht.md"; : > "$RUNNER_TEMP/fehler.md"
           for CC in $L; do
             echo "::group::$CC"
