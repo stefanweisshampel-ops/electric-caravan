@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Von tools/build_pages.py aus index.html erzeugt, nicht von Hand ändern. -->
+<meta charset="utf-8">
+  <!-- Kein Referrer-Policy "no-referrer" setzen: Die E-Control-API (Österreich) prüft den API-Schlüssel gegen den Referer. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>EV charging with a trailer or caravan – no unhitching</title>
+<meta name="description" content="Map of drive-through EV charging stations in Germany and Europe: charge with a trailer or caravan without unhitching. Rated by drivers, free, no ads.">
+<link rel="canonical" href="https://gespann-lader.de/en/">
+<link rel="alternate" hreflang="de" href="https://gespann-lader.de/">
+<link rel="alternate" hreflang="en" href="https://gespann-lader.de/en/">
+<link rel="alternate" hreflang="x-default" href="https://gespann-lader.de/">
+<meta name="theme-color" content="#0f5f6e">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gespann-Lader">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="msvalidate.01" content="2CE2A137D31ABB4327BA6729B4987878">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Gespann-Lader">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://gespann-lader.de/en/">
+<meta property="og:title" content="EV charging with a trailer or caravan – no unhitching">
+<meta property="og:description" content="Map of drive-through EV charging stations in Germany and Europe: charge with a trailer or caravan without unhitching. Rated by drivers, free, no ads.">
+<meta property="og:image" content="https://gespann-lader.de/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gespann-Lader: map of fast chargers with trailer ratings">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/style.css?v=20261219a">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Gespann-Lader", "url": "https://gespann-lader.de/en/", "description": "Map of drive-through EV charging stations in Germany and Europe: charge with a trailer or caravan without unhitching. Rated by drivers, free, no ads.", "applicationCategory": "TravelApplication", "operatingSystem": "Web", "inLanguage": ["de", "en"], "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "image": "https://gespann-lader.de/og.png", "areaServed": {"@type": "Place", "name": "Europe"}}</script>
+</head>
+<body>
+<h1 class="sr">Gespann-Lader – drive-through charging stations for electric cars with a trailer or caravan</h1>
+<noscript><div style="padding:20px;max-width:700px;font:16px/1.5 sans-serif"><p><b>Gespann-Lader</b> shows fast chargers where you can charge an electric car with a caravan or trailer without unhitching – rated by people towing trailers. The map needs JavaScript.</p><p><a href="/en/motorway/">Fast chargers by German motorway</a> · <a href="/en/guide/">Guide: charging with a trailer</a> · <a href="/impressum.html">Legal notice</a></p></div></noscript>
+<div id="loading">Loading charging station data …</div>
+<div id="map"></div>
+
+<div id="top">
+  <div id="searchwrap">
+    <input id="q" type="search" autocomplete="off" placeholder="Place or German motorway (e.g. A9)" aria-label="Search place or motorway">
+    <button id="qclear" aria-label="Clear search">×</button>
+    <div id="sugg" role="listbox"></div>
+  </div>
+  <button class="iconbtn" id="fbtn" aria-label="Filter">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+    <span class="badge" id="fbadge"></span>
+  </button>
+  <button class="iconbtn" id="ibtn" aria-label="Account and info">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+    <span class="badge" id="ibadge"></span>
+  </button>
+</div>
+
+<div id="routechip"><span class="shield" id="rcname">A9</span><span id="rcdir"></span><button id="rcflip">Direction ⇅</button><button id="rcx" aria-label="Close motorway view">✕</button></div>
+
+<div id="legend" role="group" aria-label="Show or hide colours on the map">
+  <button data-k="ja" aria-pressed="true"><i style="background:var(--ok)"></i>drive-through</button>
+  <button data-k="rangieren" aria-pressed="true"><i class="rg" style="background:var(--rang)">↩&#xFE0E;</i>manoeuvre</button>
+  <button data-k="eng" aria-pressed="true"><i style="background:var(--mid)"></i>only when quiet</button>
+  <button data-k="nein" aria-pressed="true"><i style="background:var(--no)"></i>unhitch</button>
+  <button data-k="ungeeignet" aria-pressed="true"><i style="background:var(--bad)"></i>unsuitable</button>
+  <button data-k="open" aria-pressed="true"><i style="background:var(--open)"></i>not rated yet</button>
+  <small id="leghint">tap to hide</small>
+  <button id="legmin" aria-expanded="true" hidden>einklappen ▴</button>
+</div>
+
+<div id="sheet">
+  <button id="grab" aria-label="Enlarge or shrink the list"><span></span></button>
+  <div id="sheethead"></div>
+  <div id="body"></div>
+</div>
+
+<div class="modal" id="fmodal">
+  <div class="panel">
+    <h3>Filter <button class="btn ghost" id="fclose">Done</button></h3>
+    <div class="fgroup"><div class="lbl">Minimum power</div>
+      <div class="seg" id="fkw"><button data-v="50">from 50 kW</button><button data-v="100">from 100 kW</button><button data-v="150">from 150 kW</button><button data-v="300">from 300 kW</button></div></div>
+    <div class="fgroup"><div class="lbl">Price without subscription (ad hoc or app without monthly fee)</div>
+      <div class="seg" id="fprice"><button data-v="x">any</button><button data-v="0.5">up to €0.50</button><button data-v="0.55">up to €0.55</button><button data-v="0.62">up to €0.62</button></div>
+      <small class="fhint">No subscription needed: app tariffs without a monthly fee (e.g. EnBW tariff S, IONITY Go) are already included – just the operator’s app or card. The switches below only matter if you have a subscription.</small>
+      <label class="tog"><input type="checkbox" id="fadac"> <span>I’m an ADAC member<small>Aral pulse then with ADAC e-Charge for €0.57 instead of €0.69–0.79 (no extra monthly fee).</small></span></label>
+      <label class="tog"><input type="checkbox" id="fmotion"> <span>I have an IONITY subscription (Motion or Power)<small>IONITY then from €0.51 instead of €0.68–0.72 (Motion €5.99 per month).</small></span></label>
+      <label class="tog"><input type="checkbox" id="fenbw"> <span>I have an EnBW subscription (tariff M or L)<small>EnBW then €0.44 instead of €0.54 (tariff M €5.99 per month, €3.99 for ACV members).</small></span></label>
+      <label class="tog"><input type="checkbox" id="funk"> <span>Hide operators without a known price<small>No price is stored for about a fifth of the sites from 100 kW.</small></span></label></div>
+    <div class="fgroup"><div class="lbl">Trailer rating: show these colours</div>
+      <div class="seg multi" id="fstat"><button data-k="ja"><i style="background:var(--ok)"></i>drive-through</button><button data-k="rangieren"><i class="rg" style="background:var(--rang)">↩&#xFE0E;</i>manoeuvre</button><button data-k="eng"><i style="background:var(--mid)"></i>only when quiet</button><button data-k="nein"><i style="background:var(--no)"></i>unhitch</button><button data-k="ungeeignet"><i style="background:var(--bad)"></i>unsuitable</button><button data-k="open"><i style="background:var(--open)"></i>not rated yet</button></div>
+      <small class="fhint">You can also do this directly with the colour legend on the map.</small>
+      <label class="tog"><input type="checkbox" id="frang"> <span>I manoeuvre confidently with a trailer<small>Long charging bays are shown in the widget.</small></span></label></div>
+    <div class="fgroup">
+      <label class="tog"><input type="checkbox" id="ftruck"> <span>Hide truck charging parks<small>Car charging cards usually don’t work there.</small></span></label>
+      <label class="tog"><input type="checkbox" id="fmw"> <span>Only near a motorway<small>At most 3 km in a straight line to the nearest motorway.</small></span></label>
+      <label class="tog"><input type="checkbox" id="fterm"> <span>Only with card terminal<small>According to the register, payment by debit or credit card at the charger.</small></span></label>
+      <label class="tog"><input type="checkbox" id="frest"> <span>Only truck stop / service area<small>Detected by name in the register, not complete.</small></span></label>
+    </div>
+    <div class="fgroup"><div class="lbl">Operator contains</div><input class="txt" id="fop" placeholder="e.g. EnBW, Aral, eliso, Orlen"></div>
+    <button class="btn ghost" id="freset">Reset filters</button>
+  </div>
+</div>
+
+<div class="modal" id="imodal">
+  <div class="panel">
+    <h3><span>Account &amp; info</span> <button class="btn ghost" id="iclose">Close</button></h3>
+    <div class="acct" id="acct"></div>
+    <p><b>What for:</b> Find charging stations where you can drive through with an electric car and a trailer or caravan without unhitching. No official dataset contains this – that’s why people towing trailers rate the fast chargers themselves. The more people join in, the better the map gets.</p>
+    <p><b>How to rate:</b> Tap a site, check it on the aerial view or on site, then choose: <b>“Drive-through possible”</b> means in forwards and out forwards without blocking other bays – e.g. dedicated trailer bays or chargers along the lane. <b>“Long bays – no unhitching, manoeuvre in and out”</b> (turquoise, ↩) means the whole rig fits into the bay, but you have to manoeuvre in or out, often in reverse – typical of new truck charging parks. <b>“Only when quiet”</b> means it works without unhitching but takes up several bays or the driving lane. <b>“Unhitching needed”</b> means you can’t reach the charger with the trailer, e.g. because of kerbs, narrow bays or short cables, but you can park it nearby. <b>“Unsuitable for trailers”</b> (black) means even unhitching hardly helps – no space to leave the trailer, multi-storey car park, roadside charger or too narrow an access. The colour on the map shows the most frequent rating; in a tie, the more cautious one.</p>
+    <p><b>Truck charging parks</b> are only shown if cars can and may charge there too. Without a rating they are turquoise: the bays are long enough, so no unhitching, but you usually have to manoeuvre in and out. They are green if the operator confirms drive-through. If you manoeuvre confidently, the filter “I manoeuvre confidently with a trailer” treats turquoise like green. Pure truck parks are hidden (filter: “Hide truck charging parks”).</p>
+    <p><b>Prices without subscription:</b> For each operator we store the ad hoc price and, if available, the price of their own app without a monthly fee, each for fast charging. Filtering uses the cheapest of these; for price ranges the lower value counts. Third-party charging cards are not included. In the Netherlands, Poland and Finland the ad hoc price per station comes from the register (Poland: converted from złoty). In the other countries there are no prices yet. The price shown before charging starts is always binding.</p>
+    <p id="istand"></p>
+    <p><b>Sources:</b> Charging register of the German Federal Network Agency (CC BY 4.0), prepared by <a href="https://github.com/ratopi/ladesaeule">ratopi/ladesaeule</a> · Ad hoc prices and operator information: AFIR data via <a href="https://mobilithek.info">Mobilithek</a> (EnBW AG: CC BY 4.0; Tesla, EWE Go, Volkswagen Group Charging, e-clearing.net: open data) · Map: <a href="https://openfreemap.org">OpenFreeMap</a>, map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Motorways: <a href="https://www.naturalearthdata.com/">Natural Earth</a> · Netherlands: <a href="https://opendata.ndw.nu/">NDW</a> (CC0) · Poland: <a href="https://eipa.udt.gov.pl/">EIPA</a>, Urząd Dozoru Technicznego · Czechia: <a href="https://mpo.gov.cz/cz/energetika/statistika/statistika-a-evidence-cerpacich-a-dobijecich-stanic/seznam-verejne-pristupnych-dobijecich-stanic--280706/">Ministerstvo průmyslu a obchodu (MPO)</a>, list of public charging stations · Spain: <a href="https://nap.dgt.es/dataset/puntos-de-recarga-electrica-para-vehiculos">National Access Point of the DGT</a> (data: MITECO, CC BY) · France: <a href="https://www.data.gouv.fr/datasets/685965d0ab901919e14a4a1b">Base nationale IRVE</a> (transport.data.gouv.fr, Licence Ouverte 2.0) · Switzerland: <a href="https://www.ich-tanke-strom.ch">Swiss Federal Office of Energy SFOE, ich-tanke-strom.ch</a> · Finland: <a href="https://www.digitraffic.fi/en/road-traffic/afir/">Fintraffic/Digitraffic</a> (CC BY 4.0) · Lithuania: <a href="https://ev.vialietuva.lt/en/data-provision">Via Lietuva (LAKD)</a> · Norway and Sweden: <a href="https://nobil.no/">NOBIL</a> (Norwegian EV Association for Enova; Swedish Energy Agency), CC BY 4.0 · Belgium: <a href="https://transportdata.be/dataset/ae5bd9d5-cb5b-4a15-80af-f10e7a17ffd8">National Access Point transportdata.be</a> (selected operators, via Eco-Movement) · Denmark and other European countries: charging stations from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (© OpenStreetMap contributors, ODbL) · Place names outside Germany: <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</p>
+    <div class="ecsrc" id="ecinfo" hidden><a href="https://www.e-control.at" target="_blank" rel="noopener"><img src="/icons/e-control.jpg" alt="E-Control" width="120" height="44"></a>
+      <div><b>Österreich – Datenquelle: E-Control</b> (Ladestellenverzeichnis, ladestellen.at). Die Daten werden beim Ansehen der Karte live abgefragt und unverändert angezeigt.<br>„Die Dateneingaben der angegebenen Standorte und Informationen werden ausschließlich durch die Betreiber der Ladepunkte direkt und selbst vorgenommen. Diese Betreiber haben die Möglichkeit, die Informationen tagesaktuell zu halten. Für die Richtigkeit, Vollständigkeit und Aktualität der von den Betreibern selbst vorgenommenen Angaben kann keine Haftung übernommen werden. Für Schäden, die sich aus fehlerhaften Inhalten oder Handlungen ergeben, welche im Vertrauen auf die Richtigkeit des Inhaltes gemacht wurden, übernimmt die E-Control keine Haftung“</div></div>
+    <p class="small">No guarantee of availability: Gespann-Lader and the connected services (E-Control charging point register, map service, database) may be temporarily disrupted or unavailable. No liability or warranty is accepted for disruptions and their consequences.</p>
+    <!-- Regel: verlinkt werden nur Communities, in denen Gespann-Lader vorgestellt wurde. Keine bezahlten Links, keine Logos, keine Banner, niemand hervorgehoben. -->
+    <p class="small">Thanks to the communities where Gespann-Lader was introduced and who help with testing and rating: <a href="https://www.goingelectric.de/forum/" target="_blank" rel="noopener">GoingElectric</a> · <a href="https://www.motor-talk.de/" target="_blank" rel="noopener">motor-talk</a> · <a href="https://tff-forum.de/" target="_blank" rel="noopener">TFF</a> · <a href="https://www.meinid.com/" target="_blank" rel="noopener">meinID</a> · <a href="https://firstev.de/" target="_blank" rel="noopener">FirstEV</a></p>
+    <p class="small" id="langsw"></p>
+    <p><b><a href="/en/app/">As an app for Android and iPhone</a></b></p>
+    <p><a href="/en/motorway/">Fast chargers by German motorway</a> · <a href="/en/operator/">by operator</a> · <a href="/en/guide/">Guide: charging with a trailer</a> · <a href="/en/faq/">FAQ</a></p>
+    <p><a href="/impressum.html">Legal notice</a> · <a href="/datenschutz.html">Privacy</a></p>
+    <p class="nofuss"><i>♥</i> No tracking, no ads, no cookie banner <i>♥</i></p>
+    <p class="nofuss">Idea: Stefan Weißhampel · built with Claude Opus 5.5</p>
+  </div>
+</div>
+<div id="toast"></div>
+<button id="langbtn" type="button" aria-label="Switch language / Sprache wechseln">EN</button>
+
+<script src="/vendor/maplibre-gl.js"></script>
+<script src="/vendor/supabase.js"></script>
+<script src="/config.js?v=20261202e"></script>
+<script src="/app.js?v=20261222a"></script>
+</body>
+</html>

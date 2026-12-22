@@ -4,9 +4,12 @@
 <meta charset="utf-8">
   <!-- Kein Referrer-Policy "no-referrer" setzen: Die E-Control-API (Österreich) prüft den API-Schlüssel gegen den Referer. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Ladestationen für E-Auto mit Anhänger – Gespann-Lader</title>
-<meta name="description" content="Karte der Schnelllader, an denen du mit E-Auto und Anhänger oder Wohnwagen durchfahren kannst, ohne abzukoppeln. Von Gespannfahrern bewertet, kostenlos.">
+<title>Ladestationen mit Anhänger oder Wohnwagen – ohne Abkoppeln</title>
+<meta name="description" content="Karte der Ladesäulen mit Durchfahrt: E-Auto mit Anhänger oder Wohnwagen laden, ohne abzukoppeln. Von Gespannfahrern bewertet, kostenlos, ohne Werbung.">
 <link rel="canonical" href="https://gespann-lader.de/">
+<link rel="alternate" hreflang="de" href="https://gespann-lader.de/">
+<link rel="alternate" hreflang="en" href="https://gespann-lader.de/en/">
+<link rel="alternate" hreflang="x-default" href="https://gespann-lader.de/">
 <meta name="theme-color" content="#0f5f6e">
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -31,7 +34,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css?v=20261219a">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Gespann-Lader", "url": "https://gespann-lader.de/", "description": "Karte der Ladestationen und Schnelllader in Deutschland, an denen man mit E-Auto und Anhänger, Wohnwagen oder Gespann laden kann, ohne abzukoppeln – bewertet von Gespannfahrern.", "applicationCategory": "TravelApplication", "operatingSystem": "Web", "inLanguage": "de", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "image": "https://gespann-lader.de/og.png", "alternateName": "Gespann-Lader – Ladestationen mit Durchfahrt", "keywords": "E-Auto, Elektroauto, EV, Anhänger, Wohnwagen, Gespann, Ladestation, Ladesäule, Schnelllader, Durchfahrt, ohne Abkoppeln", "about": [{"@type": "Thing", "name": "Laden von Elektroautos mit Anhänger"}, {"@type": "Thing", "name": "Ladestationen mit Durchfahrt"}], "areaServed": {"@type": "Country", "name": "Deutschland"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Gespann-Lader", "url": "https://gespann-lader.de/", "description": "Karte der Ladestationen und Schnelllader in Deutschland und 27 weiteren europäischen Ländern, an denen man mit E-Auto und Anhänger, Wohnwagen oder Gespann laden kann, ohne abzukoppeln – bewertet von Gespannfahrern.", "applicationCategory": "TravelApplication", "operatingSystem": "Web", "inLanguage": ["de", "en"], "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "image": "https://gespann-lader.de/og.png", "alternateName": "Gespann-Lader – Ladestationen mit Durchfahrt", "keywords": "E-Auto, Elektroauto, EV, Anhänger, Wohnwagen, Gespann, Ladestation, Ladesäule, Schnelllader, Durchfahrt, ohne Abkoppeln", "about": [{"@type": "Thing", "name": "Laden von Elektroautos mit Anhänger"}, {"@type": "Thing", "name": "Ladestationen mit Durchfahrt"}], "areaServed": {"@type": "Place", "name": "Europa"}}</script>
 </head>
 <body>
 <h1 class="sr">Gespann-Lader – Ladestationen mit Durchfahrt für E-Autos mit Anhänger oder Wohnwagen</h1>
@@ -117,8 +120,8 @@
     <!-- Regel: verlinkt werden nur Communities, in denen Gespann-Lader vorgestellt wurde. Keine bezahlten Links, keine Logos, keine Banner, niemand hervorgehoben. -->
     <p data-en="Thanks to the communities where Gespann-Lader was introduced and who help with testing and rating: &lt;a href=&quot;https://www.goingelectric.de/forum/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;GoingElectric&lt;/a&gt; · &lt;a href=&quot;https://www.motor-talk.de/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;motor-talk&lt;/a&gt; · &lt;a href=&quot;https://tff-forum.de/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;TFF&lt;/a&gt; · &lt;a href=&quot;https://www.meinid.com/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;meinID&lt;/a&gt; · &lt;a href=&quot;https://firstev.de/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;FirstEV&lt;/a&gt;" class="small">Danke an die Communities, in denen Gespann-Lader vorgestellt wurde und die beim Testen und Bewerten helfen: <a href="https://www.goingelectric.de/forum/" target="_blank" rel="noopener">GoingElectric</a> · <a href="https://www.motor-talk.de/" target="_blank" rel="noopener">motor-talk</a> · <a href="https://tff-forum.de/" target="_blank" rel="noopener">TFF</a> · <a href="https://www.meinid.com/" target="_blank" rel="noopener">meinID</a> · <a href="https://firstev.de/" target="_blank" rel="noopener">FirstEV</a></p>
     <p class="small" id="langsw"></p>
-    <p data-en="&lt;b&gt;&lt;a href=&quot;/app/&quot;&gt;As an app for Android and iPhone&lt;/a&gt;&lt;/b&gt;"><b><a href="/app/">Als App für Android und iPhone</a></b></p>
-    <p data-en="&lt;a href=&quot;/autobahn/&quot;&gt;Fast chargers by German motorway&lt;/a&gt; · &lt;a href=&quot;/betreiber/&quot;&gt;by operator&lt;/a&gt; · &lt;a href=&quot;/ratgeber/&quot;&gt;Guide: charging with a trailer (German)&lt;/a&gt; · &lt;a href=&quot;/faq/&quot;&gt;FAQ (German)&lt;/a&gt;"><a href="/autobahn/">Schnelllader nach Autobahn</a> · <a href="/betreiber/">nach Betreiber</a> · <a href="/ratgeber/">Ratgeber: Laden mit Anhänger</a> · <a href="/faq/">Häufige Fragen</a></p>
+    <p data-en="&lt;b&gt;&lt;a href=&quot;/en/app/&quot;&gt;As an app for Android and iPhone&lt;/a&gt;&lt;/b&gt;"><b><a href="/app/">Als App für Android und iPhone</a></b></p>
+    <p data-en="&lt;a href=&quot;/en/motorway/&quot;&gt;Fast chargers by German motorway&lt;/a&gt; · &lt;a href=&quot;/en/operator/&quot;&gt;by operator&lt;/a&gt; · &lt;a href=&quot;/en/guide/&quot;&gt;Guide: charging with a trailer&lt;/a&gt; · &lt;a href=&quot;/en/faq/&quot;&gt;FAQ&lt;/a&gt;"><a href="/autobahn/">Schnelllader nach Autobahn</a> · <a href="/betreiber/">nach Betreiber</a> · <a href="/ratgeber/">Ratgeber: Laden mit Anhänger</a> · <a href="/faq/">Häufige Fragen</a></p>
     <p data-en="&lt;a href=&quot;impressum.html&quot;&gt;Legal notice&lt;/a&gt; · &lt;a href=&quot;datenschutz.html&quot;&gt;Privacy&lt;/a&gt;"><a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a></p>
     <p data-en="&lt;i&gt;♥&lt;/i&gt; No tracking, no ads, no cookie banner &lt;i&gt;♥&lt;/i&gt;" class="nofuss"><i>♥</i> Kein Tracking, keine Werbung, kein Cookie-Banner <i>♥</i></p>
     <p data-en="Idea: Stefan Weißhampel · built with Claude Opus 5.5" class="nofuss">Idee: Stefan Weißhampel · umgesetzt mit Claude Opus 5.5</p>
@@ -130,6 +133,6 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js?v=20261202e"></script>
-<script src="app.js?v=20261221d"></script>
+<script src="app.js?v=20261222a"></script>
 </body>
 </html>

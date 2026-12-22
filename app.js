@@ -5,8 +5,17 @@
   'use strict';
   const CFG = window.GL_CONFIG || {};
   // Sprache: Deutsch für deutschsprachige Browser (de, de-AT, de-CH), sonst Englisch; umschaltbar im Info-Fenster
-  const LANG = (() => { let l = null; try { l = JSON.parse(localStorage.getItem('gl-lang')); } catch (e) { /* egal */ } return l === 'de' || l === 'en' ? l : (/^de\b/i.test(navigator.language || 'de') ? 'de' : 'en'); })();
+  // /en/ (von tools/build_pages.py aus index.html erzeugt) ist immer Englisch, die Adresse geht vor.
+  const EN_URL = /\/en\/(index\.html)?$/.test(location.pathname);
+  const BASE = location.pathname.replace(/(en\/)?(index\.html)?$/, '');  // Ordner der Startseite; Daten liegen immer dort, auch für /en/
+  const LANG = EN_URL ? 'en' : (() => { let l = null; try { l = JSON.parse(localStorage.getItem('gl-lang')); } catch (e) { /* egal */ } return l === 'de' || l === 'en' ? l : (/^de\b/i.test(navigator.language || 'de') ? 'de' : 'en'); })();
   const L = (de, en) => (LANG === 'en' ? en : de);
+  // Sprache wechseln: im Web hat Englisch die eigene Adresse /en/, die App bleibt auf ihrer Startadresse (/?app=1)
+  function switchLang(to) {
+    try { localStorage.setItem('gl-lang', JSON.stringify(to)); } catch (x) { /* egal */ }
+    const path = BASE + (to === 'en' && !LOGIN_IN_APP ? 'en/' : '');
+    if (path === location.pathname) location.reload(); else location.assign(path + location.search + location.hash);
+  }
   document.documentElement.lang = LANG;
   // Feste Texte in index.html: Elemente mit data-en (Inhalt), data-en-ph (Platzhalter), data-en-al (aria-label)
   function applyLang() {
@@ -18,7 +27,7 @@
     const sw = document.getElementById('langsw');
     if (sw) {
       sw.innerHTML = LANG === 'en' ? 'Language: <b>English</b> · <a href="#" data-lang="de">Deutsch</a>' : 'Sprache: <b>Deutsch</b> · <a href="#" data-lang="en">English</a>';
-      sw.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); try { localStorage.setItem('gl-lang', JSON.stringify(e.target.dataset.lang)); } catch (x) { /* egal */ } location.reload(); });
+      sw.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); switchLang(e.target.dataset.lang); });
     }
   }
   // Schwebender Sprachknopf rechts unten über der Karte (auf dem Handy oberhalb der Liste)
@@ -27,7 +36,7 @@
     if (!b) return;
     b.textContent = LANG === 'en' ? 'DE' : 'EN';
     b.title = LANG === 'en' ? 'Auf Deutsch anzeigen' : 'Show in English';
-    b.addEventListener('click', () => { try { localStorage.setItem('gl-lang', JSON.stringify(LANG === 'en' ? 'de' : 'en')); } catch (x) { /* egal */ } location.reload(); });
+    b.addEventListener('click', () => switchLang(LANG === 'en' ? 'de' : 'en'));
     const place = () => {
       const wide = window.innerWidth >= 900;
       b.style.bottom = (wide || !sh ? 24 : Math.round(sh.getBoundingClientRect().height) + 12) + 'px';
@@ -74,7 +83,7 @@
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const tm = ctl ? setTimeout(() => ctl.abort(), ms || 15000) : null;
     try {
-      const r = await fetch(url, ctl ? { signal: ctl.signal } : {});
+      const r = await fetch((/^https?:/.test(url) ? '' : BASE) + url, ctl ? { signal: ctl.signal } : {});
       if (!r.ok) throw new Error(url + ' ' + r.status);
       return await r.json();
     } finally { if (tm) clearTimeout(tm); }
@@ -301,7 +310,7 @@
   // (der Link würde über die Weiterleitung des Mailversands im Browser landen statt in der App).
   // Die Mailvorlage in Supabase erkennt die App an der Rücksprung-Adresse …/?app=1 ({{ .RedirectTo }}).
   const LOGIN_IN_APP = /[?&]app=1/.test(location.search) || /GespannLaderApp\//.test(navigator.userAgent) || document.referrer.startsWith('android-app://');
-  const LOGIN_REDIRECT = LOGIN_IN_APP ? location.origin + '/?app=1' : location.origin + location.pathname;
+  const LOGIN_REDIRECT = LOGIN_IN_APP ? location.origin + '/?app=1' : location.origin + BASE;  // ohne en/: In Supabase ist nur die Startseite als Rücksprungadresse eingetragen
   let loginSent = null, loginBusy = false, loginPw = false;
   // Anmeldung mit Passwort: nur für das Prüfkonto von Google Play (dessen Prüfer bekommen keine Code-Mail).
   // Normale Nutzer melden sich weiter per Code an; Konten mit Passwort legt nur der Betreiber in Supabase an.
@@ -518,7 +527,7 @@
   const AT_KEY = CFG.econtrolKey || store('gl-ec-key-test') || '';
   const AT_BOX = { w: 9.53, s: 46.37, e: 17.17, n: 49.03 };
   const AT_DISCLAIMER = 'Die Dateneingaben der angegebenen Standorte und Informationen werden ausschließlich durch die Betreiber der Ladepunkte direkt und selbst vorgenommen. Diese Betreiber haben die Möglichkeit, die Informationen tagesaktuell zu halten. Für die Richtigkeit, Vollständigkeit und Aktualität der von den Betreibern selbst vorgenommenen Angaben kann keine Haftung übernommen werden. Für Schäden, die sich aus fehlerhaften Inhalten oder Handlungen ergeben, welche im Vertrauen auf die Richtigkeit des Inhaltes gemacht wurden, übernimmt die E-Control keine Haftung';
-  const AT_SRC = '<div class="ecsrc"><a href="https://www.e-control.at" target="_blank" rel="noopener"><img src="icons/e-control.jpg" alt="E-Control" width="120" height="44"></a>' +
+  const AT_SRC = '<div class="ecsrc"><a href="https://www.e-control.at" target="_blank" rel="noopener"><img src="' + BASE + 'icons/e-control.jpg" alt="E-Control" width="120" height="44"></a>' +
     '<div><b>Datenquelle: E-Control</b> (Ladestellenverzeichnis, live abgefragt).<br>„' + AT_DISCLAIMER + '“</div></div>';
   const WD = { MONDAY: 'Mo', TUESDAY: 'Di', WEDNESDAY: 'Mi', THURSDAY: 'Do', FRIDAY: 'Fr', SATURDAY: 'Sa', SUNDAY: 'So' };
   const atQueries = [], atById = new Map(), atNames = new Map();
@@ -544,7 +553,7 @@
   let atBusy = false, atLog = [], atErr = false, atHinted = false, atZoomHint = false;
   // Autobahnen/Schnellstraßen in Österreich (Natural Earth, Europastraßen) für Entfernung und Autobahn-Filter
   let atMw = null;
-  const atMwLoad = () => atMw || (atMw = fetch('data/AT/autobahn.json' + V).then((r) => r.json()).then((d) => d.linien).catch(() => []));
+  const atMwLoad = () => atMw || (atMw = fetch(BASE + 'data/AT/autobahn.json' + V).then((r) => r.json()).then((d) => d.linien).catch(() => []));
   function atMwDist(lines, lat, lon) {
     const kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.57;
     let best = Infinity, lab = '';
@@ -970,7 +979,7 @@
 
   const srcLink = (x) => x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.quelle || L('Quelle', 'Source')) + '</a>' : esc(x.quelle || '');
   // Link zur App-Seite nicht in der App selbst (dort geht es um Download und den Test bei Google Play)
-  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="/faq/">FAQ</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App</a> · ') + '<a href="/neu/">Was ist neu?</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/autobahn/">Motorways</a> · <a href="/betreiber/">Operators</a> · <a href="/ratgeber/">Guide (German)</a> · <a href="/faq/">FAQ (German)</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App (German)</a> · ') + '<a href="/neu/">What&rsquo;s new (German)</a> · <a href="impressum.html">Legal notice</a> · <a href="datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
+  const legalHtml = '<div class="legal">' + L('<a href="/autobahn/">Autobahnen</a> · <a href="/betreiber/">Betreiber</a> · <a href="/ratgeber/">Ratgeber</a> · <a href="/faq/">FAQ</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/app/">App</a> · ') + '<a href="/neu/">Was ist neu?</a> · <a href="impressum.html">Impressum</a> · <a href="datenschutz.html">Datenschutz</a>', '<a href="/en/motorway/">Motorways</a> · <a href="/en/operator/">Operators</a> · <a href="/en/guide/">Guide</a> · <a href="/en/faq/">FAQ</a> · ' + (LOGIN_IN_APP ? '' : '<a href="/en/app/">App</a> · ') + '<a href="/neu/">What&rsquo;s new (German)</a> · <a href="/impressum.html">Legal notice</a> · <a href="/datenschutz.html">Privacy</a>') + '<div class="nofuss"><i>♥</i> ' + L('Kein Tracking, keine Werbung, kein Cookie-Banner', 'No tracking, no ads, no cookie banner') + ' <i>♥</i></div></div>';
   function rowHtml(s, extra) {
     const st = statusOf(s);
     const sub = [];
