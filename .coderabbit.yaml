@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit prüft Pull Requests. Automatische Daten-Commits der Workflows
+# gehen direkt auf main und werden nicht geprüft.
+language: "de-DE"
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    # Daten und erzeugte Seiten (werden von Skripten in tools/ gebaut)
+    - "!data/**"
+    - "!autobahn/**"
+    - "!betreiber/**"
+    - "!neu/**"
+    - "!faq/**"
+    - "!ratgeber/**"
+    - "!route/**"
+    - "!sitemap.xml"
+    # Fremdbibliotheken, Bilder, Android-Bauergebnisse
+    - "!vendor/**"
+    - "!icons/**"
+    - "!**/*.png"
+    - "!**/*.ico"
+    - "!**/*.jpg"
+    - "!**/*.webp"
+    - "!android/**/build/**"
+    - "!android/gradle/**"
+    - "!android/gradlew*"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Gespann-Lader ist eine private, nicht kommerzielle, trackingfreie Ladekarte.
+        Achte besonders auf:
+        - Keine Zugangsschlüssel, Tokens oder Passwörter im Code (sie gehören in GitHub-Secrets).
+        - Kein Tracking, keine Analyse- oder Werbebibliotheken, keine Skripte oder Bilder von fremden Servern ohne Grund.
+        - Quellenangaben der Daten (z. B. OpenStreetMap ODbL, UDT mit Abrufdatum, MPO, NOBIL CC BY) dürfen nicht verloren gehen.
+        Schreib kurz und verständlich; der Projektinhaber ist kein Berufsentwickler.
+    - path: "{index.html,app.js,sw.js,config.js}"
+      instructions: |
+        - Die E-Control-API (Österreich) prüft den Referer gespann-lader.de: kein Referrer-Policy no-referrer, weder als Header noch als meta-Tag; die Abfrage nutzt referrerPolicy 'strict-origin-when-cross-origin'.
+        - E-Control-Daten nur live anzeigen, nie speichern oder zwischenspeichern (auch nicht im Service Worker), mit Logo-Link, „Datenquelle: E-Control“ und Haftungsausschluss.
+        - Der Supabase-Schlüssel in config.js ist der öffentliche (publishable) Schlüssel; Hinweise darauf nur, wenn ein geheimer Schlüssel auftaucht.
+    - path: "tools/**/*.py"
+      instructions: |
+        Skripte bauen Daten und Seiten. Keine automatischen Abrufe gegen robots.txt oder von Seiten, die keine offenen Daten anbieten. Abruf-Grenzen der Quellen beachten (z. B. Eco-Movement 30 Abrufe/Stunde, EIPA 10 je Datei/Stunde).
+    - path: ".github/workflows/**"
+      instructions: |
+        Secrets nur über ${{ secrets.* }}, nie ausgeben. Die APK für GitHub darf weder Testmenü noch Auto-Ansicht (Pro) enthalten; das gibt es höchstens im AAB für Play-Testtracks.
+    - path: "android/**"
+      instructions: |
+        Regeln in android/CLAUDE.md. Keine Hintergrund-Ortung (ACCESS_BACKGROUND_LOCATION), außer dem vom Nutzer gestarteten Fahrt-Modus als Vordergrunddienst mit Benachrichtigung. Website immer von https://gespann-lader.de laden, nie als lokale Datei. Keine Bibliotheken mit Tracking, kein Firebase.
+chat:
+  auto_reply: true
