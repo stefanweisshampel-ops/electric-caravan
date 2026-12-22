@@ -242,8 +242,9 @@ LANGS = ('de', 'en')
 
 
 def ld_tag(x):
-    # "</" darf in einem <script> nicht vorkommen (Stationsnamen kommen aus fremden Daten)
-    return '<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+    # Kein "<" im <script>: Stationsnamen kommen aus fremden Daten, neben "</script>" stört auch "<!--<script>".
+    # In JSON steht "<" nur in Texten, \u003c bedeutet dort dasselbe.
+    return '<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
 
 
 def hreflang(de_path, en_path):
