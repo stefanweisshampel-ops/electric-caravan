@@ -619,7 +619,10 @@
     return true;
   }
   // Lädt die bis zu 100 nächsten Schnelllader um einen Punkt (ab der eingestellten Mindestleistung).
+  // Der Suchpunkt geht immer nur auf 2 Nachkommastellen (etwa 1 km) gerundet an die E-Control: Die Kartenmitte ist nach
+  // „Ich bin an einem Lader“ der eigene Standort. Gerundet wird hier, damit es für alle Aufrufer gilt.
   async function atFetch(lat, lon, force) {
+    lat = Math.round(lat * 100) / 100; lon = Math.round(lon * 100) / 100;
     const cap = force ? 50 : Math.max(50, F.minKw);
     if (!AT_KEY || atBusy || (!force && atCovered(lat, lon, cap))) return false;
     const now = Date.now();
@@ -629,7 +632,7 @@
     // Anonymer Zähler (Meldepflicht an die E-Control): nur Tag + Anzahl, nichts Personenbezogenes
     if (sb) sb.rpc('count_api_call', { p_kind: 'ecat_search' }).then(() => {}, () => {});
     try {
-      const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) + '&capacity=' + cap;
+      const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(2) + '&longitude=' + lon.toFixed(2) + '&capacity=' + cap;
       // Die E-Control prüft den Schlüssel gegen den Referer (Domain gespann-lader.de). Deshalb die Policy
       // hier ausdrücklich setzen – sie gilt auch dann, wenn die Seite irgendwann 'no-referrer' bekäme.
       const r = await fetch(url, { headers: { Apikey: AT_KEY }, referrerPolicy: 'strict-origin-when-cross-origin' });
@@ -1051,7 +1054,7 @@
       // Der Standort bleibt auf dem Gerät: Er wird nur hier verwendet, nicht gespeichert und nicht übertragen.
       // (In Österreich geht er auf etwa 1 km gerundet als Suchpunkt an das Ladestellenverzeichnis der E-Control.)
       const la = p.coords.latitude, lo = p.coords.longitude;
-      if (inAT(la, lo)) await atFetch(Math.round(la * 100) / 100, Math.round(lo * 100) / 100);
+      if (inAT(la, lo)) await atFetch(la, lo);
       const r = Math.min(1, Math.max(0.3, (p.coords.accuracy || 0) / 1000 + 0.15));
       const near = sites.filter((x) => !isTruckOnly(x)).map((x) => [x, dist(la, lo, x.lat, x.lon)])
         .filter((x) => x[1] <= r).sort((a, b) => a[1] - b[1]).slice(0, 8);
@@ -1185,7 +1188,7 @@
     await waitFor(() => COUNTRIES.length && mapReady, 30000);  // Stationsdaten und Karte müssen da sein
     if (mapReady) map.easeTo({ center: [lo, la], zoom: 15 });
     await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return la >= so && la <= no && lo >= w && lo <= e; }).map((c) => loadLazy(c).catch(() => {})));
-    if (inAT(la, lo)) await atFetch(Math.round(la * 100) / 100, Math.round(lo * 100) / 100);
+    if (inAT(la, lo)) await atFetch(la, lo);
     const s = nearestSite(la, lo, 0.3);
     if (s) { toast(L('Gefunden: ', 'Found: ') + (s.name || s.op), 3000); openForRating(s); }
     else toast(L('An diesem Ort ist kein Schnelllader bekannt.', 'No known fast charger at this place.'), 5000);
