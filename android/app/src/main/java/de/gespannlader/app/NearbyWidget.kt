@@ -213,6 +213,8 @@ class NearbyWidget : GlanceAppWidget() {
 
         const val ACTION_REFRESH = "de.gespannlader.app.WIDGET_REFRESH"
         const val ACTION_DRIVE = "de.gespannlader.app.DRIVE_START"
+        /** Nicht exportierter Eingang im Manifest (activity-alias): So erkennt MainActivity, dass der Tipp vom Widget kommt. */
+        const val ENTRY = "de.gespannlader.app.WidgetEntry"
         private val STAMP = longPreferencesKey("stand")
 
         /** Alle Widgets neu zeichnen, nachdem die App eine neue Liste gespeichert hat. */
@@ -243,7 +245,7 @@ class NearbyWidget : GlanceAppWidget() {
         }
 
         private fun activity(ctx: Context, action: String): Action =
-            actionStartActivity(Intent(action, null, ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            actionStartActivity(Intent(action).setClassName(ctx, ENTRY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

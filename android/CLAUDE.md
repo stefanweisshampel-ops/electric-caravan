@@ -25,6 +25,8 @@ und vor größeren Änderungen nachfragen.
   Standort in der App. Die App fragt dafür die Website (`window.glNearby` in app.js, nur mit `?app=1`) und speichert
   nur diese kleine Liste lokal (`WidgetStore.kt`), nie Österreich. Standort nur bei App-Nutzung, über „Aktualisieren“
   (öffnet kurz die App) oder im Fahrt-Modus (siehe unten). Tipp auf einen Lader → Route in Google Maps.
+  „Aktualisieren“ und „Fahrt starten“ laufen über den nicht exportierten Eingang `.WidgetEntry` (activity-alias);
+  direkt an `MainActivity` geschickt werden beide Aktionen ignoriert, damit keine andere App eine Fahrt startet.
   Einfache Spalte statt LazyColumn (Action Launcher zeigt Listen nicht an). Das WorkManager-Recht für den Start nach
   dem Hochfahren ist im Manifest entfernt.
 - Bewertungsstufen und „bevorzugte“ Lader (gilt für Widget, Fahrt-Modus und eine spätere Auto-Ansicht gleich):
