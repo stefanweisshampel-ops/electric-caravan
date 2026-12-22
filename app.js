@@ -243,12 +243,13 @@
     (rows || []).forEach((r) => { if (/^AT-/.test(r.site_key) && !siteFor(r.site_key, r.lat, r.lon)) atPlaceholder(r); });
     ratedSites.forEach((s) => { s.st = null; s.statKey = null; });
     ratedSites = new Set();
+    // Je Standort zählt nur ein Schlüssel: der eigene, sonst der in der Nähe mit den meisten Bewertungen. Nie mehrere
+    // zusammenzählen, sonst könnte ein Konto mit leicht verschobenen Koordinaten mehrfach abstimmen (wie in build_pages.py).
     (rows || []).forEach((r) => {
       const s = siteFor(r.site_key, r.lat, r.lon); if (!s) return;
-      const st = s.st || { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0, last: null };
-      st.ja += r.n_ja | 0; st.rangieren += r.n_rangieren | 0; st.eng += r.n_eng | 0; st.nein += r.n_nein | 0; st.ungeeignet += r.n_ungeeignet | 0;
-      if (!st.last || (r.last_at && r.last_at > st.last)) st.last = r.last_at;
-      s.st = st; s.statKey = s.statKey || r.site_key; ratedSites.add(s);
+      const st = { ja: r.n_ja | 0, rangieren: r.n_rangieren | 0, eng: r.n_eng | 0, nein: r.n_nein | 0, ungeeignet: r.n_ungeeignet | 0, last: r.last_at || null };
+      if (s.st && r.site_key !== s.key && (s.statKey === s.key || nRatings(st) <= nRatings(s.st))) return;
+      s.st = st; s.statKey = r.site_key; ratedSites.add(s);
     });
     refreshAll();
   }

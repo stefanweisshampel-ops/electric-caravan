@@ -138,10 +138,12 @@ def attach_stats(sites, stats):
                             bd, s = dd, t
         if not s:
             continue
-        st = s['st'] or {'ja': 0, 'rangieren': 0, 'eng': 0, 'nein': 0, 'ungeeignet': 0}
-        for k in ('ja', 'rangieren', 'eng', 'nein', 'ungeeignet'):
-            st[k] += int(r.get('n_' + k) or 0)
-        s['st'] = st
+        # Je Standort zählt nur ein Schlüssel (der eigene, sonst der mit den meisten Bewertungen), wie applyStats in app.js.
+        # Sonst könnte ein Konto mit leicht verschobenen Koordinaten mehrfach abstimmen.
+        st = {k: int(r.get('n_' + k) or 0) for k in ('ja', 'rangieren', 'eng', 'nein', 'ungeeignet')}
+        if s['st'] and r.get('site_key') != s['key'] and (s.get('stKey') == s['key'] or sum(st.values()) <= sum(s['st'].values())):
+            continue
+        s['st'], s['stKey'] = st, r.get('site_key')
 
 
 def status_of(s):
