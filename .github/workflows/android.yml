@@ -20,7 +20,7 @@ on:
       version:
         description: 'Versionsnummer: kleine Änderung 2.5.1 → 2.5.2, neue Funktion 2.6 (Regeln: android/RELEASES.md)'
         required: true
-        default: '2.5.4'   # nächste kleine Änderung; nach jedem Release hochzählen (meist nur die letzte Stelle)
+        default: '2.5.5'   # nächste kleine Änderung; nach jedem Release hochzählen (meist nur die letzte Stelle)
       testmenue:
         description: 'Testmenü für Navi-Formate ins AAB einbauen (nur für den geschlossenen Test, nie für die Produktion)'
         type: boolean
