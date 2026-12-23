@@ -5,6 +5,7 @@
 #   Secrets ANDROID_KEYSTORE_B64 und ANDROID_KEYSTORE_PASSWORD:
 #     APK  → GitHub Release (für Obtainium / direkte Installation)
 #     AAB  → Artifact am Workflow-Lauf (zum Hochladen in die Play Console, nicht öffentlich)
+#            und, wenn Versionshinweise eingetragen sind, in den Alpha-Test bei Google Play (android/PLAY-UPLOAD.md)
 # Der Schlüssel muss immer derselbe bleiben, sonst lassen sich Updates nicht installieren.
 # VERSION_CODE ist die laufende Nummer dieses Workflows und steigt damit bei jedem Bau.
 name: Android-App bauen
@@ -25,6 +26,10 @@ on:
         description: 'Testmenü für Navi-Formate ins AAB einbauen (nur für den geschlossenen Test, nie für die Produktion)'
         type: boolean
         default: false
+      play_hinweise:
+        description: 'Versionshinweise für Google Play (Deutsch, max. 500 Zeichen): lädt die AAB in den Alpha-Test. Leer = nur GitHub'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -34,6 +39,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Angaben für Google Play prüfen   # vor dem Bauen, damit kein halbes Release entsteht
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != ''
+        env:
+          HINWEISE: ${{ github.event.inputs.play_hinweise }}
+          SECRET_DA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        run: |
+          if [ "$SECRET_DA" != "true" ]; then echo "::error::Secret PLAY_SERVICE_ACCOUNT_JSON fehlt (Anleitung: android/PLAY-UPLOAD.md)."; exit 1; fi
+          python3 -c 'import os,sys; n=len(os.environ["HINWEISE"].strip()); sys.exit(0 if 0<n<=500 else f"::error::Versionshinweise: {n} Zeichen, erlaubt sind 1 bis 500.")'
+
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -125,3 +139,31 @@ jobs:
           gh release create "app-v$V" "gespann-lader-$V.apk" \
             --title "$TITLE" \
             --notes "Android-App für gespann-lader.de. Herunterladen, öffnen, Installation aus dieser Quelle erlauben. Automatische Updates: In der App Obtainium dieses GitHub-Repo hinzufügen."
+
+  # Eigener Job: Nur hier gibt es den Google-Schlüssel, und „Re-run failed jobs“ lädt dieselbe AAB noch einmal hoch,
+  # ohne neu zu bauen oder ein zweites GitHub-Release anzulegen.
+  play:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "google-auth[requests]>=2.30,<3"
+      - uses: actions/download-artifact@v4
+        with:
+          name: gespann-lader-${{ github.event.inputs.version }}-aab${{ github.event.inputs.testmenue == 'true' && '-mit-testmenue' || '' }}
+          path: aab
+      - name: In den Alpha-Test hochladen und einreichen
+        env:
+          PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_NOTES: ${{ github.event.inputs.play_hinweise }}
+          V: ${{ github.event.inputs.version }}
+        run: |
+          set -o pipefail
+          python3 tools/play_upload.py aab/app-release.aab "$V" | tee -a "$GITHUB_STEP_SUMMARY"
