@@ -5,7 +5,8 @@
 2. GitHub → Actions → „Android-App bauen“ → „Run workflow“, Versionsnummer eintragen (z. B. `2.3`).
 3. Der Workflow erstellt das Release mit Tag `app-v<Version>` und der APK selbst. Tags nicht von Hand anlegen.
    Das Häkchen „Testmenü“ nur für den geschlossenen Test bei Google Play setzen; es wirkt nur auf die AAB, nie auf die APK.
-4. Die AAB für die Play Console liegt am Workflow-Lauf („Artifacts“).
+4. Google Play: Sind beim Start „Versionshinweise für Google Play“ eingetragen, lädt der Workflow die AAB selbst in den
+   Alpha-Test und reicht sie ein (Einrichtung und Hilfe: `android/PLAY-UPLOAD.md`). Sonst liegt sie am Workflow-Lauf („Artifacts“).
 5. Neuerungen auf der Website eintragen: „Was ist neu?“ in `tools/neu.html` **und** `neu/index.html`
    (`neu/index.html` wird nachts aus `tools/neu.html` neu erzeugt), Datum in `sitemap.xml`,
    Versionsliste auf `app/index.html`.

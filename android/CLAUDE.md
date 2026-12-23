@@ -72,6 +72,8 @@ und vor größeren Änderungen nachfragen.
 - Google Play: App in der Play Console (erst geschlossener Test „Alpha“, später Produktion). Play signiert mit
   demselben Schlüssel (`gespannlader`, einmalig über `.github/workflows/play-schluessel.yml` hochgeladen), darum
   gehen Updates zwischen GitHub-APK und Play-Version. Der automatische Schutz von Google Play ist an (braucht minSdk 24).
+- Upload in den Alpha-Test: `tools/play_upload.py` über den Workflow (`android/PLAY-UPLOAD.md`). Track fest auf `alpha`,
+  nie automatisch in die Produktion. Das Dienstkonto hat nur Rechte für Test-Tracks.
 - `VERSION_CODE` muss bei jeder Veröffentlichung steigen. Der Workflow nimmt dafür `github.run_number`.
 - Versionsnummer (`versionName`) langsam hochzählen: kleine Änderungen `2.5.1`, `2.5.2`, …; neue Funktion `2.6`;
   3.0 nur auf ausdrücklichen Wunsch. Details: `android/RELEASES.md`. Website-Änderungen brauchen kein App-Release.
