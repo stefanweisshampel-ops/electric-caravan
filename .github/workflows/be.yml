@@ -34,7 +34,8 @@ jobs:
           ECOMOVEMENT_TOKEN: ${{ secrets.ECOMOVEMENT_TOKEN }}
         run: |
           if [ -z "$ECOMOVEMENT_TOKEN" ]; then echo "::error::Secret ECOMOVEMENT_TOKEN fehlt (Repo-Einstellungen → Secrets and variables → Actions)"; exit 1; fi
-          cd tools && python3 build_be.py --fetch "$RUNNER_TEMP/be"
+          set -o pipefail
+          cd tools && python3 build_be.py --fetch "$RUNNER_TEMP/be" 2>&1 | python3 sauber.py
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
         id: ne
@@ -51,12 +52,13 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Erstlauf: Der bisherige OSM-Stand wird zur Ergänzungsdatei osm.json (sonst erst ab dem nächsten Europa-Lauf).
           # Vergleich nur mit einem früheren Eco-Movement-Stand.
           SRC=$(python3 -c "import json;print(json.load(open('data/BE/sites.json')).get('source'))" 2>/dev/null || echo none)
           if [ "$SRC" = osm ] && [ ! -f data/BE/osm.json ]; then cp data/BE/sites.json data/BE/osm.json; fi
           if [ "$SRC" = ecomovement ]; then cp data/BE/sites.json "$RUNNER_TEMP/alt.json"; fi
-          cd tools && python3 build_be.py "$RUNNER_TEMP/be" | tee "$RUNNER_TEMP/build.log"
+          cd tools && python3 build_be.py "$RUNNER_TEMP/be" 2>&1 | python3 sauber.py | tee "$RUNNER_TEMP/build.log"
           cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prüfen

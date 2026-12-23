@@ -47,9 +47,10 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Vergleich nur mit einem früheren LAKD-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
           if [ -f data/LT/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/LT/sites.json')).get('source')=='lakd' else 1)"; then cp data/LT/sites.json "$RUNNER_TEMP/alt.json"; fi
-          cd tools && python3 build_lt.py "$RUNNER_TEMP/lt.xml" | tee "$RUNNER_TEMP/build.log"
+          cd tools && python3 build_lt.py "$RUNNER_TEMP/lt.xml" 2>&1 | python3 sauber.py | tee "$RUNNER_TEMP/build.log"
           cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prüfen

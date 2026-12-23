@@ -22,6 +22,26 @@ create table if not exists public.ratings (
 create index if not exists ratings_site_idx on public.ratings (site_key);
 create index if not exists ratings_country_idx on public.ratings (country);
 
+-- ---------- Nur eine Bewertung je Konto und Standort --------------------
+-- unique (site_key, user_id) vergleicht nur den Text. Dieselbe Stelle ließ sich deshalb mehrfach bewerten, z. B. als
+-- DE-52.1324_12.7506, DE-52.13240_12.7506 oder AT-52.1324_12.7506. Darum drei zusätzliche Regeln:
+--   1. Nur die Schreibweise der App: genau 4 Nachkommastellen, keine führenden Nullen.
+--   2. lat/lon müssen zum Schlüssel passen (0,005 Grad Spielraum für leicht verschobene Standorte). Sonst zählt die
+--      Karte eine Bewertung mit erfundenem Schlüssel über lat/lon beim nächsten echten Standort mit.
+--   3. Je Konto jede Koordinate nur einmal, ohne Länderkürzel und mit -0.0000 = 0.0000.
+-- Für eine bestehende Datenbank: supabase/eine-bewertung-je-standort.sql (mit Anleitung).
+alter table public.ratings drop constraint if exists ratings_site_key_format;
+alter table public.ratings add constraint ratings_site_key_format
+  check (site_key ~ '^[A-Z]{2}--?(0|[1-9][0-9]?)\.[0-9]{4}_-?(0|[1-9][0-9]{0,2})\.[0-9]{4}$');
+
+alter table public.ratings drop constraint if exists ratings_site_key_ort;
+alter table public.ratings add constraint ratings_site_key_ort
+  check (abs(split_part(substr(site_key, 4), '_', 1)::double precision - lat) <= 0.005
+     and abs(split_part(substr(site_key, 4), '_', 2)::double precision - lon) <= 0.005);
+
+create unique index if not exists ratings_konto_ort_idx on public.ratings
+  (user_id, regexp_replace(substr(site_key, 4), '-(0\.0000)(_|$)', '\1\2', 'g'));
+
 create or replace function public.touch_updated_at() returns trigger
 language plpgsql set search_path = '' as $$
 begin

@@ -34,7 +34,8 @@ jobs:
 
       - name: Register holen
         run: |
-          if ! python3 tools/bnetza_register.py tools/lad.json.gz; then
+          set -o pipefail
+          if ! python3 tools/bnetza_register.py tools/lad.json.gz 2>&1 | python3 tools/sauber.py; then
             echo "::warning::Direkter Abruf bei der Bundesnetzagentur fehlgeschlagen, nehme ratopi/ladesaeule"
             git fetch --depth 1 https://github.com/ratopi/ladesaeule gh-pages
             git show FETCH_HEAD:ladesaeulen.json.gz > tools/lad.json.gz
@@ -57,7 +58,8 @@ jobs:
       - name: Daten bauen
         run: |
           cp data/DE/sites.json "$RUNNER_TEMP/alt.json"
-          cd tools && python3 build_de.py
+          set -o pipefail
+          cd tools && python3 build_de.py 2>&1 | python3 sauber.py
 
       - name: Prüfen
         id: check

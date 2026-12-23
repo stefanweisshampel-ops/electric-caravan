@@ -123,7 +123,7 @@
   let backend = 'demo', sb = null, user = null;
   let ratedSites = new Set();   // sites with community stats
   let mineSites = new Set();    // sites with own rating
-  let notesCache = new Map();   // statKey -> [{status,note,updated_at,is_mine}]
+  let notesCache = new Map();   // Standort-Schlüssel -> [{status,note,updated_at,is_mine}]
 
   // ---------- data ----------
   const keyOf = (cc, lat, lon) => cc + '-' + lat.toFixed(4) + '_' + lon.toFixed(4);
@@ -147,7 +147,7 @@
         price: pi >= 0 ? prices[pi] : null, adac: pi >= 0 && adac[prices[pi].k] != null ? adac[prices[pi].k] : null,
         motion: pi >= 0 && motion[prices[pi].k] != null ? motion[prices[pi].k] : null,
         enbwm: pi >= 0 && enbwm[prices[pi].k] != null ? enbwm[prices[pi].k] : null,
-        st: null, statKey: null, mine: null,
+        st: null, statKeys: null, mine: null,
         padhoc: r[13] != null ? r[13] : null,  // NL: Ad-hoc-Preis €/kWh laut NDW
         osm: r[14] === 'osm',
         eipa: r[14] === 'eipa',  // Polen: amtliches Register EIPA
@@ -241,14 +241,16 @@
   function applyStats(rows) {
     lastStats = rows;
     (rows || []).forEach((r) => { if (/^AT-/.test(r.site_key) && !siteFor(r.site_key, r.lat, r.lon)) atPlaceholder(r); });
-    ratedSites.forEach((s) => { s.st = null; s.statKey = null; });
+    ratedSites.forEach((s) => { s.st = null; s.statKeys = null; });
     ratedSites = new Set();
+    // Alle Schlüssel eines Standorts zusammenzählen: Nach einer Koordinatenkorrektur liegen ältere Stimmen noch unter dem
+    // alten Schlüssel und zählen weiter (wie in build_pages.py). Eine Stimme je Konto: siehe saveRating und schema.sql.
     (rows || []).forEach((r) => {
       const s = siteFor(r.site_key, r.lat, r.lon); if (!s) return;
       const st = s.st || { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0, last: null };
       st.ja += r.n_ja | 0; st.rangieren += r.n_rangieren | 0; st.eng += r.n_eng | 0; st.nein += r.n_nein | 0; st.ungeeignet += r.n_ungeeignet | 0;
-      if (!st.last || (r.last_at && r.last_at > st.last)) st.last = r.last_at;
-      s.st = st; s.statKey = s.statKey || r.site_key; ratedSites.add(s);
+      if (!st.last || (r.last_at && r.last_at > st.last)) st.last = r.last_at || null;
+      s.st = st; s.statKeys = (s.statKeys || []).concat(r.site_key); ratedSites.add(s);
     });
     refreshAll();
   }
@@ -258,6 +260,7 @@
     mineSites = new Set();
     (rows || []).forEach((r) => {
       const s = siteFor(r.site_key, r.lat, r.lon); if (!s) return;
+      if (s.mine && s.mine.key === s.key) return;  // liegen mehrere vor, gilt die unter dem aktuellen Schlüssel
       s.mine = { key: r.site_key, status: r.status, note: r.note || '', t: r.updated_at };
       mineSites.add(s);
     });
@@ -304,7 +307,7 @@
     if (id === lastUserId) return;
     lastUserId = id;
     loadMine();
-    if (detail) { notesCache.delete(detail.statKey || detail.key); renderDetail(); loadNotes(detail); }
+    if (detail) { notesCache.delete(detail.key); renderDetail(); loadNotes(detail); }
   }
   // Anmeldung per E-Mail: Website → Mail mit Link und Code; App → Mail nur mit Code
   // (der Link würde über die Weiterleitung des Mailversands im Browser landen statt in der App).
@@ -445,11 +448,10 @@
   }
 
   async function loadNotes(s) {
-    const key = s.statKey || s.key;
     if (backend !== 'supabase' || !s.st) return;
-    const { data, error } = await sb.rpc('site_ratings', { p_site_key: key });
-    if (error) return;
-    notesCache.set(key, data || []);
+    const res = await Promise.all((s.statKeys || [s.key]).map((k) => sb.rpc('site_ratings', { p_site_key: k })));
+    if (res.some((r) => r.error)) return;
+    notesCache.set(s.key, res.flatMap((r) => r.data || []).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)));
     if (detail === s) renderDetail();
   }
 
@@ -457,20 +459,30 @@
     const s = detail; if (!s || saving) return;
     const note = ($('#note') ? $('#note').value : '').trim().slice(0, 300);
     if (!pending) { toast(L('Wähle zuerst eine Bewertung.', 'Choose a rating first.')); return; }
-    const key = s.mine ? s.mine.key : s.key;
+    const key = s.key, oldKey = s.mine && s.mine.key !== key ? s.mine.key : null;
     if (s.mine && s.mine.status === pending && s.mine.note === note) { toast(L('Keine Änderung.', 'No change.')); return; }
     saving = true; renderDetail();
     try {
       if (backend === 'supabase') {
         if (!user) throw new Error('nicht angemeldet');
         const row = { site_key: key, country: s.cc, lat: s.lat, lon: s.lon, status: pending, note, site_name: (s.name || s.op).slice(0, 120), user_id: user.id };
-        const { error } = await sb.from('ratings').upsert(row, { onConflict: 'site_key,user_id' });
-        if (error) throw error;
-        notesCache.delete(s.statKey || s.key);
+        // Liegt die eigene Bewertung noch unter einem alten Schlüssel, zieht dieselbe Zeile auf den aktuellen um. So passen
+        // Schlüssel und lat/lon immer zusammen (CHECK ratings_site_key_ort), und es entsteht keine zweite Bewertung.
+        let moved = false;
+        if (oldKey) {
+          const { data, error } = await sb.from('ratings').update(row).eq('site_key', oldKey).eq('user_id', user.id).select('site_key');
+          if (error) throw error;
+          moved = !!(data && data.length);
+        }
+        if (!moved) {
+          const { error } = await sb.from('ratings').upsert(row, { onConflict: 'site_key,user_id' });
+          if (error) throw error;
+        }
+        notesCache.delete(s.key);
         await Promise.all([loadMine(), loadStats()]);
         loadNotes(s);
       } else {
-        const all = demoStore();
+        const all = demoStore(); if (oldKey) delete all[oldKey];
         all[key] = { lat: s.lat, lon: s.lon, status: pending, note, updated_at: new Date().toISOString() };
         demoStore(all); loadDemo();
       }
@@ -487,7 +499,7 @@
       if (backend === 'supabase') {
         const { error } = await sb.from('ratings').delete().eq('site_key', s.mine.key);
         if (error) throw error;
-        notesCache.delete(s.statKey || s.key);
+        notesCache.delete(s.key);
         await Promise.all([loadMine(), loadStats()]);
         loadNotes(s);
       } else {
@@ -499,7 +511,7 @@
   }
   async function sendReport(reason) {
     const s = detail; if (!s || backend !== 'supabase' || !user) return;
-    const { error } = await sb.from('reports').insert({ site_key: s.statKey || s.key, reason: (reason || '').slice(0, 500) });
+    const { error } = await sb.from('reports').insert({ site_key: s.statKeys && !s.statKeys.includes(s.key) ? s.statKeys[0] : s.key, reason: (reason || '').slice(0, 500) });
     toast(error ? L('Meldung konnte nicht gesendet werden.', 'The report could not be sent.') : L('Danke, die Meldung ist eingegangen.', 'Thanks, your report has been received.'));
   }
 
@@ -539,7 +551,7 @@
     const s = {
       i: sites.length, cc: 'AT', lat: r.lat, lon: r.lon, op: '', name: atNames.get(r.site_key) || L('Bewertete Station', 'Rated station'),
       addr: '', extra: '', kw: 0, n: 0, ccs: false, cha: false, mcs: false, term: false, h24: false, truck: false, rest: false, tnear: false,
-      hours: '', since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
+      hours: '', since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKeys: null, mine: null,
       atPh: true, key: r.site_key, city: L('Österreich', 'Austria'),
     };
     s.search = norm(s.name);
@@ -594,14 +606,14 @@
       term: dc.some((p) => (p.authenticationMode || []).some((m) => /CREDIT|DEBIT|CONTACTLESS/i.test(m)) || (p.electronicPaymentProvider || []).length > 0),
       h24, truck: veh.size > 0 && !veh.has('CAR'), rest: false, tnear: false,
       hours: h24 ? '' : oh.map((o) => (WD[o.fromWeekday] || '') + '–' + (WD[o.toWeekday] || '') + ' ' + o.fromTime + '–' + o.toTime).join('; '),
-      since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKey: null, mine: null,
+      since: '', mw: null, A: {}, price: null, adac: null, motion: null, enbwm: null, st: null, statKeys: null, mine: null,
       at: { id, raw: st, pmin: pr.length ? Math.min.apply(null, pr) / 100 : null },
     };
     [s.mw, s.atE] = atMwDist(mwLines || [], s.lat, s.lon);
     s.key = keyOf('AT', s.lat, s.lon);
     const ph = siteByKey.get(s.key);
     if (ph && ph.atPh) {  // Platzhalter einer bewerteten Station durch die echten Daten ersetzen
-      const keep = { i: ph.i, st: ph.st, statKey: ph.statKey, mine: ph.mine, lat: ph.lat, lon: ph.lon };
+      const keep = { i: ph.i, st: ph.st, statKeys: ph.statKeys, mine: ph.mine, lat: ph.lat, lon: ph.lon };
       Object.keys(ph).forEach((k) => delete ph[k]);
       Object.assign(ph, s, keep, { city: st.city || '', search: norm(s.op + ' ' + s.name) });
       atById.set(id, ph);
@@ -619,7 +631,10 @@
     return true;
   }
   // Lädt die bis zu 100 nächsten Schnelllader um einen Punkt (ab der eingestellten Mindestleistung).
+  // Der Suchpunkt geht immer nur auf 2 Nachkommastellen (etwa 1 km) gerundet an die E-Control: Die Kartenmitte ist nach
+  // „Ich bin an einem Lader“ der eigene Standort. Gerundet wird hier, damit es für alle Aufrufer gilt.
   async function atFetch(lat, lon, force) {
+    lat = Math.round(lat * 100) / 100; lon = Math.round(lon * 100) / 100;
     const cap = force ? 50 : Math.max(50, F.minKw);
     if (!AT_KEY || atBusy || (!force && atCovered(lat, lon, cap))) return false;
     const now = Date.now();
@@ -629,7 +644,7 @@
     // Anonymer Zähler (Meldepflicht an die E-Control): nur Tag + Anzahl, nichts Personenbezogenes
     if (sb) sb.rpc('count_api_call', { p_kind: 'ecat_search' }).then(() => {}, () => {});
     try {
-      const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) + '&capacity=' + cap;
+      const url = 'https://api.e-control.at/charge/1.0/search?latitude=' + lat.toFixed(2) + '&longitude=' + lon.toFixed(2) + '&capacity=' + cap;
       // Die E-Control prüft den Schlüssel gegen den Referer (Domain gespann-lader.de). Deshalb die Policy
       // hier ausdrücklich setzen – sie gilt auch dann, wenn die Seite irgendwann 'no-referrer' bekäme.
       const r = await fetch(url, { headers: { Apikey: AT_KEY }, referrerPolicy: 'strict-origin-when-cross-origin' });
@@ -1051,7 +1066,7 @@
       // Der Standort bleibt auf dem Gerät: Er wird nur hier verwendet, nicht gespeichert und nicht übertragen.
       // (In Österreich geht er auf etwa 1 km gerundet als Suchpunkt an das Ladestellenverzeichnis der E-Control.)
       const la = p.coords.latitude, lo = p.coords.longitude;
-      if (inAT(la, lo)) await atFetch(Math.round(la * 100) / 100, Math.round(lo * 100) / 100);
+      if (inAT(la, lo)) await atFetch(la, lo);
       const r = Math.min(1, Math.max(0.3, (p.coords.accuracy || 0) / 1000 + 0.15));
       const near = sites.filter((x) => !isTruckOnly(x)).map((x) => [x, dist(la, lo, x.lat, x.lon)])
         .filter((x) => x[1] <= r).sort((a, b) => a[1] - b[1]).slice(0, 8);
@@ -1185,7 +1200,7 @@
     await waitFor(() => COUNTRIES.length && mapReady, 30000);  // Stationsdaten und Karte müssen da sein
     if (mapReady) map.easeTo({ center: [lo, la], zoom: 15 });
     await Promise.all(LAZY.filter((c) => { const [w, so, e, no] = c.bbox; return la >= so && la <= no && lo >= w && lo <= e; }).map((c) => loadLazy(c).catch(() => {})));
-    if (inAT(la, lo)) await atFetch(Math.round(la * 100) / 100, Math.round(lo * 100) / 100);
+    if (inAT(la, lo)) await atFetch(la, lo);
     const s = nearestSite(la, lo, 0.3);
     if (s) { toast(L('Gefunden: ', 'Found: ') + (s.name || s.op), 3000); openForRating(s); }
     else toast(L('An diesem Ort ist kein Schnelllader bekannt.', 'No known fast charger at this place.'), 5000);
@@ -1301,7 +1316,7 @@
       (st.ungeeignet ? '<span class="ungeeignet">' + st.ungeeignet + L('× ungeeignet', '× unsuitable') + '</span>' : '') + '</div>';
     const notes = backend === 'demo'
       ? (s.mine && s.mine.note ? [{ status: s.mine.status, note: s.mine.note, updated_at: s.mine.t, is_mine: true }] : [])
-      : (notesCache.get(s.statKey || s.key) || []).filter((r) => r.note);
+      : (notesCache.get(s.key) || []).filter((r) => r.note);
     return tally + (notes.length ? '<ul class="notes">' + notes.slice(0, 10).map((r) =>
       '<li>' + esc(r.note) + '<small>' + esc(STATUS_TXT[r.status] || '') + ' · ' + fmtDate(r.updated_at) + (r.is_mine ? L(' · deine Bewertung', ' · your rating') : '') + '</small></li>').join('') + '</ul>' : '') +
       (st.last ? '<div class="note" style="margin-top:6px">' + L('Zuletzt bewertet am ', 'Last rated on ') + fmtDate(st.last) + '.</div>' : '');

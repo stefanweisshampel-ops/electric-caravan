@@ -418,7 +418,9 @@ class MainActivity : ComponentActivity() {
 
     /** Knopf „Aktualisieren“ im Widget: Standort holen, Liste neu berechnen, danach zurück zum Startbildschirm. */
     private fun startWidgetRefreshIfAsked(intent: Intent?) {
-        when (intent?.action) {
+        // MainActivity ist exportiert, jede App kann ihr diese Aktionen schicken. Der Eingang des Widgets ist es nicht.
+        if (intent?.component?.className != NearbyWidget.ENTRY) return
+        when (intent.action) {
             NearbyWidget.ACTION_REFRESH -> startWidgetRefresh(false)
             // Aus der Liste der letzten Apps geöffnet: nicht ungefragt noch einmal losfahren.
             NearbyWidget.ACTION_DRIVE -> if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) startWidgetRefresh(true)

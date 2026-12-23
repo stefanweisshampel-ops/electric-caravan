@@ -52,17 +52,24 @@ jobs:
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
           MAX_UP: '1.5'
+          EINGABE: ${{ github.event.inputs.laender }}   # nur über env, nie direkt ins Skript einsetzen
         run: |
+          # Eingabe prüfen, bevor irgendetwas geladen wird: nur Kürzel aus LAENDER, durch Leerzeichen getrennt
+          L="${EINGABE:-$LAENDER}"
+          if ! [[ "$L" =~ ^[A-Z]{2}(\ [A-Z]{2})*$ ]]; then echo "::error::Ländereingabe ungültig. Erlaubt sind Kürzel mit Leerzeichen dazwischen, z. B. PL CZ"; exit 1; fi
+          for CC in $L; do
+            case " $LAENDER " in *" $CC "*) ;; *) echo "::error::Unbekanntes Land: $CC"; exit 1;; esac
+          done
           git config user.name "github-actions[bot]"   # auch für git pull --rebase nötig
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
           curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/admin1.txt" https://download.geonames.org/export/dump/admin1CodesASCII.txt
-          L="${{ github.event.inputs.laender }}"; [ -z "$L" ] && L="$LAENDER"
-          : > "$RUNNER_TEMP/bericht.md"; : > "$RUNNER_TEMP/fehler.md"
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
+          : > "$RUNNER_TEMP/bericht.md"; : > "$RUNNER_TEMP/fehler.md"; : > "$RUNNER_TEMP/hinweise.md"
           for CC in $L; do
             echo "::group::$CC"
             lc=$(echo "$CC" | tr A-Z a-z)
-            ok=1; OUTN=sites.json
+            ok=1; OUTN=sites.json; geprueft=0
             tools/overpass_osm.sh "$CC" "$RUNNER_TEMP/osm_$lc.json" 5 || ok=0
             if [ $ok = 1 ]; then
               curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/$CC.zip" "https://download.geonames.org/export/dump/$CC.zip" && unzip -o -q "$RUNNER_TEMP/$CC.zip" "$CC.txt" -d "$RUNNER_TEMP" || ok=0
@@ -73,23 +80,29 @@ jobs:
               # Länder aus amtlichen Registern (sites.json mit anderer Quelle): OSM nur als Ergänzung in osm.json
               OUTN=sites.json
               if [ -f "data/$CC/sites.json" ] && python3 -c "import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get('source') not in (None,'osm') else 1)" "data/$CC/sites.json"; then OUTN=osm.json; fi
-              (cd tools && OUT_NAME=$OUTN OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC") | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
+              (cd tools && OUT_NAME=$OUTN OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC" 2>&1 | python3 sauber.py) | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
             fi
-            if [ $ok = 1 ] && [ "$OUTN" = osm.json ]; then
-              echo "### $CC (Ergänzung zum Register)" >> "$RUNNER_TEMP/bericht.md"; grep -E "Standorte|Orte" "$RUNNER_TEMP/build_$CC.log" >> "$RUNNER_TEMP/bericht.md" || true
-            elif [ $ok = 1 ]; then
+            if [ $ok = 1 ]; then
               set +e
-              python3 tools/register_update.py "$RUNNER_TEMP/alt/$CC/sites.json" "data/$CC/sites.json" "$RUNNER_TEMP/r_$CC.md"
+              python3 tools/register_update.py "$RUNNER_TEMP/alt/$CC/$OUTN" "data/$CC/$OUTN" "$RUNNER_TEMP/r_$CC.md"
               code=$?
               set -e
-              echo "### $CC" >> "$RUNNER_TEMP/bericht.md"; grep -E "Standorte|Pkw ab|Orte" "$RUNNER_TEMP/build_$CC.log" >> "$RUNNER_TEMP/bericht.md" || true
+              T="### $CC"; [ "$OUTN" = osm.json ] && T="$T (Ergänzung zum Register)"
+              echo "$T" >> "$RUNNER_TEMP/bericht.md"; grep -E "Standorte|Pkw ab|Orte" "$RUNNER_TEMP/build_$CC.log" >> "$RUNNER_TEMP/bericht.md" || true
               cat "$RUNNER_TEMP/r_$CC.md" >> "$RUNNER_TEMP/bericht.md" 2>/dev/null || true
-              if [ "$code" = 2 ]; then
-                echo "- $CC: Prüfung abgebrochen, alter Stand bleibt" >> "$RUNNER_TEMP/fehler.md"
-                rm -rf "data/$CC"; [ -d "$RUNNER_TEMP/alt/$CC" ] && cp -r "$RUNNER_TEMP/alt/$CC" "data/$CC"
-              fi
+              case $code in
+                0) geprueft=1 ;;
+                3) geprueft=1   # übernommen, aber mit Hinweisen: zusätzlich ins Issue
+                   { echo "### $CC: übernommen, bitte prüfen"; cat "$RUNNER_TEMP/r_$CC.md"; echo; } >> "$RUNNER_TEMP/hinweise.md" ;;
+                1) ;;   # Datenstand unverändert: alter Stand bleibt
+                *) echo "- $CC: Prüfung abgebrochen, alter Stand bleibt" >> "$RUNNER_TEMP/fehler.md" ;;
+              esac
             else
               echo "- $CC: Daten nicht geladen oder Fehler beim Bauen" >> "$RUNNER_TEMP/fehler.md"
+            fi
+            if [ $geprueft = 0 ]; then   # nur geprüfte Daten veröffentlichen: sonst alles auf den letzten Commit zurück
+              git checkout -q -- "data/$CC" 2>/dev/null || true
+              git clean -fdq -- "data/$CC"
             fi
             # nach jedem Land sichern: ein späterer Abbruch (Zeitlimit) verwirft so nichts
             python3 tools/update_countries.py
@@ -108,6 +121,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -s "$RUNNER_TEMP/fehler.md" ] || exit 0
-          { cat "$RUNNER_TEMP/fehler.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
-          gh issue create --title "Europa (OSM): einzelne Länder nicht aktualisiert" --body-file "$RUNNER_TEMP/issue.md"
+          F="$RUNNER_TEMP/fehler.md"; H="$RUNNER_TEMP/hinweise.md"
+          [ -s "$F" ] || [ -s "$H" ] || exit 0
+          T="Europa (OSM): bitte prüfen"
+          [ -s "$F" ] && T="Europa (OSM): einzelne Länder nicht aktualisiert"
+          { cat "$F"; echo; cat "$H"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$T" --body-file "$RUNNER_TEMP/issue.md"

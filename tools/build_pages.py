@@ -138,8 +138,10 @@ def attach_stats(sites, stats):
                             bd, s = dd, t
         if not s:
             continue
-        st = s['st'] or {'ja': 0, 'rangieren': 0, 'eng': 0, 'nein': 0, 'ungeeignet': 0}
-        for k in ('ja', 'rangieren', 'eng', 'nein', 'ungeeignet'):
+        # Alle Schlüssel eines Standorts zusammenzählen, wie applyStats in app.js: Nach einer Koordinatenkorrektur
+        # liegen ältere Stimmen noch unter dem alten Schlüssel und zählen weiter.
+        st = s['st'] or dict.fromkeys(('ja', 'rangieren', 'eng', 'nein', 'ungeeignet'), 0)
+        for k in st:
             st[k] += int(r.get('n_' + k) or 0)
         s['st'] = st
 
@@ -240,8 +242,9 @@ LANGS = ('de', 'en')
 
 
 def ld_tag(x):
-    # "</" darf in einem <script> nicht vorkommen (Stationsnamen kommen aus fremden Daten)
-    return '<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+    # Kein "<" im <script>: Stationsnamen kommen aus fremden Daten, neben "</script>" stört auch "<!--<script>".
+    # In JSON steht "<" nur in Texten, \u003c bedeutet dort dasselbe.
+    return '<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
 
 
 def hreflang(de_path, en_path):

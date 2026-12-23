@@ -64,6 +64,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Eigener Eingang für „Fahrt starten“ und „Aktualisieren“ im Widget. Nicht exportiert: Andere Apps können ihn nicht
+             öffnen. MainActivity führt die beiden Aktionen nur aus, wenn sie hierüber kommen (startWidgetRefreshIfAsked). -->
+        <activity-alias
+            android:name=".WidgetEntry"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+
         <!-- Startbildschirm-Widget „Durchfahrt in der Nähe“ (Jetpack Glance). Die Daten kommen aus der
              letzten App-Nutzung oder aus dem Fahrt-Modus (DriveService). -->
         <receiver

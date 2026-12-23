@@ -39,6 +39,7 @@ Ab 11.0 gibt es noch keinen Namen: vorher hier und im Workflow ergänzen.
 ## Bisherige Versionen
 | Version | Datum | Inhalt |
 |---|---|---|
+| 2.5.4 | noch nicht veröffentlicht | „Fahrt starten“ und „Aktualisieren“ nur noch vom eigenen Widget auslösbar, nicht mehr von anderen Apps |
 | 2.5.3 | 21.12.2026 | Eigene Auswahl „Navigieren mit“, „Andere App …“ teilt nur Koordinaten, keine Navi-Apps unter „Station teilen“; Testmenü für Navi-Formate nur im Play-AAB |
 | 2.5.1 | 20.12.2026 | Knopf „Navi-App“ (geo:-Link mit Auswahl der Navi-Apps), Google-Maps-Link beim Teilen einer Station |
 | 2.5 | 18.12.2026 | R8 an (Google-Play-Vorgabe): Code verkleinert und verschleiert, Download unter 1 MB |

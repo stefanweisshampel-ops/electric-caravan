@@ -27,7 +27,9 @@ jobs:
       - run: pip install shapely
 
       - name: Daten laden
-        run: cd tools && python3 build_fi.py --fetch "$RUNNER_TEMP/fi"
+        run: |
+          set -o pipefail
+          cd tools && python3 build_fi.py --fetch "$RUNNER_TEMP/fi" 2>&1 | python3 sauber.py
 
       - name: Natural Earth (Autobahnen, Ländergrenzen) aus dem Cache
         id: ne
@@ -44,9 +46,10 @@ jobs:
 
       - name: Daten bauen
         run: |
+          set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
           # Vergleich nur mit einem früheren Fintraffic-Stand (der Umstieg von OpenStreetMap ist ein Erstlauf)
           if [ -f data/FI/sites.json ] && python3 -c "import json,sys;sys.exit(0 if json.load(open('data/FI/sites.json')).get('source')=='fintraffic' else 1)"; then cp data/FI/sites.json "$RUNNER_TEMP/alt.json"; fi
-          cd tools && python3 build_fi.py "$RUNNER_TEMP/fi" | tee "$RUNNER_TEMP/build.log"
+          cd tools && python3 build_fi.py "$RUNNER_TEMP/fi" 2>&1 | python3 sauber.py | tee "$RUNNER_TEMP/build.log"
           cat "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prüfen
