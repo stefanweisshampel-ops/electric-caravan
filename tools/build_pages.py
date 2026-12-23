@@ -138,12 +138,12 @@ def attach_stats(sites, stats):
                             bd, s = dd, t
         if not s:
             continue
-        # Je Standort zählt nur ein Schlüssel (der eigene, sonst der mit den meisten Bewertungen), wie applyStats in app.js.
-        # Sonst könnte ein Konto mit leicht verschobenen Koordinaten mehrfach abstimmen.
-        st = {k: int(r.get('n_' + k) or 0) for k in ('ja', 'rangieren', 'eng', 'nein', 'ungeeignet')}
-        if s['st'] and r.get('site_key') != s['key'] and (s.get('stKey') == s['key'] or sum(st.values()) <= sum(s['st'].values())):
-            continue
-        s['st'], s['stKey'] = st, r.get('site_key')
+        # Alle Schlüssel eines Standorts zusammenzählen, wie applyStats in app.js: Nach einer Koordinatenkorrektur
+        # liegen ältere Stimmen noch unter dem alten Schlüssel und zählen weiter.
+        st = s['st'] or dict.fromkeys(('ja', 'rangieren', 'eng', 'nein', 'ungeeignet'), 0)
+        for k in st:
+            st[k] += int(r.get('n_' + k) or 0)
+        s['st'] = st
 
 
 def status_of(s):

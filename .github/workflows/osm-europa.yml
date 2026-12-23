@@ -65,7 +65,7 @@ jobs:
           UA="gespann-lader.de/1.0 (info@gespann-lader.de)"
           curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/admin1.txt" https://download.geonames.org/export/dump/admin1CodesASCII.txt
           set -o pipefail   # sonst verdeckt „| tee“ einen Fehler beim Bauen
-          : > "$RUNNER_TEMP/bericht.md"; : > "$RUNNER_TEMP/fehler.md"
+          : > "$RUNNER_TEMP/bericht.md"; : > "$RUNNER_TEMP/fehler.md"; : > "$RUNNER_TEMP/hinweise.md"
           for CC in $L; do
             echo "::group::$CC"
             lc=$(echo "$CC" | tr A-Z a-z)
@@ -91,7 +91,9 @@ jobs:
               echo "$T" >> "$RUNNER_TEMP/bericht.md"; grep -E "Standorte|Pkw ab|Orte" "$RUNNER_TEMP/build_$CC.log" >> "$RUNNER_TEMP/bericht.md" || true
               cat "$RUNNER_TEMP/r_$CC.md" >> "$RUNNER_TEMP/bericht.md" 2>/dev/null || true
               case $code in
-                0|3) geprueft=1 ;;
+                0) geprueft=1 ;;
+                3) geprueft=1   # übernommen, aber mit Hinweisen: zusätzlich ins Issue
+                   { echo "### $CC: übernommen, bitte prüfen"; cat "$RUNNER_TEMP/r_$CC.md"; echo; } >> "$RUNNER_TEMP/hinweise.md" ;;
                 1) ;;   # Datenstand unverändert: alter Stand bleibt
                 *) echo "- $CC: Prüfung abgebrochen, alter Stand bleibt" >> "$RUNNER_TEMP/fehler.md" ;;
               esac
@@ -119,6 +121,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -s "$RUNNER_TEMP/fehler.md" ] || exit 0
-          { cat "$RUNNER_TEMP/fehler.md"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
-          gh issue create --title "Europa (OSM): einzelne Länder nicht aktualisiert" --body-file "$RUNNER_TEMP/issue.md"
+          F="$RUNNER_TEMP/fehler.md"; H="$RUNNER_TEMP/hinweise.md"
+          [ -s "$F" ] || [ -s "$H" ] || exit 0
+          T="Europa (OSM): bitte prüfen"
+          [ -s "$F" ] && T="Europa (OSM): einzelne Länder nicht aktualisiert"
+          { cat "$F"; echo; cat "$H"; echo; echo "Lauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } > "$RUNNER_TEMP/issue.md"
+          gh issue create --title "$T" --body-file "$RUNNER_TEMP/issue.md"
