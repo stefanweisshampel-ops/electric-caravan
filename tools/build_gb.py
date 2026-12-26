@@ -7,14 +7,15 @@ Quelle:  Public Charge Point Regulations 2023 (PCPR), reg. 10: Jeder Betreiber �
          github.com/osholt/tailendcharlie (docs/ev-charging-open-data-feeds.md),
          github.com/JamieNathaniel97/ev-charging-prices (feeds/registry.toml).
          Feeds ohne Schlüssel: ChargePlace Scotland, Evolt, PoGo, GeniePoint, Monta.
-         Feeds mit Zugangsdaten (GitHub-Secrets, siehe FEEDS): Osprey (OSPREY_USER, OSPREY_PASS) sowie über Eco-Movement
+         Feeds mit Zugangsdaten (GitHub-Secrets, siehe FEEDS): Osprey (OSPREY_USER, OSPREY_PASS), GRIDSERVE
+         (GRIDSERVE_KEY, höchstens ein Abruf je 30 s) sowie über Eco-Movement
          (open-chargepoints.com, ein Token je Betreiber) BP Pulse (BPPULSE_TOKEN), Shell Recharge, IONITY, Allego, Blink,
          EVYVE, Source EV, ChargePoint (KEY_<ID>). Fehlt ein Secret, wird der Betreiber übersprungen.
          Grenze laut Eco-Movement: 30 Abrufe je Stunde und Endpunkt, höchstens 1000 Einträge je Seite.
          Nicht aufgenommen, weil dort nur langsam (AC) geladen wird: char.gy (Laternen-Lader), Urban Fox (Straßenrand),
-         ubitricity. Arnold Clark (Fuuse) ist ohne bekannten Pfad. GRIDSERVE, InstaVolt, Fastned folgen später:
+         ubitricity. Arnold Clark (Fuuse) ist ohne bekannten Pfad. InstaVolt, Fastned folgen später:
          dafür genügt ein Eintrag in FEEDS (und die Secrets in .github/workflows/gb.yml).
-Rückfall: Alle übrigen Betreiber (u. a. Tesla, InstaVolt, GRIDSERVE) kommen aus OpenStreetMap (data/GB/osm.json,
+Rückfall: Alle übrigen Betreiber (u. a. Tesla, InstaVolt) kommen aus OpenStreetMap (data/GB/osm.json,
          monatlich vom Europa-Workflow). Ein OSM-Standort fällt nur weg, wenn ein Feed-Standort desselben Betreibers
          in der Nähe liegt: An britischen Raststätten stehen oft mehrere Betreiber nebeneinander.
 Preise:  Ad-hoc-Energiepreis aus den OCPI-Tarifen (GBP ohne MwSt.), 20 % MwSt. aufgeschlagen, in EUR umgerechnet mit dem
@@ -37,18 +38,19 @@ ECO = 'https://open-chargepoints.com/api/ocpi/cpo/2.2.1/'
 #   name     Betreibername auf der Karte
 #   loc      URL der Standorte
 #   tar      URL der Tarife; '' = keine; COMBINED = stehen in derselben Antwort wie die Standorte
-#   auth     'none', 'basic' (secrets = Benutzer, Passwort) oder 'bearer' (secrets = Token)
+#   auth     'none', 'basic' (secrets = Benutzer, Passwort), 'bearer' (secrets = Token) oder 'key' (secrets = Schlüssel)
+#   header   Name der Kopfzeile bei auth 'key'
 #   secrets  Namen der Umgebungsvariablen (GitHub-Secrets); fehlt eine, wird die Quelle übersprungen
 #   paging   'none', 'offset' (offset/limit), 'link' (OCPI-Link-Header) oder 'cursor' (Monta)
-#   size     Einträge je Seite;  pause = Sekunden zwischen zwei Seiten
+#   size     Einträge je Seite;  pause = Sekunden zwischen zwei Abrufen (Seiten, Standorte und Tarife)
 #   match    Regex für Schreibweisen des Betreibers (Feeds und OSM), damit OSM-Standorte nicht doppelt erscheinen
 COMBINED = 'combined'
 
 
-def feed(name, loc, tar='', auth='none', secrets=(), paging='none', size=0, pause=1.0, match=''):
-    assert len(secrets) == {'none': 0, 'basic': 2, 'bearer': 1}[auth], name
+def feed(name, loc, tar='', auth='none', secrets=(), paging='none', size=0, pause=1.0, match='', header='Authorization'):
+    assert len(secrets) == {'none': 0, 'basic': 2, 'bearer': 1, 'key': 1}[auth], name
     return {'name': name, 'loc': loc, 'tar': tar, 'auth': auth, 'secrets': secrets, 'paging': paging, 'size': size,
-            'pause': pause, 'match': re.compile(match, re.I) if match else None}
+            'pause': pause, 'header': header, 'match': re.compile(match, re.I) if match else None}
 
 
 def smart(name, no, match):
@@ -69,6 +71,9 @@ FEEDS = {
     'monta': feed('Monta', 'https://public-api.monta.com/api/v1/open-data/locations', paging='cursor', size=500),
     'osprey': feed('Osprey', 'https://apigw.ospreycharging.co.uk/portal/backend/opendata/ocpi221', COMBINED,
                    'basic', ('OSPREY_USER', 'OSPREY_PASS'), match=r'\bosprey'),
+    'gridserve': feed('GRIDSERVE', 'https://api.gridserve.com/ocpi/v1/locations', 'https://api.gridserve.com/ocpi/v1/tariffs',
+                      'key', ('GRIDSERVE_KEY',), pause=31.0, match=r'gridserve|electric highway|ecotricity',
+                      header='ec-subscription-key'),
     'bppulse': eco('BP Pulse', 'BPPULSE_TOKEN', r'\bbp\b|bp ?pulse|^pulse$|chargemaster|polar'),
     'shell': eco('Shell Recharge', 'KEY_SHELL', r'shell'),
     'ionity': eco('IONITY', 'KEY_IONITY', r'ionity'),
@@ -94,25 +99,27 @@ PAY_CAPS = {'CREDIT_CARD_PAYABLE', 'DEBIT_CARD_PAYABLE', 'CONTACTLESS_CARD_SUPPO
 # ---------------------------------------------------------------- Abruf
 
 def auth_header(f):
-    """Wert der Kopfzeile Authorization; '' = ohne Anmeldung, None = Zugangsdaten fehlen."""
+    """Kopfzeile (Name, Wert) mit den Zugangsdaten; () = ohne Anmeldung, None = Zugangsdaten fehlen."""
     v = [os.environ.get(n, '').strip() for n in f['secrets']]
     if not all(v):
         return None
     if f['auth'] == 'basic':
-        return 'Basic ' + base64.b64encode(':'.join(v).encode('utf-8')).decode('ascii')
-    return 'Bearer ' + v[0] if f['auth'] == 'bearer' else ''
+        return f['header'], 'Basic ' + base64.b64encode(':'.join(v).encode('utf-8')).decode('ascii')
+    if f['auth'] == 'none':
+        return ()
+    return f['header'], 'Bearer ' + v[0] if f['auth'] == 'bearer' else v[0]
 
 
 def host(url):
     return urllib.parse.urlsplit(url).netloc
 
 
-def get(url, auth='', end=None):
+def get(url, auth=(), end=None):
     """JSON und Kopfzeilen einer Seite; end = Zeitpunkt (time.monotonic), ab dem aufgegeben wird."""
     end = end or time.monotonic() + BUDGET
     req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json', 'Accept-Encoding': 'gzip'})
     if auth:
-        req.add_unredirected_header('Authorization', auth)   # bei Umleitungen nicht an andere Server weitergeben
+        req.add_unredirected_header(*auth)   # bei Umleitungen nicht an andere Server weitergeben
     for attempt in range(4):
         left = end - time.monotonic()
         if left <= 0:
@@ -159,7 +166,7 @@ def items(d, kind='loc'):
     return items(low['data'], kind) if isinstance(low.get('data'), (list, dict)) else []
 
 
-def fetch_all(url, paging, size, pause, auth='', kind='loc'):
+def fetch_all(url, paging, size, pause, auth=(), kind='loc'):
     out, page, after, nxt = [], 0, None, None
     t0 = time.monotonic()
     while page < MAX_PAGES:
@@ -276,7 +283,10 @@ def fetch_feed(d, fid, f):
         locs, tars = load_combined(f, auth)
     else:
         locs = load_feed(fid, f, 'loc', auth)
-        tars = load_feed(fid, f, 'tar', auth) if locs and f['tar'] else None
+        tars = None
+        if locs and f['tar']:
+            time.sleep(f['pause'])
+            tars = load_feed(fid, f, 'tar', auth)
     if not locs:
         return 0
     json.dump(locs, open(os.path.join(d, fid + '.loc.json'), 'w', encoding='utf-8'))
@@ -447,7 +457,9 @@ for fid, f in FEEDS.items():
             continue
         op = operator(loc, fname)
         name = re.sub(r'\s+\d{1,2}-[A-Z]$', '', clean(loc.get('name')))   # Monta: „Waterside Inn 01-A“ = Säule 01-A
-        if re.search(r'restricted access|private|staff only|residents only', op + ' ' + name, re.I):
+        name = re.sub(r'^(EH|HU|EF) - ', '', name)   # GRIDSERVE: interne Kürzel vor dem Namen
+        # „Patrons“ (GRIDSERVE) = nur für Gäste, eigener Tarif
+        if re.search(r'restricted access|private|staff only|residents only|\bpatrons\b', op + ' ' + name, re.I):
             continue
         n_dc += 1
         if name.lower() in (op.lower(), clean(loc.get('address')).lower()) or re.fullmatch(r'(charger|evse|cp)?\s*[\d\s_#-]*', name, re.I):
