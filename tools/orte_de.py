@@ -13,6 +13,7 @@ TSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'geonames-de.tsv'
 LAND = {'01': 'BW', '02': 'BY', '03': 'HB', '04': 'HH', '05': 'HE', '06': 'NI', '07': 'NW', '08': 'RP', '09': 'SL', '10': 'SH',
         '11': 'BB', '12': 'MV', '13': 'SN', '14': 'ST', '15': 'TH', '16': 'BE'}
 # Orte und Ortsteile; nicht dabei: Einzelhöfe (PPLL, PPLF), Wüstungen und zerstörte Orte (PPLQ, PPLH, PPLW)
+MIN_ZEILEN = 70000  # geonames-de.tsv hat rund 77.000 Orte
 ARTEN = {'PPL', 'PPLC', 'PPLA', 'PPLA2', 'PPLA3', 'PPLA4', 'PPLA5', 'PPLX', 'PPLS'}
 
 
@@ -23,6 +24,12 @@ def km(a, b, c, d):
 def schluessel(name):  # „Halle (Saale)“ = „Halle“, „Schwedt /Oder“ = „Schwedt/Oder“, „Giessen“ = „Gießen“
     s = re.sub(r'\(.*?\)|^(universitäts- und )?hansestadt ', ' ', name.casefold())
     return ' '.join(re.findall(r'\w+', s))
+
+
+def richtung(von, ort):  # „7 km nördlich von“ – von: der größere Ort, ort: der beschriftete
+    dy, dx = (ort[2] - von[2]) * 110.57, (ort[3] - von[3]) * 111.32 * math.cos(math.radians(von[2]))
+    wohin = ('nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich')
+    return f'{max(1, round(math.hypot(dy, dx)))} km {wohin[round(math.degrees(math.atan2(dx, dy)) / 45) % 8]} von'
 
 
 def kompakt(quelle):
@@ -61,7 +68,10 @@ def ergaenze(register):
     lang = collections.defaultdict(list)
     for land, l in da.items():
         for s, p in l: lang[(s.split(' ')[0], land)].append((s, p))
-    for z in open(TSV, encoding='utf-8'):
+    zeilen = open(TSV, encoding='utf-8').readlines()
+    # Bricht den Register-Lauf ab, bevor er ein Verzeichnis ohne die Dörfer veröffentlicht
+    if len(zeilen) < MIN_ZEILEN: raise ValueError(f'{TSV} unvollständig: {len(zeilen)} statt mindestens {MIN_ZEILEN} Orte')
+    for z in zeilen:
         name, land, kreis, la, lo, w = z.rstrip('\n').split('\t')
         la, lo, w = float(la), float(lo), int(w)
         s = schluessel(name)
@@ -80,10 +90,21 @@ def ergaenze(register):
     gross = collections.defaultdict(list)
     for p in register + neu:
         if p[4] >= 10: gross[(int(p[2] * 4), int(p[3] * 4))].append(p)
+    bezug = []
     for p, text in [(p, p[1]) for p in neu if gleich[(p[0], p[1])] > 1]:
         y, x = int(p[2] * 4), int(p[3] * 4)
         nah = [g for dy in (-1, 0, 1) for dx in (-1, 0, 1) for g in gross[(y + dy, x + dx)] if g[0] != p[0]]
-        if nah: p[1] = text + ' · bei ' + min(nah, key=lambda g: km(p[2], p[3], g[2], g[3]))[0]
+        if nah:
+            g = min(nah, key=lambda g: km(p[2], p[3], g[2], g[3]))
+            p[1] = text + ' · bei ' + g[0]
+            bezug.append((p, text, g))
+    # Zwei gleichnamige Dörfer beim selben größeren Ort: Entfernung und Richtung, notfalls die Koordinaten
+    gleich = collections.Counter((p[0], p[1]) for p in register + neu)
+    for p, text, g in [b for b in bezug if gleich[(b[0][0], b[0][1])] > 1]:
+        p[1] = f'{text} · {richtung(g, p)} {g[0]}'
+    gleich = collections.Counter((p[0], p[1]) for p in register + neu)
+    for p in [p for p in neu if gleich[(p[0], p[1])] > 1]:
+        p[1] += f' · {p[2]:.3f}/{p[3]:.3f}'
     return sorted(register + neu, key=lambda p: -p[4])
 
 

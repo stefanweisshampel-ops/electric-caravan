@@ -35,6 +35,12 @@ test('Mehrfache Namen: der Landkreis unterscheidet sie und lässt sich mittippen
   assert.equal(new Set(beschriftet).size, beschriftet.length);
 });
 
+test('Kein Name steht zweimal mit derselben Beschriftung da', () => {
+  const zahl = new Map();
+  for (const p of orte) zahl.set(p[0] + ' · ' + p[1], (zahl.get(p[0] + ' · ' + p[1]) || 0) + 1);
+  assert.deepEqual([...zahl].filter(([, n]) => n > 1).map(([k]) => k), []);
+});
+
 test('Verzeichnis ist vollständig: Register und GeoNames', () => {
   assert.ok(orte.length > 70000, String(orte.length));
   assert.deepEqual(orte.filter((p) => !(p[0] && p[2] > 47 && p[2] < 55.2 && p[3] > 5.7 && p[3] < 15.2)), []);
