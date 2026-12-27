@@ -22,7 +22,7 @@ function kandidaten(stationen, strecke, e) {
     if (!st) return;
     const richtung = fahrtrichtung(s, st, strecke);
     if (richtung === 'gegen' || richtung === 'fremd') return;
-    const k = { s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), unklar: richtung === 'unklar' };
+    const k = { s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), richtung, unklar: richtung === 'unklar' };
     (k.unklar ? unklar : sicher).push(k);
   });
   const nachStrecke = (a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1);
@@ -107,6 +107,7 @@ function stationsAusgabe(k, e) {
     statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s),
     preisAb: bestPrice(s, e.tarife),
     km: r1(k.km), abstandRouteKm: r1(k.abstand), abstandAutobahnKm: s.mw == null ? null : s.mw,
+    fahrtrichtung: k.richtung, // 'beide' (Autohof, Gewerbegebiet), 'eigene' (Raststätte auf der eigenen Seite) oder 'unklar'
     hinweise: stationsHinweise(k),
   };
 }

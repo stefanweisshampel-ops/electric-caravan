@@ -61,16 +61,21 @@ Umweg = Luftlinie × 1,3, für Hin- und Rückweg je einmal beim Verbrauch.
 2. **Name:** „Ost“ gehört zur Fahrt nach Norden, „Nord“ zur Fahrt nach Westen.
 
 Passen beide: nehmen. Sprechen beide für die Gegenseite, oder die Lage allein, wenn der Name nichts sagt: ausschließen.
-Widerspruch: nie als Stopp, höchstens als Alternative mit „Fahrtrichtung prüfen“. Autohöfe gelten für beide Richtungen.
+Widerspruch: nie als Stopp, höchstens als Alternative mit „Fahrtrichtung prüfen“.
 Raststätten mehr als 1,5 km neben der Route gehören zu einer anderen Autobahn und fallen weg.
 
-Ohne Wort wie „Raststätte“ im Text und näher als 200 m an der Autobahn: Ein Ort mit Himmelsrichtung ohne Straße („Großenmoor Ost“)
-zählt als Raststätte. In Deutschland ist eine Straße mit Hausnummer eine normale Station, aus beiden Richtungen erreichbar.
-Im Ausland trägt diese Regel nicht („Restoroute 3“), dort bleibt so eine Station auf der falschen Seite „unklar“.
+**Autohöfe und Gewerbegebiete gelten immer als von beiden Seiten erreichbar** (`fahrtrichtung: "beide"`) und werden als Stopp
+geplant, auch wenn sie auf der anderen Seite der Autobahn liegen. Bewertung, Leistung, Preis und Entfernung zählen weiter.
+Erkannt werden sie an Wörtern (Autohof, Rastpark, Gewerbepark, Anschlussstelle …) oder an einer Straßenadresse, auch im Ausland.
+
+Ausnahme näher als 200 m an der Autobahn: Heißt die Station wie eine Raststätte („Großenmoor Ost“, „Brokenlande Ost“) oder ist die
+Adresse die Autobahn selbst („Autobahn A7“, „Rijksweg A59“, „Restoroute 3“), entscheiden Lage und Name. Fehlt die Adresse ganz
+(oft in Dänemark, Italien, Portugal), ist sie auf der falschen Seite „unklar“. In Deutschland betrifft das alles zusammen 15 von
+668 Stationen, die ohne Wort wie „Raststätte“ so nah an einer Autobahn liegen (ab 50 kW).
 
 Geprüft an Hamburg–Würzburg (A1/A7, gespeichert am 27.12.2026): 14 Standorte auf der eigenen und 16 auf der Gegenseite, alle richtig.
-Bekannte Grenzen: Im Zweifel fehlt eher eine passende Raststätte. Eine Raststätte mit Straße und Hausnummer, aber ohne jeden
-Hinweis im Text, würde trotzdem als normale Station gelten.
+Bekannte Grenze: Eine Raststätte mit normaler Straßenadresse, aber ohne jeden Hinweis im Text, gilt als von beiden Seiten erreichbar
+(gefunden: Różyniec in Polen).
 Später genauer: Raststättenflächen aus OpenStreetMap.
 
 ## Routendienst, Schlüssel, Limit

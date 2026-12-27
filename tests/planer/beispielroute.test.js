@@ -47,5 +47,5 @@ test('Hamburg–Würzburg: normale Stationen links der Autobahn bleiben planbar'
   const { route, stationen } = lade(), strecke = new Strecke(route);
   const links = stationen.filter((s) => /^(Behringer Straße 63, 29646|Dr\.-Reimer-Straße 2, 34323|Kokenhorststr)/.test(s.addr));
   assert.ok(links.length > 0);
-  links.forEach((s) => assert.equal(fahrtrichtung(s, strecke.naechste(s.lat, s.lon, 3), strecke), 'frei', s.addr));
+  links.forEach((s) => assert.equal(fahrtrichtung(s, strecke.naechste(s.lat, s.lon, 3), strecke), 'beide', s.addr));
 });
