@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
             callback.invoke(origin, result.values.any { it }, false)
         }
 
+    /** Route Stopp für Stopp: auch ohne Erlaubnis geht es zum ersten Halt, dann eben ohne Benachrichtigung. */
+    private val askNotifyForRoute =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { RouteSteps.go(this) }
+
     // ---------- Widget „Durchfahrt in der Nähe“: Zustand ----------
     /** true, solange der „Aktualisieren“-Knopf des Widgets abgearbeitet wird (danach zurück zum Startbildschirm). */
     private var widgetRefresh = false
@@ -178,7 +182,8 @@ class MainActivity : ComponentActivity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             // Kennung für die Website, z. B. für passende Hinweistexte in der App
-            userAgentString = "$userAgentString GespannLaderApp/${versionName()}"
+            userAgentString = "$userAgentString GespannLaderApp/${versionName()}" +
+                (if (BuildConfig.PRO) " GespannLaderPro/1" else "")   // schaltet auf der Website die Routenplanung frei
         }
 
         web.webViewClient = object : WebViewClient() {
@@ -296,6 +301,15 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (e: Exception) { null }
             else -> Intent(Intent.ACTION_VIEW, uri)
+        }
+        // „Ganze Route navigieren“ der Routenplanung: Navi-App wählen lassen statt gleich Google Maps zu öffnen
+        NavLinks.parseRoute(uri.toString())?.let { route ->
+            NavPicker.showRoute(this, route) { app, send ->
+                RouteSteps.prepare(this, route.link, app, send)
+                if (RouteSteps.needsPermission(this)) askNotifyForRoute.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else RouteSteps.go(this)
+            }
+            return
         }
         try {
             // geo: („Navigieren“ in der Stationsansicht): immer die Auswahl zeigen, auch wenn Google Maps Standard ist
@@ -697,6 +711,8 @@ class MainActivity : ComponentActivity() {
         val (file, type) = when (uri.path) {
             "/app.js" -> "app.js" to "text/javascript"
             "/style.css" -> "style.css" to "text/css"
+            "/pro.js" -> "pro.js" to "text/javascript"
+            "/pro.css" -> "pro.css" to "text/css"
             "/", "/index.html" -> "index.html" to "text/html"
             else -> return null
         }

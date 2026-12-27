@@ -26,6 +26,10 @@ on:
         description: 'Testmenü für Navi-Formate ins AAB einbauen (nur für den geschlossenen Test, nie für die Produktion)'
         type: boolean
         default: false
+      pro:
+        description: 'Routenplanung (Pro) ins AAB für Google Play einbauen (die APK auf GitHub hat sie nie)'
+        type: boolean
+        default: false
       play_hinweise:
         description: 'Versionshinweise für Google Play (Deutsch, max. 500 Zeichen): lädt die AAB in den Alpha-Test. Leer = nur GitHub'
         required: false
@@ -81,12 +85,13 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: ${{ github.event.inputs.version || '0.0-probe' }}
           TESTMENUE: ${{ github.event.inputs.testmenue || 'false' }}
+          MIT_PRO: ${{ github.event.inputs.pro || 'false' }}
         run: |
           chmod +x android/gradlew
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            # Zwei Läufe: Das Testmenü kommt höchstens ins AAB (Play Store), nie in die APK (GitHub).
-            TEST_MENU=false ./android/gradlew -p android assembleRelease --no-daemon
-            TEST_MENU="$TESTMENUE" ./android/gradlew -p android bundleRelease --no-daemon
+            # Zwei Läufe: Testmenü und Routenplanung (Pro) kommen höchstens ins AAB (Play Store), nie in die APK (GitHub).
+            TEST_MENU=false PRO=false ./android/gradlew -p android assembleRelease --no-daemon
+            TEST_MENU="$TESTMENUE" PRO="$MIT_PRO" ./android/gradlew -p android bundleRelease --no-daemon
           else
             ./android/gradlew -p android assembleRelease bundleRelease assembleDebug --no-daemon
           fi
@@ -117,7 +122,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ github.event.inputs.version }}
+          MIT_PRO: ${{ github.event.inputs.pro || 'false' }}
         run: |
+          NOTES="Android-App für gespann-lader.de. Herunterladen, öffnen, Installation aus dieser Quelle erlauben. Automatische Updates: In der App Obtainium dieses GitHub-Repo hinzufügen."
+          [ "$MIT_PRO" = "true" ] && NOTES="$NOTES"$'\n\n'"Die Routenplanung (Pro) gibt es nur in der Version aus Google Play. Diese APK enthält sie nicht, alles andere ist gleich."
           cp android/app/build/outputs/apk/release/app-release.apk "gespann-lader-$V.apk"
           # Ganz neue Versionen (3.0, 4.0, …) bekommen einen Namen aus der Gespann-Welt, z. B. „Gespann-Lader 3.0 „Deichsel““.
           # Zwischenversionen (3.1, 3.2, …) und Versionen ohne Eintrag hier bleiben ohne Namen.
@@ -138,7 +146,7 @@ jobs:
           fi
           gh release create "app-v$V" "gespann-lader-$V.apk" \
             --title "$TITLE" \
-            --notes "Android-App für gespann-lader.de. Herunterladen, öffnen, Installation aus dieser Quelle erlauben. Automatische Updates: In der App Obtainium dieses GitHub-Repo hinzufügen."
+            --notes "$NOTES"
 
   # Eigener Job: Nur hier gibt es den Google-Schlüssel, und „Re-run failed jobs“ lädt dieselbe AAB noch einmal hoch,
   # ohne neu zu bauen oder ein zweites GitHub-Release anzulegen.

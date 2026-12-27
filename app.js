@@ -119,6 +119,7 @@
   const AS = new Set();
   let map = null, mapReady = false, hasGlyphs = true;
   let route = null, detail = null, pending = null, saving = false;
+  let pro = null;  // Routenplanung (pro.js), nur in der App mit eigener Kennung, siehe startPro
   // backend
   let backend = 'demo', sb = null, user = null;
   let ratedSites = new Set();   // sites with community stats
@@ -758,6 +759,7 @@
       (list || []).forEach((p) => places.push([p[0], p[1], p[2], p[3], p[4], cc]));
       places.sort((a, b) => b[4] - a[4]);
       if (q.value) renderSugg();
+      if (pro) pro.orte();
     };
     COUNTRIES.filter((c) => !placesIn.has(c.code)).forEach((c) => fetchJson(c.file.replace('sites.json', 'orte.json') + V).then((d) => add(c.code, d), () => {}));
     if (AT_KEY) fetchJson('data/AT/orte.json' + V).then((d) => add('AT', d && d.orte), () => {});
@@ -1035,6 +1037,7 @@
   function renderList() {
     if (nearPick) return renderNearPick();
     if (route) return renderRoute();
+    if (pro && pro.zeige()) return;
     const head = $('#sheethead'), body = $('#body');
     if (!mapReady) { head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2>'; body.innerHTML = '<div class="empty">' + L('Karte wird geladen …', 'Loading map …') + '</div>'; return; }
     const z = map.getZoom(), b = map.getBounds(), c = map.getCenter();
@@ -1125,6 +1128,7 @@
     bindRows();
   }
   function startRoute(a) {
+    if (pro) pro.zu();
     route = { a, dir: store('gl-dir-' + a) || 1 };
     detail = null;
     if (mapReady) {
@@ -1376,7 +1380,7 @@
     const head = $('#sheethead'), body = $('#body');
     const keepScroll = body.dataset.site === String(s.i) ? body.scrollTop : 0;
     const noteDraft = $('#note') && body.dataset.site === String(s.i) ? $('#note').value : null;
-    head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + L('-Liste', ' list') : L('Liste', 'List')) + '</button>';
+    head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + L('-Liste', ' list') : pro && pro.offen() ? L('Route', 'Route') : L('Liste', 'List')) + '</button>';
     $('#back').addEventListener('click', closeDetail);
     setTimeout(() => {
       const b1 = $('#share'), b2 = $('#sharecopy');
@@ -1450,6 +1454,7 @@
 
   // ---------- account ----------
   function renderAcct() {
+    if (pro) pro.konto();
     const el = $('#acct'); if (!el) return;
     $('#ibadge').style.display = (backend === 'supabase' && user) ? 'block' : 'none';
     if (backend === 'demo') {
@@ -1485,6 +1490,16 @@
     }
     return top.concat(genau, vorn, zusatz.filter((p) => p[6] === erstes), zusatz.filter((p) => p[6] !== erstes), drin);
   }
+  // Stationen nach Betreiber, Name oder Adresse (ab 3 Zeichen, alle Suchwörter müssen passen)
+  function findStations(nv) {
+    // „Straße“ und „Str.“ gleich behandeln (das Register kürzt meist ab); ein angefangenes „Stra…“ zählt schon als „Str“
+    const words = streetNorm(nv).split(/\s+/).filter(Boolean).map((w) => w.replace(/str(a|as|ass)?$/, 'str')), hits = [];
+    for (const s of sites) {
+      const t = s.findText || (s.findText = streetNorm(norm(s.op + ' ' + s.name + ' ' + s.addr)));
+      if (words.every((w) => t.includes(w))) { hits.push(s); if (hits.length >= 40) break; }
+    }
+    return hits.sort((a, b) => (statusOf(b) ? 1 : 0) - (statusOf(a) ? 1 : 0) || b.kw - a.kw);
+  }
   function renderSugg() {
     const v = q.value.trim();
     $('#qclear').style.display = v ? 'block' : 'none';
@@ -1501,18 +1516,10 @@
       findPlaces(nv).slice(0, 8 - Math.min(items.length, 3)).forEach((p) =>
         items.push({ type: 'p', p, html: esc(p[0]) + '<span class="k">' + esc(p[1] || p[5]) + '</span>' }));
     }
-    // Stationen nach Betreiber, Name oder Adresse (ab 3 Zeichen, alle Suchwörter müssen passen)
     if (nv.length >= 3) {
-      // „Straße“ und „Str.“ gleich behandeln (das Register kürzt meist ab); ein angefangenes „Stra…“ zählt schon als „Str“
-      const words = streetNorm(nv).split(/\s+/).filter(Boolean).map((w) => w.replace(/str(a|as|ass)?$/, 'str')), hits = [];
-      for (const s of sites) {
-        const t = s.findText || (s.findText = streetNorm(norm(s.op + ' ' + s.name + ' ' + s.addr)));
-        if (words.every((w) => t.includes(w))) { hits.push(s); if (hits.length >= 40) break; }
-      }
       const nPl = items.filter((it) => it.type === 'p').length;
-      hits.sort((a, b) => (statusOf(b) ? 1 : 0) - (statusOf(a) ? 1 : 0) || b.kw - a.kw)
-        .slice(0, Math.max(3, 8 - items.length)).forEach((s) =>
-          items.push({ type: 's', s, html: '⚡ ' + esc(s.name || s.op) + '<span class="k">' + esc((s.name ? s.op + ' · ' : '') + (s.city || s.cc)) + '</span>' }));
+      findStations(nv).slice(0, Math.max(3, 8 - items.length)).forEach((s) =>
+        items.push({ type: 's', s, html: '⚡ ' + esc(s.name || s.op) + '<span class="k">' + esc((s.name ? s.op + ' · ' : '') + (s.city || s.cc)) + '</span>' }));
       if (nPl && items.length > 10) items.length = 10;
     }
     suggItems = items;
@@ -1606,6 +1613,41 @@
   $('#ibtn').addEventListener('click', () => { renderAcct(); $('#imodal').classList.add('open'); });
   $('#iclose').addEventListener('click', () => $('#imodal').classList.remove('open'));
   $('#imodal').addEventListener('click', (e) => { if (e.target.id === 'imodal') $('#imodal').classList.remove('open'); });
+
+  // ---------- Routenplanung (Gespann-Lader Pro) ----------
+  // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
+  // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
+  const PRO_V = '?v=20261228k';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  function startPro() {
+    window.GL_PRO = {
+      L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
+      loginHtml, bindLogin, renderList, lazyPlaces, findPlaces, findStations,
+      anmelden: (p) => { pro = p; },
+      karte: () => (mapReady ? map : null),
+      angemeldet: () => backend === 'supabase' && !!user,
+      loginStand: () => (user ? 'an' : loginSent ? 'code' + loginSent.at : loginPw ? 'pw' : 'aus'),
+      zugang: async () => { const { data } = await sb.auth.getSession(); return data && data.session ? data.session.access_token : null; },
+      autobahnZu: () => { nearPick = null; if (route) endRoute(); if (detail) closeDetail(); },
+      // Von den Kartenfiltern gelten nur die, die auch der Planer kennt
+      filter: () => ({ minKw: F.minKw, maxPreis: F.maxPrice, preisUnbekanntAus: F.hideUnknown, rangierenOk: RANG_OK, tarife: { adac: F.adac, motion: F.motion, enbwm: F.enbwm } }),
+      filterOeffnen: () => $('#fbtn').click(),
+      statusVon: (key) => { const s = siteByKey.get(key); return s ? statusOf(s) : null; },
+      geladen: (key) => COUNTRIES.length > 0 && !LAZY.some((c) => c.code === key.slice(0, 2) && lazyState[c.code] !== 'da'),
+      laden: (keys) => Promise.all(LAZY.filter((c) => keys.some((k) => k.startsWith(c.code))).map(loadLazy)),
+      async stationZeigen(key) {
+        const c = LAZY.find((x) => x.code === key.slice(0, 2));
+        if (c) await loadLazy(c);
+        const s = siteByKey.get(key);
+        if (s) openDetail(s, true);
+        return !!s;
+      },
+    };
+    const css = document.createElement('link'), js = document.createElement('script');
+    css.rel = 'stylesheet'; css.href = BASE + 'pro.css' + PRO_V;
+    js.src = BASE + 'pro.js' + PRO_V;
+    document.head.append(css, js);
+  }
+  if (/\bGespannLaderPro\/1\b/.test(navigator.userAgent)) startPro();
 
   // ---------- boot ----------
   async function boot() {
