@@ -119,7 +119,7 @@
     const punkte = [pos(a[1], a[0])].concat(stopps.map((s) => pos(s.station.lat, s.station.lon)), pos(b[1], b[0])), teile = [];
     for (let von = 0; von < punkte.length - 1; von += 10) {
       const bis = Math.min(von + 10, punkte.length - 1), zwischen = punkte.slice(von + 1, bis);
-      teile.push({ von, bis, url: 'https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&origin=' + punkte[von] +
+      teile.push({ von, bis, url: 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + punkte[von] +
         '&destination=' + punkte[bis] + (zwischen.length ? '&waypoints=' + zwischen.join('%7C') : '') });
     }
     return teile;
@@ -345,8 +345,8 @@
     return teile.map((t, i) => '<a class="btn pro-los pro-route" target="_blank" rel="noopener" href="' + esc(t.url) + '">' +
         (n === 1 ? L('Ganze Route navigieren', 'Navigate the whole route')
           : L('Route Teil ' + (i + 1) + ' von ' + n + ': bis ', 'Route part ' + (i + 1) + ' of ' + n + ': to ') + esc(t.bis > a.stopps.length ? letzter.ziel : L('Stopp ', 'stop ') + t.bis)) + '</a>').join('') +
-      '<div class="note pro-routeinfo">' + L('Öffnet Google Maps mit Start, Ladestopps und Ziel. Maps wählt die Straßen selbst, sie können etwas von der Linie hier abweichen.',
-        'Opens Google Maps with start, charging stops and destination. Maps picks the roads itself, they may differ slightly from the line shown here.') + '</div>';
+      '<div class="note pro-routeinfo">' + L('Du wählst die Navi-App, nicht jede übernimmt alle Stopps. Sie berechnet die Straßen selbst, das kann etwas von der Linie hier abweichen.',
+        'You choose the navigation app; not every app takes all stops. It picks the roads itself, which may differ slightly from the line shown here.') + '</div>';
   }
   function lueckeHtml(l) {
     return '<div class="pro-fehler" role="alert"><b>' + L('Lücke: Das ist keine fahrbare Planung.', 'Gap: this is not a drivable plan.') + '</b><br>' +

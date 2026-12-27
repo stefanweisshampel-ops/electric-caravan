@@ -10,13 +10,19 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import java.io.File
 import java.text.Collator
 
 /**
@@ -33,9 +39,56 @@ object NavPicker {
         "com.daimler.", "com.hyundai.", "com.kia.", "com.polestar.", "com.teslamotors.", "com.garmin.",
     )
 
-    private class Entry(val label: String, val icon: Drawable?, val intent: Intent)
+    /** note: zweite, kleine Zeile – bei Routen, was die App bekommt */
+    private class Entry(val label: String, val icon: Drawable?, val intent: Intent, val note: String? = null)
 
-    fun show(activity: Activity, target: NavLinks.Target) {
+    private const val MAPS = "com.google.android.apps.maps"
+    private const val GPX = "application/gpx+xml"
+
+    fun show(activity: Activity, target: NavLinks.Target) = dialog(activity, targetEntries(activity, target))
+
+    /**
+     * Ganze Route: oben die Apps, die alle Stopps bekommen (Google Maps per Link, andere als GPX-Datei), darunter die
+     * Apps für ein einzelnes Ziel, die nur den nächsten Halt bekommen. Gestartet wird nichts von selbst.
+     */
+    fun showRoute(activity: Activity, route: NavLinks.Route) {
+        if (!route.hasStops) { show(activity, route.next); return }
+        val pm = activity.packageManager
+        val all = activity.getString(R.string.nav_route_all)
+
+        val maps = view(route.link)
+        val mapsApp = appsFor(pm, maps).firstOrNull { it.activityInfo.packageName == MAPS }
+        val entries = mutableListOf(
+            if (mapsApp != null) entry(pm, mapsApp, maps, all) else Entry("Google Maps", null, maps, all),
+        )
+        entries += gpxEntries(activity, route)
+        val full = entries.map { it.intent.component?.packageName }.toSet()
+
+        val next = activity.getString(R.string.nav_route_next)
+        entries += targetEntries(activity, route.next)
+            .filter { it.intent.component?.packageName.let { p -> p == null || p !in full } }
+            .map { Entry(it.label, it.icon, it.intent, next) }
+        entries += Entry(
+            activity.getString(R.string.nav_route_share), activity.getDrawable(android.R.drawable.ic_menu_share),
+            chooser(activity, text(route.link)), all,
+        )
+        dialog(activity, entries)
+    }
+
+    /** Apps, die GPX-Dateien öffnen. Die Datei liegt nur im Zwischenspeicher und wird beim nächsten Mal überschrieben. */
+    private fun gpxEntries(activity: Activity, route: NavLinks.Route): List<Entry> = try {
+        val file = File(File(activity.cacheDir, "route").apply { mkdirs() }, "gespann-lader.gpx")
+        file.writeText(route.gpx(
+            activity.getString(R.string.nav_gpx_start), activity.getString(R.string.nav_gpx_stop), activity.getString(R.string.nav_gpx_end),
+        ))
+        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".route", file)
+        val open = Intent(Intent.ACTION_VIEW).setDataAndType(uri, GPX).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val note = activity.getString(R.string.nav_route_gpx)
+        appsFor(activity.packageManager, open).filter { it.activityInfo.packageName != MAPS }
+            .map { entry(activity.packageManager, it, open, note) }
+    } catch (e: java.io.IOException) { emptyList() }
+
+    private fun targetEntries(activity: Activity, target: NavLinks.Target): List<Entry> {
         val pm = activity.packageManager
         val geo = view(target.geo)
         val send = text(target.search)
@@ -54,8 +107,10 @@ object NavPicker {
             activity.getString(R.string.nav_other), activity.getDrawable(android.R.drawable.ic_menu_share),
             chooser(activity, coordinates, hidden),
         )
-        val entries = apps + other
+        return apps + other
+    }
 
+    private fun dialog(activity: Activity, entries: List<Entry>) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.nav_chooser)
             .setAdapter(Entries(activity, entries)) { _, i -> start(activity, entries[i].intent) }
@@ -118,11 +173,12 @@ object NavPicker {
         CAR_APPS.any { app.packageName.startsWith(it) } ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && app.category == ApplicationInfo.CATEGORY_MAPS)
 
-    private fun entry(pm: PackageManager, r: ResolveInfo, intent: Intent): Entry {
+    private fun entry(pm: PackageManager, r: ResolveInfo, intent: Intent, note: String? = null): Entry {
         val app = r.activityInfo.applicationInfo
         return Entry(
             app.loadLabel(pm).toString(), app.loadIcon(pm),
             Intent(intent).setClassName(r.activityInfo.packageName, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            note,
         )
     }
 
@@ -148,6 +204,13 @@ object NavPicker {
             row.setCompoundDrawablesRelative(icon, null, null, null)
             row.compoundDrawablePadding = dp(activity, 16)
             row.gravity = Gravity.CENTER_VERTICAL
+            items[position].note?.let { note ->
+                val label = items[position].label
+                row.text = SpannableString("$label\n$note").apply {
+                    setSpan(RelativeSizeSpan(0.8f), label.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(ForegroundColorSpan(row.currentTextColor and 0x00FFFFFF or (0x99 shl 24)), label.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            } ?: run { row.text = items[position].label }  // Zeilen werden wiederverwendet
             return row
         }
     }

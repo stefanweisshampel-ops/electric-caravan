@@ -5,6 +5,13 @@
     <string name="share_chooser">Station teilen</string>
     <string name="nav_chooser">Navigieren mit</string>
     <string name="nav_other">Andere App …</string>
+    <string name="nav_route_all">alle Stopps</string>
+    <string name="nav_route_gpx">alle Stopps als GPX-Datei</string>
+    <string name="nav_route_next">nur bis zum nächsten Halt</string>
+    <string name="nav_route_share">Route teilen …</string>
+    <string name="nav_gpx_start">Start</string>
+    <string name="nav_gpx_stop">Stopp</string>
+    <string name="nav_gpx_end">Ziel</string>
     <string name="nav_test_title">Testmenü: Welches Format versteht deine Navi-App?</string>
     <string name="nav_test_note">Nur in der Testversion. Format antippen, App wählen und prüfen, ob der Ort stimmt.</string>
     <string name="no_link_found">In dem geteilten Text ist kein Ort und kein Link auf gespann-lader.de.</string>

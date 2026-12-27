@@ -24,6 +24,10 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/gpx+xml" />
+        </intent>
     </queries>
 
     <!-- allowBackup=false: Anmeldung und Website-Daten nicht in Cloud-Backups kopieren. -->
@@ -93,5 +97,16 @@
             android:foregroundServiceType="location" />
 
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
+
+        <!-- Route als GPX-Datei an die gewählte Navi-App geben (NavPicker), nur zum Lesen -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.route"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/route_paths" />
+        </provider>
     </application>
 </manifest>

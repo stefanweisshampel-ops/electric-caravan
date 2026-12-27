@@ -4,6 +4,13 @@
     <string name="share_chooser">Share station</string>
     <string name="nav_chooser">Navigate with</string>
     <string name="nav_other">Other app …</string>
+    <string name="nav_route_all">all stops</string>
+    <string name="nav_route_gpx">all stops as GPX file</string>
+    <string name="nav_route_next">only to the next stop</string>
+    <string name="nav_route_share">Share route …</string>
+    <string name="nav_gpx_start">Start</string>
+    <string name="nav_gpx_stop">Stop</string>
+    <string name="nav_gpx_end">Destination</string>
     <string name="nav_test_title">Test menu: which format does your navigation app understand?</string>
     <string name="nav_test_note">Test version only. Tap a format, choose an app and check that the place is correct.</string>
     <string name="no_link_found">The shared text contains no place and no link to gespann-lader.de.</string>

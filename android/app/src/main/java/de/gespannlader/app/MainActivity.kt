@@ -298,6 +298,8 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) { null }
             else -> Intent(Intent.ACTION_VIEW, uri)
         }
+        // „Ganze Route navigieren“ der Routenplanung: Navi-App wählen lassen statt gleich Google Maps zu öffnen
+        NavLinks.parseRoute(uri.toString())?.let { NavPicker.showRoute(this, it); return }
         try {
             // geo: („Navigieren“ in der Stationsansicht): immer die Auswahl zeigen, auch wenn Google Maps Standard ist
             if (intent != null && uri.scheme.equals("geo", ignoreCase = true)) {

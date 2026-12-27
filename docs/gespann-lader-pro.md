@@ -100,7 +100,8 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 - Alternative „Übernehmen“ ersetzt den Stopp im Plan, ohne neue Abfrage. Vom Rest bleibt so viel wie möglich, wo der
   Akku nicht reicht, kommen Stopps aus `folge`. `tausche()` in `pro.js` rechnet nur Ladestände nach und bietet nichts an, was nicht aufgeht. Zurück geht es immer.
 - „Ganze Route navigieren“: Google-Maps-Link mit Start, Stopps und Ziel (`routenLinks()`), höchstens 9 Zwischenziele je Link,
-  sonst mehrere Teile. Nur für fahrbare Pläne. Ist der Start weit weg, zeigt Maps statt der Navigation eine Vorschau.
+  sonst mehrere Teile. Nur für fahrbare Pläne. Die App fängt den Link ab und zeigt eine Auswahl (`NavPicker.showRoute`):
+  Google Maps und GPX-Apps bekommen alle Stopps, die übrigen nur den nächsten Halt. Nichts startet von selbst.
 - Auf dem Gerät: Fahrzeugwerte `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
 - Ist eine Station im gespeicherten Plan inzwischen schwarz, wird das groß gemeldet, „Navigieren“ entfällt.
 - Der Server antwortet auf Deutsch, `pro.js` übersetzt Hinweise nach `typ` und Fehler nach `code`. Neue Arten dort ergänzen.
