@@ -359,9 +359,12 @@
     alle('[data-tausch]', (b) => {
       const neu = tausche(letzter.plan, wahl, +b.dataset.tausch, b.dataset.key);
       if (!neu) return;
-      const name = neu.stopps[+b.dataset.tausch].station.name;
+      const i = +b.dataset.tausch, name = neu.stopps[i].station.name;
       letzter = Object.assign({}, letzter, { plan: neu, vorschlag: letzter.vorschlag || letzter.plan });
       setze(null);
+      // zur übernommenen Station springen: die Liste ist nach dem Neuzeichnen anders lang
+      const da = body.querySelectorAll('.pro-stopp')[i];
+      if (da) body.scrollTop += da.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
       toast(name + L(' übernommen. Ladestände neu berechnet.', ' selected. Charge levels recalculated.'), 3500);
     });
     alle('[data-vorschlag]', () => { letzter = Object.assign({}, letzter, { plan: letzter.vorschlag, vorschlag: null }); setze(null); });
