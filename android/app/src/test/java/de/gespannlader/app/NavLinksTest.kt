@@ -54,6 +54,9 @@ class NavLinksTest {
             .map { it.groupValues.drop(1).joinToString(" ") }.toList()
         assertEquals(listOf("51.50000 11.99000 Start", "52.85000 9.69000 Stopp 1", "54.18000 9.94000 Stopp 2", "56.09000 8.24000 Ziel"), points)
         assertEquals(true, r.hasStops)
+        assertEquals(3, r.last)
+        assertEquals("54.18000, 9.94000", r.target(2).coordinates)
+        assertEquals("56.09000, 8.24000", r.target(r.last).coordinates)
     }
 
     @Test fun routeWithoutStopsGoesStraightToTheDestination() {

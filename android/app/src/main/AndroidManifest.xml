@@ -98,6 +98,14 @@
 
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
 
+        <!-- Antippen der Benachrichtigung „Weiter zu Stopp …“ (RouteSteps.kt), unsichtbar -->
+        <activity
+            android:name=".RouteStepActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Route als GPX-Datei an die gewählte Navi-App geben (NavPicker), nur zum Lesen -->
         <provider
             android:name="androidx.core.content.FileProvider"

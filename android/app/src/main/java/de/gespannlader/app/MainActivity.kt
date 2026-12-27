@@ -81,6 +81,10 @@ class MainActivity : ComponentActivity() {
             callback.invoke(origin, result.values.any { it }, false)
         }
 
+    /** Route Stopp für Stopp: auch ohne Erlaubnis geht es zum ersten Halt, dann eben ohne Benachrichtigung. */
+    private val askNotifyForRoute =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { RouteSteps.go(this) }
+
     // ---------- Widget „Durchfahrt in der Nähe“: Zustand ----------
     /** true, solange der „Aktualisieren“-Knopf des Widgets abgearbeitet wird (danach zurück zum Startbildschirm). */
     private var widgetRefresh = false
@@ -299,7 +303,14 @@ class MainActivity : ComponentActivity() {
             else -> Intent(Intent.ACTION_VIEW, uri)
         }
         // „Ganze Route navigieren“ der Routenplanung: Navi-App wählen lassen statt gleich Google Maps zu öffnen
-        NavLinks.parseRoute(uri.toString())?.let { NavPicker.showRoute(this, it); return }
+        NavLinks.parseRoute(uri.toString())?.let { route ->
+            NavPicker.showRoute(this, route) { app, send ->
+                RouteSteps.prepare(this, route.link, app, send)
+                if (RouteSteps.needsPermission(this)) askNotifyForRoute.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else RouteSteps.go(this)
+            }
+            return
+        }
         try {
             // geo: („Navigieren“ in der Stationsansicht): immer die Auswahl zeigen, auch wenn Google Maps Standard ist
             if (intent != null && uri.scheme.equals("geo", ignoreCase = true)) {

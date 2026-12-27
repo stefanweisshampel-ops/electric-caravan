@@ -7,7 +7,15 @@
     <string name="nav_other">Andere App …</string>
     <string name="nav_route_all">alle Stopps</string>
     <string name="nav_route_gpx">alle Stopps als GPX-Datei</string>
-    <string name="nav_route_next">nur bis zum nächsten Halt</string>
+    <string name="nav_route_next">Stopp für Stopp per Benachrichtigung</string>
+    <string name="nav_route_once">nur bis zum nächsten Halt</string>
+    <string name="route_channel">Route Stopp für Stopp</string>
+    <string name="route_next_stop">Weiter zu Stopp %1$d</string>
+    <string name="route_next_end">Weiter zum Ziel</string>
+    <string name="route_tap">Fertig geladen? Antippen, dann geht es in %1$s weiter.</string>
+    <string name="route_again">Nochmal Stopp %1$d</string>
+    <string name="route_end">Beenden</string>
+    <string name="route_no_notify">Ohne Benachrichtigungen führt die App nur bis zum ersten Stopp.</string>
     <string name="nav_route_share">Route teilen …</string>
     <string name="nav_gpx_start">Start</string>
     <string name="nav_gpx_stop">Stopp</string>

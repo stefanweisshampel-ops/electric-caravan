@@ -6,7 +6,15 @@
     <string name="nav_other">Other app …</string>
     <string name="nav_route_all">all stops</string>
     <string name="nav_route_gpx">all stops as GPX file</string>
-    <string name="nav_route_next">only to the next stop</string>
+    <string name="nav_route_next">stop by stop via notification</string>
+    <string name="nav_route_once">only to the next stop</string>
+    <string name="route_channel">Route stop by stop</string>
+    <string name="route_next_stop">Continue to stop %1$d</string>
+    <string name="route_next_end">Continue to destination</string>
+    <string name="route_tap">Done charging? Tap to continue in %1$s.</string>
+    <string name="route_again">Stop %1$d again</string>
+    <string name="route_end">End</string>
+    <string name="route_no_notify">Without notifications the app only guides you to the first stop.</string>
     <string name="nav_route_share">Share route …</string>
     <string name="nav_gpx_start">Start</string>
     <string name="nav_gpx_stop">Stop</string>

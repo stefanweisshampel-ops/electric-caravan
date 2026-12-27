@@ -39,8 +39,8 @@ object NavPicker {
         "com.daimler.", "com.hyundai.", "com.kia.", "com.polestar.", "com.teslamotors.", "com.garmin.",
     )
 
-    /** note: zweite, kleine Zeile – bei Routen, was die App bekommt */
-    private class Entry(val label: String, val icon: Drawable?, val intent: Intent, val note: String? = null)
+    /** note: zweite, kleine Zeile – bei Routen, was die App bekommt. steps: führt Stopp für Stopp (RouteSteps). */
+    private class Entry(val label: String, val icon: Drawable?, val intent: Intent, val note: String? = null, val steps: Boolean = false)
 
     private const val MAPS = "com.google.android.apps.maps"
     private const val GPX = "application/gpx+xml"
@@ -49,9 +49,9 @@ object NavPicker {
 
     /**
      * Ganze Route: oben die Apps, die alle Stopps bekommen (Google Maps per Link, andere als GPX-Datei), darunter die
-     * Apps für ein einzelnes Ziel, die nur den nächsten Halt bekommen. Gestartet wird nichts von selbst.
+     * Apps für ein einzelnes Ziel. Die führt [stepByStep] von Halt zu Halt. Gestartet wird nichts von selbst.
      */
-    fun showRoute(activity: Activity, route: NavLinks.Route) {
+    fun showRoute(activity: Activity, route: NavLinks.Route, stepByStep: (app: ComponentName, send: Boolean) -> Unit) {
         if (!route.hasStops) { show(activity, route.next); return }
         val pm = activity.packageManager
         val all = activity.getString(R.string.nav_route_all)
@@ -67,12 +67,19 @@ object NavPicker {
         val next = activity.getString(R.string.nav_route_next)
         entries += targetEntries(activity, route.next)
             .filter { it.intent.component?.packageName.let { p -> p == null || p !in full } }
-            .map { Entry(it.label, it.icon, it.intent, next) }
+            .map {
+                // „Andere App …“ öffnet noch eine Auswahl: Welche App es wird, ist nicht bekannt, also nur der nächste Halt
+                if (it.intent.component == null) Entry(it.label, it.icon, it.intent, activity.getString(R.string.nav_route_once))
+                else Entry(it.label, it.icon, it.intent, next, steps = true)
+            }
         entries += Entry(
             activity.getString(R.string.nav_route_share), activity.getDrawable(android.R.drawable.ic_menu_share),
             chooser(activity, text(route.link)), all,
         )
-        dialog(activity, entries)
+        dialog(activity, entries) { e ->
+            if (e.steps) stepByStep(e.intent.component!!, e.intent.action == Intent.ACTION_SEND)
+            else { RouteSteps.end(activity); start(activity, e.intent) }   // eine alte Benachrichtigung passt nicht mehr
+        }
     }
 
     /** Apps, die GPX-Dateien öffnen. Die Datei liegt nur im Zwischenspeicher und wird beim nächsten Mal überschrieben. */
@@ -110,10 +117,10 @@ object NavPicker {
         return apps + other
     }
 
-    private fun dialog(activity: Activity, entries: List<Entry>) {
+    private fun dialog(activity: Activity, entries: List<Entry>, pick: (Entry) -> Unit = { start(activity, it.intent) }) {
         AlertDialog.Builder(activity)
             .setTitle(R.string.nav_chooser)
-            .setAdapter(Entries(activity, entries)) { _, i -> start(activity, entries[i].intent) }
+            .setAdapter(Entries(activity, entries)) { _, i -> pick(entries[i]) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }

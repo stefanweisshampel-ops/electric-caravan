@@ -45,8 +45,13 @@ object NavLinks {
     class Route(val link: String, private val points: List<Pair<Double, Double>>) {
         private val stops = points.size - 2
 
+        /** Nummer des Ziels; 0 ist der Start, dazwischen liegen die Ladestopps */
+        val last = points.lastIndex
+
+        fun target(i: Int) = Target(points[i].first, points[i].second, "")
+
         /** Nächster Halt nach dem Start, für Apps, die nur ein Ziel kennen */
-        val next = Target(points[1].first, points[1].second, "")
+        val next = target(1)
 
         /** Start, Ziel und mindestens ein Zwischenziel: Nur dann gibt es „alle Stopps“ und „nur bis zum nächsten Halt“. */
         val hasStops = stops > 0
