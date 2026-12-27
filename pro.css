@@ -1,0 +1,61 @@
+/* Gespann-Lader Pro – Routenplanung. Wird nur zusammen mit pro.js geladen (startPro in app.js). */
+.pro{padding:14px 16px 28px}
+.pro .t{font-weight:600;font-size:15px;line-height:1.3}
+.pro .m{font-size:13px;color:var(--ink2);line-height:1.4;font-weight:400}
+.pro .note{margin-top:10px}
+.pro label.lbl{display:block}
+.pro .btn{text-decoration:none;font-size:14.5px}
+.pro .btn.link{padding:6px 4px}
+.pro-titel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheethead #pzu{padding:4px 6px;margin:-4px -6px -4px 0;font-size:17px}
+
+/* Eingabe */
+.pro-ort{position:relative}
+.pro-zeile{display:flex;gap:8px}
+.pro-zeile .btn{flex:none;padding:0 14px;border:1.5px solid var(--line)}
+.pro-sugg{margin-top:4px;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.1)}
+.pro-sugg[hidden]{display:none}
+.pro-sugg button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;font-size:15px}
+.pro-sugg button:last-child{border-bottom:0}
+.pro-sugg .k{margin-left:auto;font-size:12px;color:var(--ink3);text-align:right}
+.pro-zwei{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.pro-zwei.breit{grid-template-columns:2fr 3fr}
+.pro-zwei .seg button{white-space:nowrap}
+.pro-wert{position:relative}
+.pro-wert .txt{padding-right:52px}
+.pro-wert span{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:13.5px;color:var(--ink3)}
+.pro .seg button{min-width:0}
+.pro-filter{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:12px;padding:8px 12px;font-size:13.5px;line-height:1.4;color:var(--ink2);margin-bottom:14px}
+.pro-filter .btn{margin-left:auto;flex:none;color:var(--accent)}
+.pro .btn.pro-los{display:block;width:100%;padding:14px;font-size:16px}
+.pro-letzter{display:block;width:100%;text-align:left;border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--ink);border-radius:12px;padding:10px 14px;margin-bottom:16px}
+.pro-letzter b{display:block;font-size:15px;line-height:1.3}
+.pro-letzter span{font-size:13px;color:var(--ink2)}
+.pro-login{background:var(--paper);border-radius:12px;padding:12px;margin-bottom:14px;font-size:14px;line-height:1.45}
+.pro-fehler{background:#fbeaea;border-left:4px solid var(--no);color:#7c1f1f;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:14px;line-height:1.45}
+
+/* Plan */
+.pro-kopf{font-size:15px;font-weight:650;margin-bottom:6px}
+.pro-liste{list-style:none;margin:12px 0 0;padding:0}
+.pro-liste>li{position:relative;display:flex;gap:12px;padding-bottom:20px}
+.pro-liste>li>div{flex:1;min-width:0}
+.pro-liste>li:not(:last-child)::before{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:#c9d5e8}
+.pro-nr{flex:none;width:28px;height:28px;border-radius:14px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;line-height:1;position:relative}
+.pro-nr.rand{background:#fff;color:#1f4fa3;border:2.5px solid #1f4fa3;font-size:13px}
+.pro-marke{position:absolute;border:2px solid #fff;padding:0;box-shadow:0 1px 5px rgba(0,0,0,.4);cursor:pointer;z-index:2}
+.pro-marke.rand{cursor:default;z-index:1}
+.pro-laden{font-size:14px;margin:6px 0;line-height:1.4}
+.pro-status{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;margin-top:4px}
+.pro-status .dot{margin-top:0}
+.pro-hinweis{font-size:13px;line-height:1.4;color:var(--ink2);margin-top:5px}
+.pro-hinweis.stark{background:#fff6e5;border:1px solid #f3dfb4;color:#7a5200;border-radius:8px;padding:6px 10px}
+.pro-quelle{font-size:12.5px;color:var(--ink3);margin-top:4px}
+.pro-quelle a{color:inherit}
+.pro-angebot{display:block;width:100%;text-align:left;margin-top:8px;border:1.5px dashed var(--accent);background:none;color:var(--accent);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.35}
+.pro-angebot.an{border-style:solid;background:var(--accent-soft)}
+.pro-alt{margin-top:10px}
+.pro-alt summary{font-size:14px;font-weight:600;color:var(--accent);padding:6px 0;cursor:pointer}
+.pro-altst{border-left:3px solid var(--line);padding:2px 0 6px 12px;margin:6px 0 10px}
+
+/* vier Knöpfe oben: auf schmalen Handys etwas enger */
+@media (max-width:420px){#top{gap:6px}#top .iconbtn{width:44px;height:46px}}

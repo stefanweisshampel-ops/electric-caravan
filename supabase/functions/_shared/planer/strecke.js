@@ -39,6 +39,26 @@ export class Strecke {
     }
   }
 
+  /** Ausgedünnte Linie für die Karte (Douglas-Peucker): höchstens toleranzKm neben der Route, auf rund 10 m gerundet */
+  linie(toleranzKm = 0.05) {
+    const p = this.p, n = p.length, bleibt = new Uint8Array(n), offen = [[0, n - 1]];
+    bleibt[0] = bleibt[n - 1] = 1;
+    while (offen.length) {
+      const [a, b] = offen.pop(), kx = kxBei((p[a][1] + p[b][1]) / 2);
+      const ex = (p[b][0] - p[a][0]) * kx, ey = (p[b][1] - p[a][1]) * KY, l2 = ex * ex + ey * ey;
+      let weit = toleranzKm, wo = -1;
+      for (let i = a + 1; i < b; i++) {
+        const x = (p[i][0] - p[a][0]) * kx, y = (p[i][1] - p[a][1]) * KY;
+        const t = l2 ? Math.max(0, Math.min(1, (x * ex + y * ey) / l2)) : 0;
+        const d = Math.hypot(x - t * ex, y - t * ey);
+        if (d > weit) { weit = d; wo = i; }
+      }
+      if (wo > 0) { bleibt[wo] = 1; offen.push([a, wo], [wo, b]); }
+    }
+    const r4 = (x) => Math.round(x * 1e4) / 1e4;
+    return p.filter((q, i) => bleibt[i]).map((q) => [r4(q[0]), r4(q[1])]);
+  }
+
   /** Punkt [lon, lat] bei km ab Start */
   punktBei(km) {
     const a = this.km;

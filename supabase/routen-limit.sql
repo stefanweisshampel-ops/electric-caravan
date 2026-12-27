@@ -12,7 +12,7 @@ begin;
 
 create table if not exists public.routen_abrufe (
   id     bigint generated always as identity primary key,
-  konto  uuid not null references auth.users (id) on delete cascade,
+  konto  uuid references auth.users (id) on delete set null,  -- Konto gelöscht: Der Abruf zählt ohne Kontobezug weiter
   zeit   timestamptz not null default now()
 );
 create index if not exists routen_abrufe_zeit_idx on public.routen_abrufe (zeit);
@@ -40,6 +40,7 @@ grant execute on function public.routen_freigabe(uuid) to service_role;
 
 commit;
 
--- Rückgängig machen:
+-- Rückgängig machen (löscht auch die Zählung der letzten 24 Stunden, das Limit beginnt danach wieder bei null;
+-- ohne die Funktion plant die Edge Function keine Route mehr):
 --   drop function public.routen_freigabe(uuid);
 --   drop table public.routen_abrufe;

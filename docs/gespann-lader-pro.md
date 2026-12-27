@@ -1,6 +1,6 @@
 # Gespann-Lader Pro: Konzept Routenplanung
 
-Grundlage für alle weiteren Schritte. Stand: 27.12.2026, Schritt 1 (Routendienst und Planungslogik, ohne Oberfläche).
+Grundlage für alle weiteren Schritte. Stand: 27.12.2026, Schritt 2 (Oberfläche in der App).
 
 ## Ziel
 Ladestopps für E-Auto mit Anhänger planen: Start, Ziel, Akku und Verbrauch eingeben, dazu Stopps bekommen, an denen man
@@ -8,8 +8,8 @@ möglichst nicht abkoppeln muss. Pro ist als Unterstützung für das Projekt ged
 kann, und wird kein Teaser.**
 
 ## Schritte
-1. Routendienst und Planungslogik mit Tests (dieser Stand). Nichts davon ist veröffentlicht.
-2. Oberfläche in der App (siehe „Nur in der App sichtbar“).
+1. Routendienst und Planungslogik mit Tests. Fertig.
+2. Oberfläche in der App (siehe „Oberfläche“ und „Nur in der App sichtbar“). Erscheint mit App-Version 3.0 „Deichsel“.
 3. Android Auto und Automotive.
 4. Bezahlung.
 
@@ -84,12 +84,23 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
   (gleiche Schnittstelle, noch nicht gebaut).
 - `ORS_API_KEY` nur als Secret in Supabase. Nie im Repo, in der App oder in Protokollen.
 - Standard-Plan: 2.000 Routen am Tag, 40 pro Minute. Eigenes Limit: 1.500 in 24 Stunden, 30 pro Minute, 20 je Konto in
-  24 Stunden. Ohne Zähler keine Abfrage. Planung nur mit Anmeldung, es werden keine IP-Adressen gespeichert.
+  24 Stunden. Ohne Zähler keine Abfrage. Das Limit wird vor den Bewertungen geprüft, damit niemand am Limit die Datenbank belastet.
+  Planung nur mit Anmeldung, es werden keine IP-Adressen gespeichert.
 - openrouteservice bekommt nur Start- und Zielkoordinaten. Orte werden weder gespeichert noch protokolliert.
 - Pflichtangabe: „© openrouteservice by HeiGIT | Data from OpenStreetMap“, Ergebnisse CC BY-SA 4.0. Die Liste `quellen` aus der
   Antwort muss überall sichtbar sein, wo ein Plan gezeigt wird.
 
-## Nur in der App sichtbar (Schritt 2)
+## Oberfläche
+- `pro.js` und `pro.css`, geladen von `startPro()` in `app.js`. Gerechnet wird nur in der Function, `pro.js` fragt und zeigt.
+- Bei jeder Änderung an `pro.js` oder `pro.css`: `PRO_V` in `app.js` erhöhen, dazu wie immer `app.js?v=` in beiden `index.html`.
+- Start und Ziel: Ort, Ladestation oder eigener Standort. Keine Adresssuche, keine Stationen aus Österreich (E-Control).
+- Aus den Kartenfiltern gelten Leistung, Preis, Tarife und „Ich rangiere sicher“. Die übrigen Filter kennt der Planer nicht.
+- 90/100 % antippen ändert nur die Anzeige, die Folgestopps stehen schon in der Antwort. Alternativen werden nur angezeigt.
+- Auf dem Gerät: Fahrzeugwerte `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
+- Ist eine Station im gespeicherten Plan inzwischen schwarz, wird das groß gemeldet, „Navigieren“ entfällt.
+- Der Server antwortet auf Deutsch, `pro.js` übersetzt Hinweise nach `typ` und Fehler nach `code`. Neue Arten dort ergänzen.
+
+## Nur in der App sichtbar
 - Im Browser ist Pro standardmäßig aus: kein Knopf, kein Schloss, kein Hinweis.
 - Die App hängt `GespannLaderPro/1` an ihre Browserkennung, gesteuert über einen Bauschalter `PRO` wie heute `TEST_MENU`.
   `app.js` zeigt Pro nur mit dieser Kennung und lädt die Oberfläche erst dann aus einer eigenen Datei.
@@ -100,7 +111,7 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 
 ## Vor dem Veröffentlichen
 1. `supabase/routen-limit.sql` ausführen, Secret `ORS_API_KEY` anlegen, Function veröffentlichen.
-2. Datenschutzerklärung ergänzen: Routenabfrage, HeiGIT, Zähler je Konto (24 Stunden).
+2. Die Datenschutzerklärung nennt Routenabfrage, HeiGIT und den Zähler. Bei Änderungen am Ablauf mitziehen.
 3. Rechenzeit messen (Supabase erlaubt 2 s) und eine lange Route über mehrere Länder prüfen.
 
 ## Vor dem Verkauf

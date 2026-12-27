@@ -223,7 +223,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
 
   return {
     status: plan.ok ? 'ok' : 'luecke',
-    route: { km: r1(strecke.laengeKm), faehreKm: r1(faehreKm) },
+    route: { km: r1(strecke.laengeKm), faehreKm: r1(faehreKm), linie: strecke.linie() }, // linie: [[lon, lat], …] für die Karte
     stopps,
     ziel: plan.ok ? amZiel(plan.kette, START, e.startSoc, stufe) : null,
     luecke, mehrLaden, hinweise,

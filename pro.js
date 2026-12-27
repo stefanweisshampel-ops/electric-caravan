@@ -1,0 +1,386 @@
+/* Gespann-Lader Pro – Ladestopps entlang einer Route planen (Oberfläche)
+ * Wird von app.js nur in der App mit eigener Kennung geladen (startPro). Gerechnet wird in der Edge Function „route-planen“,
+ * hier wird nur gefragt und gezeigt. Konzept: docs/gespann-lader-pro.md
+ */
+(function () {
+  'use strict';
+  const G = window.GL_PRO;
+  if (!G) return;
+  const { L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml } = G;
+  const $ = (s) => document.querySelector(s);
+
+  // <rein> Reine Funktionen ohne Seite und ohne Netz (Tests: tests/planer/pro-oberflaeche.test.js)
+  /** Zahl aus einem Eingabefeld, Komma oder Punkt; null = keine Zahl oder außerhalb der Grenzen */
+  function zahl(text, min, max) {
+    const t = String(text == null ? '' : text).trim().replace(',', '.');
+    const x = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+    return x >= min && x <= max ? x : null;
+  }
+  const GRENZEN = { startSoc: [1, 100], kapazitaetKwh: [10, 300], kwh100: [9, 200], mikwh: [0.3, 7] };
+  /** Formular in die Anfrage umwandeln: { anfrage } oder { fehlt: Feldname } */
+  function alsAnfrage(f, filter) {
+    if (!f.start) return { fehlt: 'start' };
+    if (!f.ziel) return { fehlt: 'ziel' };
+    const startSoc = zahl(f.startSoc, ...GRENZEN.startSoc), kapazitaetKwh = zahl(f.akku, ...GRENZEN.kapazitaetKwh), wert = zahl(f.verbrauch, ...GRENZEN[f.einheit]);
+    if (startSoc == null) return { fehlt: 'startSoc' };
+    if (kapazitaetKwh == null) return { fehlt: 'akku' };
+    if (wert == null) return { fehlt: 'verbrauch' };
+    const punkt = (o) => ({ lat: o.lat, lon: o.lon });
+    return { anfrage: Object.assign({ start: punkt(f.start), ziel: punkt(f.ziel), startSoc, kapazitaetKwh, verbrauch: { wert, einheit: f.einheit }, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm }, filter) };
+  }
+  /** Was gerade gilt: der Plan selbst, ein angetipptes Angebot (wahl = { stopp, ladenBis }) oder „an mehreren Stopps mehr laden“ (wahl = 'mehr') */
+  function ansicht(plan, wahl) {
+    if (wahl === 'mehr' && plan.mehrLaden) return { stopps: plan.mehrLaden.stopps, ziel: plan.mehrLaden.ziel, luecke: null };
+    const s = wahl && plan.stopps[wahl.stopp], a = s && (s.angebote || []).find((x) => x.ladenBis === wahl.ladenBis);
+    if (!a) return { stopps: plan.stopps, ziel: plan.ziel, luecke: plan.luecke };
+    const davor = plan.stopps.slice(0, wahl.stopp);
+    return { stopps: davor.concat(Object.assign({}, s, { ladenBis: a.ladenBis, gewaehlt: true }), a.folgestopps), ziel: a.ziel, luecke: null };
+  }
+  /** Stationen, die in einem gespeicherten Plan stehen und inzwischen als ungeeignet bewertet sind (Schlüssel) */
+  function gesperrt(plan, statusVon) {
+    const alle = new Set();
+    const nimm = (liste) => (liste || []).forEach((s) => {
+      alle.add(s.station.key);
+      (s.alternativen || []).forEach((a) => alle.add(a.key));
+      (s.angebote || []).forEach((a) => nimm(a.folgestopps));
+    });
+    nimm(plan.stopps); nimm(plan.mehrLaden && plan.mehrLaden.stopps);
+    return new Set([...alle].filter((k) => statusVon(k) === 'ungeeignet'));
+  }
+  // </rein>
+
+  // ---------- Zustand ----------
+  const FORM = 'gl-pro-form', PLAN = 'gl-pro-plan', OFFLINE = 'gl-pro-offline';
+  const f = Object.assign({ startSoc: '100', akku: '', verbrauch: '', einheit: 'kwh100', ankunftSoc: 10, maxAbstandKm: 3 }, store(FORM) || {}, { start: null, ziel: null });
+  const text = { start: '', ziel: '' };   // Text in den Ortsfeldern, auch wenn noch nichts gewählt ist
+  let letzter = store(PLAN);              // { zeit, start, ziel, startSoc, plan }, nur auf diesem Gerät
+  if (!letzter || !letzter.plan || !Array.isArray(letzter.plan.stopps) || !letzter.plan.route) letzter = null;
+  let seite = null;                       // null (zu) | 'form' | 'plan'
+  let wahl = null, laeuft = null, fehler = null, loginNoetig = false, marken = [], scroll = 0;
+  // Orte nicht merken: Start und Ziel stehen nur im letzten Plan, den man löschen kann
+  const merkeForm = () => store(FORM, { startSoc: f.startSoc, akku: f.akku, verbrauch: f.verbrauch, einheit: f.einheit, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm });
+
+  // ---------- Texte ----------
+  const VORTEIL = {
+    'schliesst-luecke': L('schließt die Lücke', 'closes the gap'),
+    'spart-stopp': L('spart einen Stopp', 'saves a stop'),
+    'bessere-station': L('nächster Stopp besser bewertet', 'better rated next stop'),
+  };
+  // Der Server antwortet auf Deutsch; auf Englisch nach Art des Hinweises übersetzen
+  const HINWEIS_EN = {
+    unbewertet: 'Not rated: nobody has reported yet whether this works with a trailer.', eng: 'Without unhitching only when it’s quiet.',
+    abkoppeln: 'You have to unhitch the trailer here.', 'laut-betreiber': 'Drive-through according to the operator, not rated by users.',
+    abgeleitet: 'Truck charging park open to cars, not rated by users.', fahrtrichtung: 'Check the direction: the station may be on the opposite carriageway.',
+    faehre: 'The route includes a ferry or car train. These kilometres don’t count towards consumption.',
+    'pkw-route': 'Route for cars without a trailer: bans, heights, widths and weights for trailers are not considered.',
+    verbrauch: 'Calculated with constant consumption, without gradients, wind or cold.',
+  };
+  function hinweisText(h) {
+    if (L(1, 0)) return h.text;
+    if (h.typ === 'oeffnungszeiten') return 'Not open around the clock: ' + h.text.split(': ').slice(1).join(': ');
+    if (h.typ === 'keine-daten') return h.land === 'AT' ? 'Austria: no data for planning. Stations there are only shown on the map.' : 'There is no station data for part of the route.';
+    return HINWEIS_EN[h.typ] || h.text;
+  }
+  const quelleText = (t) => L(t, t.replace(', Stand ', ', as of ').replace('Routenergebnisse:', 'Route results:').replace('Bewertungen: Nutzer von Gespann-Lader', 'Ratings: Gespann-Lader users')
+    .replace(/^Betreiberangabe: /, 'Operator information: ').replace(/^Preise und Angaben von /, 'Prices and information from '));
+  const FEHLER = {
+    'limit-konto': L('Du hast in den letzten 24 Stunden schon 20 Routen geplant. Bitte versuche es später noch einmal.', 'You have already planned 20 routes in the last 24 hours. Please try again later.'),
+    'limit-gesamt': L('Gerade planen sehr viele. Bitte versuche es später noch einmal.', 'Many people are planning right now. Please try again later.'),
+    'route-limit': L('Gerade planen sehr viele. Bitte versuche es in einer Minute noch einmal.', 'Many people are planning right now. Please try again in a minute.'),
+    'route-keine-route': L('Zwischen Start und Ziel wurde keine Straßenverbindung gefunden.', 'No road connection was found between start and destination.'),
+    eingabe: L('Eine Angabe passt nicht. Bitte prüfe deine Eingaben.', 'One of the values doesn’t fit. Please check your input.'),
+    netz: L('Die Planung ist nicht erreichbar. Prüfe dein Internet oder versuche es später noch einmal.', 'Route planning can’t be reached. Check your internet or try again later.'),
+    'nicht-erreichbar': L('Die Planung ist gerade nicht erreichbar. Bitte versuche es später noch einmal.', 'Route planning is unavailable right now. Please try again later.'),
+  };
+  const FEHLT = {
+    start: L('Wähle einen Startort aus der Liste.', 'Pick a starting point from the list.'),
+    ziel: L('Wähle ein Ziel aus der Liste.', 'Pick a destination from the list.'),
+    startSoc: L('Ladestand beim Losfahren: 1 bis 100 %.', 'Charge level at departure: 1 to 100 %.'),
+    akku: L('Akku: 10 bis 300 kWh.', 'Battery: 10 to 300 kWh.'),
+    verbrauch: L('Verbrauch mit Anhänger: 9 bis 200 kWh/100 km oder 0,3 bis 7 mi/kWh.', 'Consumption with trailer: 9 to 200 kWh/100 km or 0.3 to 7 mi/kWh.'),
+  };
+  const pct = (x) => Math.round(x) + ' %';
+  const wann = (t) => { try { return new Date(t).toLocaleString(L('de-DE', 'en-GB'), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  const titel = (p) => p.start + ' → ' + p.ziel;
+  const farbe = (st) => COLORS[st === 'unbewertet' ? 'open' : st] || COLORS.open;
+
+  // ---------- Formular ----------
+  const seg = (id, werte, wert) => '<div class="seg" id="' + id + '">' + werte.map(([v, t]) => '<button type="button" data-v="' + v + '"' + (String(v) === String(wert) ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + t + '</button>').join('') + '</div>';
+  function filterText() {
+    const x = G.filter(), t = [L('ab ', 'from ') + x.minKw + ' kW', x.maxPreis == null ? L('Preis egal', 'any price') : L('bis ', 'up to ') + fmtEur(x.maxPreis)];
+    if (x.maxPreis != null && x.preisUnbekanntAus) t.push(L('nur mit bekanntem Preis', 'only with a known price'));
+    if (x.tarife.adac) t.push('ADAC');
+    if (x.tarife.motion) t.push(L('IONITY-Abo', 'IONITY subscription'));
+    if (x.tarife.enbwm) t.push(L('EnBW-Abo', 'EnBW subscription'));
+    if (x.rangierenOk) t.push(L('ich rangiere sicher', 'I manoeuvre confidently'));
+    return t.join(' · ');
+  }
+  function formHtml() {
+    const ortFeld = (id, name, ph) => '<div class="fgroup pro-ort"><label class="lbl" for="p' + id + '">' + name + '</label><div class="pro-zeile"><input class="txt" id="p' + id + '" type="search" autocomplete="off" enterkeyhint="done" placeholder="' + ph + '" value="' + esc(text[id]) + '">' +
+      (id === 'start' ? '<button type="button" class="btn ghost" id="phier" aria-label="' + L('Mein Standort', 'My location') + '">📍</button>' : '') + '</div><div class="pro-sugg" id="p' + id + 'liste" hidden></div></div>';
+    const wert = (id, name, einheit, v, ph) => '<div class="fgroup"><label class="lbl" for="p' + id + '">' + name + '</label><div class="pro-wert"><input class="txt" id="p' + id + '" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="' + ph + '" value="' + esc(v) + '"><span>' + einheit + '</span></div></div>';
+    return (letzter ? '<button type="button" class="pro-letzter" id="pletzter"><b>' + L('Letzter Plan: ', 'Last plan: ') + esc(titel(letzter)) + '</b><span>' + esc(wann(letzter.zeit)) + L(' · öffnen', ' · open') + '</span></button>' : '') +
+      ortFeld('start', L('Start', 'Start'), L('Ort oder Ladestation', 'Place or charging station')) +
+      ortFeld('ziel', L('Ziel', 'Destination'), L('Ort oder Ladestation', 'Place or charging station')) +
+      '<div class="pro-zwei">' + wert('startSoc', L('Ladestand beim Losfahren', 'Charge at departure'), '%', f.startSoc, '100') + wert('akku', L('Akku, nutzbar', 'Usable battery'), 'kWh', f.akku, L('z. B. 77', 'e.g. 77')) + '</div>' +
+      '<div class="pro-zwei breit">' + wert('verbrauch', L('Verbrauch', 'Consumption'), '', f.verbrauch, f.einheit === 'kwh100' ? L('z. B. 35', 'e.g. 35') : L('z. B. 1,8', 'e.g. 1.8')) +
+      '<div class="fgroup"><div class="lbl">' + L('mit Anhänger, in', 'with trailer, in') + '</div>' + seg('peinheit', [['kwh100', 'kWh/100&nbsp;km'], ['mikwh', 'mi/kWh']], f.einheit) + '</div></div>' +
+      '<div class="fgroup"><div class="lbl">' + L('Mindestens übrig an jedem Stopp und am Ziel', 'Minimum left at each stop and at the destination') + '</div>' + seg('pankunft', [[10, '10 %'], [15, '15 %'], [20, '20 %']], f.ankunftSoc) + '</div>' +
+      '<div class="fgroup"><div class="lbl">' + L('Ladestation höchstens so weit neben der Route', 'Charging station at most this far off the route') + '</div>' + seg('pabstand', [[1, '1 km'], [3, '3 km'], [5, '5 km'], [10, '10 km']], f.maxAbstandKm) + '</div>' +
+      '<div class="pro-filter"><span><b>' + L('Aus deinen Kartenfiltern:', 'From your map filters:') + '</b> ' + esc(filterText()) + '</span><button type="button" class="btn link" id="pfilter">' + L('Ändern', 'Change') + '</button></div>' +
+      (fehler ? '<div class="pro-fehler" role="alert">' + esc(fehler) + '</div>' : '') +
+      (loginNoetig && !G.angemeldet() ? '<div class="pro-login"><b>' + L('Zum Planen bitte anmelden.', 'Please sign in to plan.') + '</b> ' + L('Ohne Passwort, du bekommst einen Code per E-Mail.', 'No password, you get a code by email.') + G.loginHtml('p', '') + '</div>' : '') +
+      '<button type="button" class="btn pro-los" id="plos"' + (laeuft ? ' disabled' : '') + '>' + (laeuft ? L('Route wird geplant …', 'Planning route …') : L('Route planen', 'Plan route')) + '</button>' +
+      '<div class="note">' + L('Zum Planen gehen Start und Ziel als Koordinaten an unseren Server und an openrouteservice (HeiGIT, Heidelberg). Dein Plan wird nur auf diesem Gerät gespeichert.',
+        'For planning, start and destination are sent as coordinates to our server and to openrouteservice (HeiGIT, Heidelberg). Your plan is only stored on this device.') + '</div>';
+  }
+  function waehleOrt(id, o) { f[id] = o; text[id] = o.name; }
+  // Österreichische Stationen nicht anbieten: E-Control-Daten dürfen weder gespeichert noch weitergegeben werden
+  function treffer(v) {
+    const nv = norm(v.trim());
+    if (nv.length < 2) return [];
+    const orte = G.findPlaces(nv).slice(0, 6).map((p) => ({ name: p[0], zusatz: p[1] || p[5], lat: p[2], lon: p[3] }));
+    const stationen = nv.length < 3 ? [] : G.findStations(nv).filter((s) => s.cc !== 'AT').slice(0, Math.max(2, 6 - orte.length)).map((s) => ({ name: s.name || s.op, zusatz: (s.name ? s.op + ' · ' : '') + (s.city || s.cc), lat: s.lat, lon: s.lon, lader: true }));
+    return orte.concat(stationen);
+  }
+  function zeigeTreffer(id) {
+    const feld = $('#p' + id), liste = $('#p' + id + 'liste');
+    if (!feld || !liste) return;
+    const t = f[id] ? [] : treffer(feld.value);
+    liste.hidden = !t.length && !(feld.value.trim().length >= 3 && !f[id]);
+    liste.innerHTML = t.length ? t.map((o, i) => '<button type="button" data-i="' + i + '">' + (o.lader ? '⚡ ' : '') + esc(o.name) + '<span class="k">' + esc(o.zusatz) + '</span></button>').join('')
+      : '<button type="button" disabled>' + L('Nichts gefunden', 'Nothing found') + '</button>';
+    liste.querySelectorAll('button[data-i]').forEach((b) => b.addEventListener('click', () => { waehleOrt(id, t[+b.dataset.i]); feld.value = text[id]; liste.hidden = true; feld.blur(); }));
+  }
+  function bindeForm() {
+    const on = (id, ev, fn) => { const el = $('#' + id); if (el) el.addEventListener(ev, fn); };
+    ['start', 'ziel'].forEach((id) => {
+      on('p' + id, 'focus', () => { G.lazyPlaces(); if (G.sheetSize() !== 'big') G.setSheet('big'); zeigeTreffer(id); });
+      on('p' + id, 'input', (e) => { text[id] = e.target.value; f[id] = null; zeigeTreffer(id); });
+      on('p' + id, 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#p' + id + 'liste button[data-i]'); if (b && !f[id]) b.click(); else e.target.blur(); } });
+    });
+    [['pstartSoc', 'startSoc'], ['pakku', 'akku'], ['pverbrauch', 'verbrauch']].forEach(([id, k]) => on(id, 'input', (e) => { f[k] = e.target.value; merkeForm(); }));
+    const waehle = (id, k, um) => on(id, 'click', (e) => { const b = e.target.closest('button'); if (!b) return; f[k] = um(b.dataset.v); merkeForm(); zeichne(); });
+    waehle('peinheit', 'einheit', String); waehle('pankunft', 'ankunftSoc', Number); waehle('pabstand', 'maxAbstandKm', Number);
+    on('pfilter', 'click', G.filterOeffnen);
+    on('pletzter', 'click', () => zeigePlan());
+    on('plos', 'click', plane);
+    on('phier', 'click', () => {
+      if (!navigator.geolocation) return;
+      toast(L('Standort wird bestimmt …', 'Finding your location …'), 22000);
+      G.getPos((p) => {
+        toast(L('Standort übernommen', 'Location set'));
+        waehleOrt('start', { name: L('Mein Standort', 'My location'), lat: Math.round(p.coords.latitude * 1e4) / 1e4, lon: Math.round(p.coords.longitude * 1e4) / 1e4 });
+        zeichne();
+      }, () => toast(L('Kein Standort. Erlaube ihn in den Android-Einstellungen oder gib den Ort ein.', 'No location. Allow it in the Android settings or enter the place.'), 6000));
+    });
+    if (loginNoetig && !G.angemeldet()) G.bindLogin('p');
+  }
+
+  // ---------- Anfrage ----------
+  async function plane() {
+    if (laeuft) return;
+    const { anfrage, fehlt } = alsAnfrage(f, G.filter());
+    if (fehlt) { toast(FEHLT[fehlt], 4500); const el = $('#p' + fehlt); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } return; }
+    const mein = laeuft = {};
+    const von = { start: f.start.name, ziel: f.ziel.name, startSoc: anfrage.startSoc };
+    fehler = null; zeichne();
+    let code = null, plan = null;
+    try {
+      const token = await G.zugang();
+      if (!token) code = 'anmelden';
+      else {
+        const abbruch = new AbortController(), uhr = setTimeout(() => abbruch.abort(), 60000);
+        try {
+          const r = await fetch(G.CFG.supabaseUrl + '/functions/v1/route-planen', {
+            method: 'POST', signal: abbruch.signal,
+            headers: { 'Content-Type': 'application/json', apikey: G.CFG.supabaseAnonKey, Authorization: 'Bearer ' + token }, body: JSON.stringify(anfrage),
+          });
+          const a = await r.json().catch(() => null);
+          if (r.ok && a && Array.isArray(a.stopps)) plan = a; else code = (a && a.fehler && a.fehler.code) || 'nicht-erreichbar';
+        } finally { clearTimeout(uhr); }
+      }
+    } catch (e) { code = 'netz'; }
+    if (laeuft !== mein) return;
+    laeuft = null;
+    if (plan) {
+      letzter = Object.assign({ zeit: Date.now() }, von, { plan });
+      wahl = null; merkePlan();
+      if (seite === 'form' && $('.pro')) zeigePlan(); else toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
+      return;
+    }
+    if (code === 'anmelden') loginNoetig = true; else fehler = FEHLER[code] || FEHLER['nicht-erreichbar'];
+    zeichne();
+    const ziel = $('.pro-login') || $('.pro-fehler');
+    if (ziel) ziel.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  // Der Plan bleibt auf dem Gerät. Dazu eine kurze Liste für die Seite „Gerade keine Verbindung“ (sw.js).
+  function merkePlan() {
+    store(PLAN, letzter);
+    const a = ansicht(letzter.plan, wahl);
+    store(OFFLINE, { titel: titel(letzter), stand: wann(letzter.zeit), luecke: !!a.luecke, quellen: letzter.plan.quellen.map(quelleText),
+      stopps: a.stopps.map((s) => ({ name: s.station.name, ort: s.station.ort || '', text: 'km ' + Math.round(s.station.km) + ' · ' + status(s.station) + ' · ' + L('laden bis ', 'charge to ') + s.ladenBis + ' %' + (s.station.fahrtrichtung === 'unklar' ? ' · ' + L('Fahrtrichtung prüfen', 'check direction') : ''), nav: G.navUrl(s.station) })) });
+  }
+  function loeschePlan() {
+    letzter = null; wahl = null;
+    try { localStorage.removeItem(PLAN); localStorage.removeItem(OFFLINE); } catch (e) { /* egal */ }
+    toast(L('Plan gelöscht', 'Plan deleted'));
+    seite = 'form'; zeichne();
+  }
+
+  // ---------- Plan ----------
+  const status = (s) => (s.status === 'unbewertet' ? L('Noch nicht bewertet', 'Not rated yet') : STATUS_TXT[s.status] || s.statusText);
+  const link = (b) => (/^https:\/\//.test(b.url || '') ? '<a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.text) + '</a>' : esc(b.text));
+  const knopf = (s, klasse) => '<a class="btn ' + klasse + '" target="_blank" rel="noopener" href="' + esc(G.navUrl(s)) + '">' + L('Navigieren', 'Navigate') + '</a>';
+  function stationHtml(s, weg) {
+    const daten = [s.kw + ' kW', s.ladepunkte + L(' Ladepunkte', ' charging points'), s.preisAb == null ? L('Preis unbekannt', 'price unknown') : L('ab ', 'from ') + fmtEur(s.preisAb), s.abstandRouteKm < 0.1 ? L('direkt an der Route', 'right on the route') : fmtKm(s.abstandRouteKm) + L(' neben der Route', ' off the route')];
+    return '<div class="pro-status">' + dotHtml(s.status === 'unbewertet' ? 'open' : s.status) + esc(status(s)) + '</div>' +
+      '<div class="m">' + esc(daten.join(' · ')) + '</div>' +
+      (weg.has(s.key) ? '<div class="pro-fehler">' + L('Inzwischen als ungeeignet für Gespanne gemeldet. Bitte neu planen.', 'Meanwhile reported as unsuitable for trailers. Please plan again.') + '</div>' : '') +
+      s.hinweise.map((h) => '<div class="pro-hinweis' + (h.typ === 'fahrtrichtung' || h.typ === 'abkoppeln' ? ' stark' : '') + '">' + esc(hinweisText(h)) + '</div>').join('') +
+      (s.belege.length ? '<div class="pro-quelle">' + L('Quelle: ', 'Source: ') + s.belege.map(link).join(', ') + '</div>' : '');
+  }
+  function stoppHtml(s, i, weg) {
+    const st = s.station, alt = (s.alternativen || []).filter((a) => !weg.has(a.key));
+    return '<li class="pro-stopp"><span class="pro-nr" style="background:' + farbe(st.status) + '">' + (i + 1) + '</span><div>' +
+      '<div class="t">' + esc(st.name) + '</div><div class="m">' + esc([st.name !== st.betreiber ? st.betreiber : '', st.ort].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="pro-laden"><b>km ' + Math.round(st.km) + '</b> · ' + L('Ankunft mit ', 'arrive with ') + pct(s.ankunftSoc) + ' · <b>' + L('laden bis ', 'charge to ') + s.ladenBis + ' %</b></div>' +
+      stationHtml(st, weg) +
+      '<div class="act">' + (weg.has(st.key) ? '' : knopf(st, '')) + '<button type="button" class="btn ghost" data-station="' + esc(st.key) + '">' + L('Station ansehen', 'View station') + '</button></div>' +
+      (s.gewaehlt ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('Hier bis ', 'Charging to ') + s.ladenBis + L(' % laden · zurück auf 80 %', ' % here · back to 80 %') + '</button>'
+        : (s.angebote || []).map((a) => '<button type="button" class="pro-angebot" data-stopp="' + i + '" data-bis="' + a.ladenBis + '">' + L('Hier bis ', 'Charge to ') + a.ladenBis + L(' % laden: ', ' % here: ') + esc(a.vorteile.map((v) => VORTEIL[v] || v).join(', ')) + '</button>').join('')) +
+      (alt.length ? '<details class="pro-alt"><summary>' + (alt.length === 1 ? L('1 Alternative', '1 alternative') : alt.length + L(' Alternativen', ' alternatives')) + '</summary>' +
+        alt.map((a) => '<div class="pro-altst"><div class="t">' + esc(a.name) + ' <span class="m">km ' + Math.round(a.km) + '</span></div>' + stationHtml(a, weg) + '<div class="act">' + knopf(a, 'ghost') + '<button type="button" class="btn ghost" data-station="' + esc(a.key) + '">' + L('Station ansehen', 'View station') + '</button></div></div>').join('') + '</details>' : '') +
+      '</div></li>';
+  }
+  function lueckeHtml(l) {
+    return '<div class="pro-fehler" role="alert"><b>' + L('Lücke: Das ist keine fahrbare Planung.', 'Gap: this is not a drivable plan.') + '</b><br>' +
+      L('Du kommst bis etwa km ' + Math.round(l.reichweiteBisKm) + '. ', 'You can get to about km ' + Math.round(l.reichweiteBisKm) + '. ') +
+      (l.naechsteStationKm == null ? L('Bis zum Ziel fehlen rund ', 'The destination is out of reach by about ') : L('Bis zur nächsten passenden Station (km ' + Math.round(l.naechsteStationKm) + ') fehlen rund ', 'The next suitable station (km ' + Math.round(l.naechsteStationKm) + ') is out of reach by about ')) +
+      fmtKm(Math.max(1, l.fehlendeKm)) + '. ' + L('Mehr Abstand zur Route, weniger Leistung oder ein höherer Preis im Filter können helfen.', 'More distance from the route, less power or a higher price in the filter can help.') + '</div>';
+  }
+  function planHtml(weg) {
+    const p = letzter.plan, a = ansicht(p, wahl), n = a.stopps.length;
+    const kopf = [Math.round(p.route.km) + ' km', n === 1 ? L('1 Ladestopp', '1 charging stop') : n + L(' Ladestopps', ' charging stops')];
+    if (a.ziel) kopf.push(L('am Ziel ', 'at the destination ') + pct(a.ziel.ankunftSoc));
+    const keineDaten = p.hinweise.filter((h) => h.typ === 'keine-daten'), sonst = p.hinweise.filter((h) => h.typ !== 'keine-daten');
+    return '<div class="pro-kopf">' + esc(kopf.join(' · ')) + '</div>' +
+      (a.luecke ? lueckeHtml(a.luecke) : '') +
+      (p.mehrLaden && wahl !== 'mehr' && a.luecke ? '<button type="button" class="pro-angebot" data-mehr>' + L('An mehreren Stopps mehr als 80 % laden: So geht es ohne Lücke', 'Charge to more than 80 % at several stops: this works without a gap') + '</button>' : '') +
+      (wahl === 'mehr' ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('An mehreren Stopps mehr laden · zurück auf 80 %', 'Charging more at several stops · back to 80 %') + '</button>' : '') +
+      keineDaten.map((h) => '<div class="pro-hinweis stark">' + esc(hinweisText(h)) + ' (' + h.abschnitte.map((x) => 'km ' + Math.round(x.vonKm) + '–' + Math.round(x.bisKm)).join(', ') + ')</div>').join('') +
+      '<ol class="pro-liste"><li class="pro-ende"><span class="pro-nr rand">A</span><div><div class="t">' + esc(letzter.start) + '</div><div class="m">' + L('Abfahrt mit ', 'departure with ') + pct(letzter.startSoc) + '</div></div></li>' +
+      a.stopps.map((s, i) => stoppHtml(s, i, weg)).join('') +
+      '<li class="pro-ende"><span class="pro-nr rand">B</span><div><div class="t">' + esc(letzter.ziel) + '</div><div class="m">' + (a.ziel ? 'km ' + Math.round(p.route.km) + L(' · Ankunft mit ', ' · arrive with ') + pct(a.ziel.ankunftSoc) : L('mit diesen Einstellungen nicht erreichbar', 'not reachable with these settings')) + '</div></div></li></ol>' +
+      sonst.map((h) => '<div class="note">' + esc(hinweisText(h)) + '</div>').join('') +
+      '<div class="note"><b>' + L('Quellen: ', 'Sources: ') + '</b>' + p.quellen.map((q) => esc(quelleText(q))).join(' · ') + '</div>' +
+      '<div class="act"><span class="m">' + L('Geplant: ', 'Planned: ') + esc(wann(letzter.zeit)) + '</span><button type="button" class="btn link" id="ploesch">' + L('Plan löschen', 'Delete plan') + '</button></div>';
+  }
+  function bindePlan() {
+    const body = $('#body'), alle = (s, fn) => body.querySelectorAll(s).forEach((b) => b.addEventListener('click', () => fn(b)));
+    const setze = (w) => { wahl = w; merkePlan(); zeichne(); zeigeKarte(false); };
+    alle('[data-station]', async (b) => {
+      scroll = body.scrollTop; b.disabled = true;
+      const da = await G.stationZeigen(b.dataset.station).catch(() => false);
+      b.disabled = false;
+      if (!da) toast(L('Die Station ist auf der Karte nicht mehr vorhanden.', 'The station is no longer on the map.'));
+    });
+    alle('[data-stopp]', (b) => setze({ stopp: +b.dataset.stopp, ladenBis: +b.dataset.bis }));
+    alle('[data-mehr]', () => setze('mehr'));
+    alle('[data-zurueck]', () => setze(null));
+    alle('#ploesch', loeschePlan);
+  }
+  function zeigePlan() { seite = 'plan'; fehler = null; scroll = $('#body').scrollTop = 0; G.setSheet('mid'); zeichne(); zeigeKarte(true); }
+
+  // ---------- Karte ----------
+  function raeumeKarte() {
+    marken.forEach((m) => m.remove()); marken = [];
+    const map = G.karte();
+    if (map && map.getSource('pro')) map.getSource('pro').setData({ type: 'FeatureCollection', features: [] });
+  }
+  function zeigeKarte(hin) {
+    raeumeKarte();
+    const map = G.karte();
+    if (!map || seite !== 'plan') return;
+    const p = letzter.plan, linie = p.route.linie || [];
+    if (!map.getSource('pro')) {
+      map.addSource('pro', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '© openrouteservice by HeiGIT' });
+      map.addLayer({ id: 'pro-linie', type: 'line', source: 'pro', paint: { 'line-color': '#1f4fa3', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 4, 10, 7], 'line-opacity': 0.7 }, layout: { 'line-cap': 'round', 'line-join': 'round' } }, 'sites-c');
+    }
+    if (linie.length > 1) map.getSource('pro').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: linie } });
+    const marke = (lonlat, t, bg, name, key) => {
+      const el = document.createElement(key ? 'button' : 'div');
+      el.className = 'pro-marke pro-nr' + (key ? '' : ' rand'); el.textContent = t; el.setAttribute('aria-label', name);
+      if (bg) el.style.background = bg;
+      if (key) el.addEventListener('click', (e) => { e.stopPropagation(); scroll = $('#body').scrollTop; G.stationZeigen(key); });
+      marken.push(new maplibregl.Marker({ element: el }).setLngLat(lonlat).addTo(map));
+    };
+    if (linie.length > 1) { marke(linie[0], 'A', '', letzter.start); marke(linie[linie.length - 1], 'B', '', letzter.ziel); }
+    ansicht(p, wahl).stopps.forEach((s, i) => marke([s.station.lon, s.station.lat], String(i + 1), farbe(s.station.status), s.station.name, s.station.key));
+    if (hin && linie.length > 1) {
+      const lon = linie.map((x) => x[0]), lat = linie.map((x) => x[1]);
+      setTimeout(() => { if (seite === 'plan') G.fitBox([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]]); }, 260);  // erst wenn die Liste ihre Höhe hat
+    }
+  }
+
+  // ---------- Rahmen ----------
+  let gezeigt = null;
+  const stand = () => {
+    if (seite === 'plan') return 'plan|' + [...gesperrt(letzter.plan, G.statusVon)].join();
+    return 'form|' + filterText() + '|' + (loginNoetig ? G.loginStand() : '');
+  };
+  function zeichne() {
+    const head = $('#sheethead'), body = $('#body');
+    gezeigt = stand();
+    delete body.dataset.site;
+    const vorher = body.querySelector('.pro') ? body.scrollTop : scroll;
+    if (seite === 'plan') {
+      head.innerHTML = '<button class="backbtn" id="pzurueck">‹ ' + L('Eingaben', 'Edit') + '</button><h2 class="pro-titel">' + esc(titel(letzter)) + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
+      body.innerHTML = '<div class="pro">' + planHtml(gesperrt(letzter.plan, G.statusVon)) + '</div>';
+      bindePlan();
+      $('#pzurueck').addEventListener('click', () => { seite = 'form'; scroll = 0; raeumeKarte(); body.scrollTop = 0; G.setSheet('big'); zeichne(); });
+    } else {
+      head.innerHTML = '<h2 class="pro-titel">' + L('Route planen', 'Plan a route') + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
+      body.innerHTML = '<div class="pro">' + formHtml() + '</div>';
+      bindeForm();
+    }
+    $('#pzu').addEventListener('click', () => { schliesse(); G.setSheet('mid'); G.renderList(); });
+    body.scrollTop = vorher;
+  }
+  function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }
+  const sichtbar = () => !!$('#body .pro');
+
+  G.anmelden({
+    offen: () => !!seite,
+    zu: schliesse,
+    /** Statt der Liste zeigen. true = erledigt. Schon Gezeigtes bleibt stehen, damit beim Tippen nichts verloren geht. */
+    zeige() {
+      if (!seite) return false;
+      if (!sichtbar() || gezeigt !== stand()) zeichne();
+      return true;
+    },
+    /** Anmeldung hat sich geändert */
+    konto() {
+      if (G.angemeldet()) loginNoetig = false;
+      if (seite === 'form' && sichtbar() && gezeigt !== stand()) zeichne();
+    },
+    /** Ortsverzeichnis nachgeladen: offene Trefferliste ergänzen */
+    orte() {
+      ['start', 'ziel'].forEach((id) => { if (document.activeElement && document.activeElement.id === 'p' + id) zeigeTreffer(id); });
+    },
+  });
+
+  // Knopf neben der Suche
+  const b = document.createElement('button');
+  b.className = 'iconbtn'; b.id = 'pbtn'; b.type = 'button';
+  b.setAttribute('aria-label', L('Route planen', 'Plan a route')); b.title = L('Route planen', 'Plan a route');
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></svg>';
+  b.addEventListener('click', () => {
+    G.autobahnZu();
+    if (seite) { G.renderList(); return; }
+    G.lazyPlaces();  // Ortsverzeichnisse schon jetzt laden, damit die ersten Treffer vollständig sind
+    seite = 'form'; G.setSheet('big'); G.renderList();
+  });
+  $('#fbtn').before(b);
+  $('#q').placeholder = L('Ort oder „A9“', 'Place or “A9”');  // vier Knöpfe: Der lange Text passt nicht mehr
+})();
