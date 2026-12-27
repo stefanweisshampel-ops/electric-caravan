@@ -3,7 +3,7 @@
 //           (Großbritannien und Irland: links).
 // Signal 2: Der Name. „Ost“ liegt östlich der Autobahn, dort fährt man nach Norden; „Nord“ bei der Fahrt nach Westen.
 // Koordinaten und Namen sind einzeln nicht verlässlich genug (siehe docs/gespann-lader-pro.md). Widersprechen sie sich,
-// ist das Ergebnis „unklar“, und die Station wird nie als Stopp geplant.
+// ist das Ergebnis „unklar“. Solche Stationen werden mitgeplant, aber immer mit „Fahrtrichtung prüfen“.
 
 const LINKSVERKEHR = new Set(['GB', 'IE']);
 // Nur von der Autobahn aus erreichbar

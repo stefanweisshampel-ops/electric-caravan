@@ -61,7 +61,8 @@ Umweg = Luftlinie × 1,3, für Hin- und Rückweg je einmal beim Verbrauch.
 2. **Name:** „Ost“ gehört zur Fahrt nach Norden, „Nord“ zur Fahrt nach Westen.
 
 Passen beide: nehmen. Sprechen beide für die Gegenseite, oder die Lage allein, wenn der Name nichts sagt: ausschließen.
-Widerspruch: nie als Stopp, höchstens als Alternative mit „Fahrtrichtung prüfen“.
+Widerspruch: „unklar“. Unklare Stationen werden mitgeplant, als Stopp und als Alternative, immer mit „Fahrtrichtung prüfen“.
+Bei gleicher Bewertung geht eine sichere Station vor. Ist ein Stopp unklar, steht zuerst eine sichere Alternative dabei, wenn es eine gibt.
 Raststätten mehr als 1,5 km neben der Route gehören zu einer anderen Autobahn und fallen weg.
 
 **Autohöfe und Gewerbegebiete gelten immer als von beiden Seiten erreichbar** (`fahrtrichtung: "beide"`) und werden als Stopp

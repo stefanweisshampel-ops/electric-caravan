@@ -13,21 +13,18 @@ const MAX_ALTERNATIVEN = 2;
 
 const r1 = (x) => Math.round(x * 10) / 10;
 
-/** Stationen der Strecke zuordnen und nach Fahrtrichtung trennen */
+/** Stationen der Strecke zuordnen; die der Gegenfahrbahn und anderer Autobahnen fallen weg */
 function kandidaten(stationen, strecke, e) {
-  const sicher = [], unklar = [];
+  const kand = [];
   stationen.forEach((s) => {
     if (!erlaubt(s, e)) return;
     const st = strecke.naechste(s.lat, s.lon, e.maxAbstandKm);
     if (!st) return;
     const richtung = fahrtrichtung(s, st, strecke);
     if (richtung === 'gegen' || richtung === 'fremd') return;
-    const k = { s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), richtung, unklar: richtung === 'unklar' };
-    (k.unklar ? unklar : sicher).push(k);
+    kand.push({ s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), richtung, unklar: richtung === 'unklar' });
   });
-  const nachStrecke = (a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1);
-  sicher.sort(nachStrecke).forEach((k, i) => { k.i = i; });
-  return { sicher, unklar: unklar.sort(nachStrecke) };
+  return kand.sort((a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1)).map((k, i) => Object.assign(k, { i }));
 }
 
 class Loeser {
@@ -39,16 +36,17 @@ class Loeser {
   weite(soc) { return etappeKm(this.e.kapazitaetKwh, this.e.kwh100, soc, this.e.ankunftSoc); }
 
   /** Erreichbare Stationen ab einer Stelle, beste zuerst. ab: { v, u, i } (i = Index der Station, -1 = Start) */
-  auswahl(ab, soc, liste = this.kand) {
+  auswahl(ab, soc) {
     const E = this.weite(soc), grenze = ab.v - ab.u + E;
-    return liste
+    return this.kand
       .filter((k) => k.v > ab.v && k.v + k.u <= grenze && k.v - k.u + this.weite(this.stufe(k)) >= grenze + MIN_GEWINN_KM)
       .map((k) => {
         const imFenster = k.v - ab.v + ab.u + k.u >= FENSTER_AB * E;
-        // bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor
+        // bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor.
+        // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor.
         return { k, zone: (imFenster ? 0 : 2) + (k.rang >= RANG_UNBEWERTET ? 1 : 0) };
       })
-      .sort((a, b) => a.zone - b.zone || a.k.rang - b.k.rang || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1))
+      .sort((a, b) => a.zone - b.zone || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1))
       .map((x) => x.k);
   }
 
@@ -118,10 +116,10 @@ function stationsAusgabe(k, e) {
  */
 export function plane({ eingaben: e, route, stationen, meta }) {
   const strecke = new Strecke(route);
-  const { sicher, unklar } = kandidaten(stationen, strecke, e);
+  const kand = kandidaten(stationen, strecke, e);
   const zielV = strecke.verbrauchKm;
   const voll = etappeKm(e.kapazitaetKwh, e.kwh100, 100, 0);
-  const loeser = new Loeser(sicher, zielV, e, e.ladenBis);
+  const loeser = new Loeser(kand, zielV, e, e.ladenBis);
   const plan = loeser.ab(START, e.startSoc);
   const benutzt = new Set();
   const zeige = (k) => { benutzt.add(k.s); return stationsAusgabe(k, e); };
@@ -151,9 +149,10 @@ export function plane({ eingaben: e, route, stationen, meta }) {
   plan.kette.forEach((k, n) => {
     const ab = n ? plan.kette[n - 1] : START, soc = n ? stufe(ab) : e.startSoc;
 
-    // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht. Zuletzt die mit unklarer Fahrtrichtung.
-    const andere = loeser.auswahl(ab, soc).filter((a) => a !== k && (!plan.ok || loeser.abStation(a).ok))
-      .concat(loeser.auswahl(ab, soc, unklar));
+    // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht
+    const andere = loeser.auswahl(ab, soc).filter((a) => a !== k && (!plan.ok || loeser.abStation(a).ok));
+    // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
+    if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);
     stopps[n].alternativen = andere.slice(0, MAX_ALTERNATIVEN).map((a) => zeige(a));
 
     // Angebote: hier bis 90 oder 100 % laden, wenn es etwas bringt. Folgestopps werden neu gerechnet.
@@ -176,7 +175,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     const letzter = plan.kette.length ? plan.kette[plan.kette.length - 1] : START;
     const soc = plan.kette.length ? stufe(letzter) : e.startSoc;
     const grenze = letzter.v - letzter.u + loeser.weite(soc);
-    const naechster = sicher.find((k) => k.v > letzter.v && k.v + k.u > grenze);
+    const naechster = kand.find((k) => k.v > letzter.v && k.v + k.u > grenze);
     const zielNaeher = !naechster || zielV <= naechster.v + naechster.u;
     const kmBeiV = (v) => { // Reichweite endet nie auf der Fähre, daher genügt die erste passende Stelle
       const i = strecke.v.findIndex((x) => x >= v);
@@ -190,7 +189,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     };
     // Reicht mehr Laden an einem Stopp nicht, dann an mehreren, je Stopp nur so viel wie nötig
     for (const L of angebotSchliesst ? [] : STUFEN) {
-      const l = new Loeser(sicher, zielV, e, L), p = l.ab(START, e.startSoc);
+      const l = new Loeser(kand, zielV, e, L), p = l.ab(START, e.startSoc);
       if (!p.ok) continue;
       const noetig = new Map(p.kette.map((k, n) => {
         const danach = p.kette[n + 1], bedarf = danach ? danach.v - k.v + k.u + danach.u : zielV - k.v + k.u;

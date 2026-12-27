@@ -95,14 +95,35 @@ test('Name: quer zur Fahrt sagt nichts, Ort und „Richtung …“ zählen nicht
   assert.equal(seiteAusName({ name: 'Raststätte Nord', cc: 'DE' }, 300), 'eigene');
 });
 
-test('Im Plan: Gegenseite nie, unklar nur als Alternative mit Hinweis', () => {
-  const gegen = rast('Raststätte Testberg West', -0.1), unklar = station(160, 'ja', { name: 'Raststätte Zweifel West', rechts: 0.1 });
-  assert.equal(planen(gerade(270), [gegen]).status, 'luecke');
-  assert.equal(planen(gerade(270), [unklar]).status, 'luecke');
-  const fremd = rast('Raststätte Fernab Ost', 2);
-  assert.deepEqual(planen(gerade(270), [fremd, station(140, 'nein')]).stopps[0].alternativen, []);
-  const p = planen(gerade(270), [gegen, unklar, station(140, 'nein')]);
+test('Im Plan: Gegenseite und fremde Autobahn nie', () => {
+  assert.equal(planen(gerade(270), [rast('Raststätte Testberg West', -0.1)]).status, 'luecke');
+  assert.equal(planen(gerade(270), [rast('Raststätte Fernab Ost', 2)]).status, 'luecke');
+});
+
+const zweifel = (km, bew) => station(km, bew, { name: 'Raststätte Zweifel West', rechts: 0.1 });
+const mitHinweis = (s) => s.hinweise.some((h) => h.typ === 'fahrtrichtung' && h.text.startsWith('Fahrtrichtung prüfen'));
+
+test('Unklare Station wird geplant, immer mit „Fahrtrichtung prüfen“', () => {
+  const p = planen(gerade(270), [zweifel(160, 'ja'), station(140, 'nein')]);
+  assert.equal(p.status, 'ok');
+  assert.equal(p.stopps[0].station.name, 'Raststätte Zweifel West');
+  assert.equal(p.stopps[0].station.fahrtrichtung, 'unklar');
+  assert.ok(mitHinweis(p.stopps[0].station));
+  assert.deepEqual(p.stopps[0].alternativen.map((a) => [a.name, mitHinweis(a)]), [['km 140', false]]);
+});
+
+test('Gleiche Bewertung: sichere Fahrtrichtung geht vor, unklare bleibt Alternative mit Hinweis', () => {
+  const p = planen(gerade(270), [zweifel(160, 'ja'), station(140, 'ja')]);
   assert.equal(p.stopps[0].station.name, 'km 140');
-  assert.deepEqual(p.stopps[0].alternativen.map((a) => a.name), ['Raststätte Zweifel West']);
-  assert.ok(p.stopps[0].alternativen[0].hinweise.some((h) => h.typ === 'fahrtrichtung'));
+  assert.deepEqual(p.stopps[0].alternativen.map((a) => [a.name, mitHinweis(a)]), [['Raststätte Zweifel West', true]]);
+});
+
+test('Unklarer Stopp: zuerst eine sicher erreichbare Alternative', () => {
+  const p = planen(gerade(270), [zweifel(160, 'ja'), zweifel(155, 'ja'), zweifel(150, 'ja'), station(140, 'nein')]);
+  assert.ok(mitHinweis(p.stopps[0].station));
+  assert.equal(p.stopps[0].alternativen[0].name, 'km 140');
+});
+
+test('Unklare schwarze Station wird nie ausgegeben', () => {
+  assert.equal(planen(gerade(270), [zweifel(160, 'ungeeignet')]).status, 'luecke');
 });
