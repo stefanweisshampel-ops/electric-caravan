@@ -382,7 +382,7 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
     out_rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], s['extra'], s['kw'], s['n'], flags,
                      s['hours'], s['since'], s['mw'], [[a, s['pos'][a]] for a in s['A']]])
 
-# gazetteer from the whole register (all stations, so small towns are found too)
+# gazetteer from the whole register (all stations); places without a charger are added from GeoNames below
 # Schreibweisen, die sich nur in Groß-/Kleinschreibung (oder ß/ss) unterscheiden, zählen als ein Ort
 # („hamburg“, „HEidelberg“, „Giessen“); angezeigt wird die häufigste Schreibweise.
 # Ortsmitte robust gegen falsch verortete Säulen im Register: dichtester Haufen statt Mittelwert.
@@ -432,6 +432,9 @@ places.sort(key=lambda p: -p[4])
 # Zum Nachsehen im Lauf-Protokoll: Orte, bei denen die meisten Säulen weit verstreut liegen
 print('places with scattered stations', len(unsure))
 for u in sorted(unsure, reverse=True)[:25]: print('  %d Säulen, %d%% im Haufen: %s (%s) → %s, %s' % u)
+# Orte ohne Ladesäule aus GeoNames ergänzen (Dranske, Raßnitz …)
+from orte_de import ergaenze
+places = ergaenze(places)
 
 import prices as PR
 data = {'stand': STAND, 'fields': FIELDS, 'ops': ops, 'sites': out_rows, 'places': [],
