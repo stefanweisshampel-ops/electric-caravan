@@ -41,11 +41,28 @@ test('Ohne Himmelsrichtung entscheidet die Lage', () => {
 test('Autohöfe und Stationen abseits sind aus beiden Richtungen erreichbar', () => {
   assert.equal(pruefe(rast('Autohof Testberg', -0.15)), 'frei');
   assert.equal(pruefe(station(150, 'ja', { rechts: -0.8 })), 'frei');
-  assert.equal(pruefe(station(150, 'ja', { rechts: -0.1 })), 'unklar'); // direkt an der Autobahn, falsche Seite, kein Hinweis
+  assert.equal(pruefe(station(150, 'ja', { rechts: -0.1, addr: 'Testweg, 12345 Ort' })), 'unklar'); // direkt an der Autobahn, falsche Seite, kein Hinweis
 });
 
-test('Raststätte an einer anderen Straße ist unklar', () => {
-  assert.equal(pruefe(rast('Raststätte Testberg Ost', 2)), 'unklar');
+test('Direkt an der Autobahn, falsche Seite: Straße mit Hausnummer ist eine normale Station', () => {
+  const links = (addr, mehr = {}) => pruefe(station(150, 'ja', { rechts: -0.1, name: '', addr, ...mehr }));
+  assert.equal(links('Behringer Straße 63, 29646 Bispingen'), 'frei');
+  assert.equal(links('Otto-Hahn-Straße 1 - 5, 34253 Lohfelden'), 'frei');
+  assert.equal(links('Autobahn A7, 36148 Uttrichshausen'), 'unklar');
+  assert.equal(links('An der A 7, 36148 Uttrichshausen'), 'unklar');
+  assert.equal(links('Apothekerholz 3, 24623 Großenaspe', { name: 'Brokenlande West' }), 'unklar'); // Himmelsrichtung im Namen
+  assert.equal(links('Restoroute 3, 1470 Lully', { cc: 'CH' }), 'unklar'); // nur für Deutschland geprüft
+});
+
+test('Ort mit Himmelsrichtung ohne Straße zählt als Raststätte', () => {
+  assert.equal(pruefe(station(150, 'ja', { rechts: -0.1, name: '', addr: 'Großenmoor West, 36151 Burghaun' })), 'gegen');
+  assert.equal(pruefe(station(150, 'ja', { rechts: 0.1, name: '', addr: 'Großenmoor Ost, 36151 Burghaun' })), 'eigene');
+  assert.equal(pruefe(station(150, 'ja', { rechts: 0.1, name: '', addr: 'Großenmoor West, 36151 Burghaun' })), 'unklar');
+});
+
+test('Raststätte an einer anderen Straße: weit weg fremd, sonst unklar', () => {
+  assert.equal(pruefe(rast('Raststätte Testberg Ost', 2)), 'fremd');
+  assert.equal(pruefe(rast('Raststätte Testberg Ost', 1)), 'unklar');
   assert.equal(pruefe(rast('Raststätte Testberg Ost', 0.1), new Strecke(gerade(270, { autobahn: [] }))), 'unklar');
 });
 
@@ -61,6 +78,8 @@ test('Im Plan: Gegenseite nie, unklar nur als Alternative mit Hinweis', () => {
   const gegen = rast('Raststätte Testberg West', -0.1), unklar = station(160, 'ja', { name: 'Raststätte Zweifel West', rechts: 0.1 });
   assert.equal(planen(gerade(270), [gegen]).status, 'luecke');
   assert.equal(planen(gerade(270), [unklar]).status, 'luecke');
+  const fremd = rast('Raststätte Fernab Ost', 2);
+  assert.deepEqual(planen(gerade(270), [fremd, station(140, 'nein')]).stopps[0].alternativen, []);
   const p = planen(gerade(270), [gegen, unklar, station(140, 'nein')]);
   assert.equal(p.stopps[0].station.name, 'km 140');
   assert.deepEqual(p.stopps[0].alternativen.map((a) => a.name), ['Raststätte Zweifel West']);

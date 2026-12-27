@@ -62,7 +62,15 @@ Umweg = Luftlinie × 1,3, für Hin- und Rückweg je einmal beim Verbrauch.
 
 Passen beide: nehmen. Sprechen beide für die Gegenseite, oder die Lage allein, wenn der Name nichts sagt: ausschließen.
 Widerspruch: nie als Stopp, höchstens als Alternative mit „Fahrtrichtung prüfen“. Autohöfe gelten für beide Richtungen.
-Bekannte Grenze: Im Zweifel fehlt eher eine passende Raststätte, als dass eine falsche vorgeschlagen wird.
+Raststätten mehr als 1,5 km neben der Route gehören zu einer anderen Autobahn und fallen weg.
+
+Ohne Wort wie „Raststätte“ im Text und näher als 200 m an der Autobahn: Ein Ort mit Himmelsrichtung ohne Straße („Großenmoor Ost“)
+zählt als Raststätte. In Deutschland ist eine Straße mit Hausnummer eine normale Station, aus beiden Richtungen erreichbar.
+Im Ausland trägt diese Regel nicht („Restoroute 3“), dort bleibt so eine Station auf der falschen Seite „unklar“.
+
+Geprüft an Hamburg–Würzburg (A1/A7, gespeichert am 27.12.2026): 14 Standorte auf der eigenen und 16 auf der Gegenseite, alle richtig.
+Bekannte Grenzen: Im Zweifel fehlt eher eine passende Raststätte. Eine Raststätte mit Straße und Hausnummer, aber ohne jeden
+Hinweis im Text, würde trotzdem als normale Station gelten.
 Später genauer: Raststättenflächen aus OpenStreetMap.
 
 ## Routendienst, Schlüssel, Limit

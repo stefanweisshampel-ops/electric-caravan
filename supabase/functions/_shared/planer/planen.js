@@ -21,7 +21,7 @@ function kandidaten(stationen, strecke, e) {
     const st = strecke.naechste(s.lat, s.lon, e.maxAbstandKm);
     if (!st) return;
     const richtung = fahrtrichtung(s, st, strecke);
-    if (richtung === 'gegen') return;
+    if (richtung === 'gegen' || richtung === 'fremd') return;
     const k = { s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), unklar: richtung === 'unklar' };
     (k.unklar ? unklar : sicher).push(k);
   });
