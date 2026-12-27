@@ -36,6 +36,67 @@
     const davor = plan.stopps.slice(0, wahl.stopp);
     return { stopps: davor.concat(Object.assign({}, s, { ladenBis: a.ladenBis, gewaehlt: true }), a.folgestopps), ziel: a.ziel, luecke: null };
   }
+  /** Alle Stationen, die der Plan irgendwo nennt: Schlüssel → Station */
+  function bekannte(plan) {
+    const m = new Map(), nimm = (liste) => (liste || []).forEach((s) => {
+      m.set(s.station.key, s.station);
+      (s.alternativen || []).forEach((a) => { if (!m.has(a.key)) m.set(a.key, a); });
+      (s.angebote || []).forEach((a) => nimm(a.folgestopps));
+    });
+    nimm(plan.stopps); nimm(plan.mehrLaden && plan.mehrLaden.stopps);
+    (plan.weitere || []).forEach((s) => m.set(s.key, s));
+    return m;
+  }
+  /** Ladestände einer Stoppliste nachrechnen, wie planen.js. null = eine Etappe ist zu lang; ziel null = Ziel nicht erreichbar */
+  function rechne(r, stopps) {
+    const rund = (x) => Math.round(x * 10) / 10, reicht = (soc) => soc >= r.ankunftSoc - 0.05;
+    let v = 0, u = 0, soc = r.startSoc;
+    const aus = [];
+    for (const s of stopps) {
+      const st = s.station, etappe = st.verbrauchKm - v + u + st.zufahrtKm, an = soc - (etappe / r.vollKm) * 100;
+      if (!(st.verbrauchKm > v) || !reicht(an)) return null;
+      aus.push(Object.assign({}, s, { etappeKm: rund(etappe), umwegKm: rund(2 * st.zufahrtKm), ankunftSoc: rund(an) }));
+      v = st.verbrauchKm; u = st.zufahrtKm; soc = s.ladenBis;
+    }
+    const etappe = r.zielVerbrauchKm - v + u, an = soc - (etappe / r.vollKm) * 100;
+    return { stopps: aus, ziel: reicht(an) ? { etappeKm: rund(etappe), ankunftSoc: rund(an) } : null };
+  }
+  /**
+   * Alternative übernehmen: neuer Plan, in dem Stopp i durch die Station key ersetzt ist. Vom Rest bleibt so viel wie
+   * möglich; wo der Akku nicht reicht, springt die Folge vom Server ein, ohne zusätzliche Halte. null = geht hier nicht. Der alte Stopp wird selbst zur Alternative.
+   */
+  function tausche(plan, wahl, i, key) {
+    const r = plan.rechnung, jetzt = ansicht(plan, wahl), alt = jetzt.stopps[i], neu = alt && (alt.alternativen || []).find((a) => a.key === key);
+    if (!r || !neu || jetzt.stopps.some((s) => s.station.key === key)) return null;
+    const { folge, luecke, ladenBis, ...station } = neu;
+    const kurz = (s) => ({ key: s.station.key, ladenBis: s.ladenBis });
+    const ohneAngebot = (s) => Object.assign({}, s, { angebote: [], gewaehlt: false });
+    const danach = jetzt.stopps.slice(i + 1), davor = jetzt.stopps.slice(0, i).map(ohneAngebot);
+    const zurueck = Object.assign({}, alt.station, { ladenBis: alt.ladenBis, folge: danach.map(kurz), luecke: jetzt.luecke });
+    const eintrag = (bis) => ({ station, ladenBis: bis, angebote: [], alternativen: [zurueck].concat(alt.alternativen.filter((a) => a.key !== key)) });
+    const kenne = bekannte(plan);
+    if (folge.some((x) => !kenne.has(x.key))) return null;
+    const rest = folge.map((x) => {
+      const da = jetzt.stopps.find((s) => s.station.key === x.key && s.ladenBis === x.ladenBis);
+      return da ? ohneAngebot(da) : { station: kenne.get(x.key), ladenBis: x.ladenBis, angebote: [], alternativen: [] };
+    });
+    let l = null, neuer = null;
+    // Zuerst alles behalten, dann immer weniger: die ersten j Stopps aus der Folge, danach die bisherigen ab Stelle m
+    const hoechstens = Math.max(rest.length, danach.length);
+    for (let m = 0; m <= danach.length && !neuer && !jetzt.luecke; m++) {
+      for (let j = 0; j <= rest.length && j + danach.length - m <= hoechstens && !neuer; j++) {
+        const x = rechne(r, davor.concat(eintrag(alt.ladenBis), rest.slice(0, j), danach.slice(m)));
+        if (x && x.ziel) neuer = x;
+      }
+    }
+    if (!neuer) {
+      neuer = rechne(r, davor.concat(eintrag(ladenBis), rest));
+      if (!neuer || (!neuer.ziel && !luecke)) return null;
+      if (!neuer.ziel) l = luecke;
+    }
+    // Alle bekannten Stationen mitnehmen, damit sich jeder Tausch wieder zurücknehmen lässt
+    return Object.assign({}, plan, { status: l ? 'luecke' : 'ok', stopps: neuer.stopps, ziel: neuer.ziel, luecke: l, mehrLaden: null, weitere: [...kenne.values()] });
+  }
   /** Stationen, die in einem gespeicherten Plan stehen und inzwischen als ungeeignet bewertet sind (Schlüssel) */
   function gesperrt(plan, statusVon) {
     const alle = new Set();
@@ -45,6 +106,7 @@
       (s.angebote || []).forEach((a) => nimm(a.folgestopps));
     });
     nimm(plan.stopps); nimm(plan.mehrLaden && plan.mehrLaden.stopps);
+    (plan.weitere || []).forEach((s) => alle.add(s.key));
     return new Set([...alle].filter((k) => statusVon(k) === 'ungeeignet'));
   }
   // </rein>
@@ -53,7 +115,7 @@
   const FORM = 'gl-pro-form', PLAN = 'gl-pro-plan', OFFLINE = 'gl-pro-offline';
   const f = Object.assign({ startSoc: '100', akku: '', verbrauch: '', einheit: 'kwh100', ankunftSoc: 10, maxAbstandKm: 3 }, store(FORM) || {}, { start: null, ziel: null });
   const text = { start: '', ziel: '' };   // Text in den Ortsfeldern, auch wenn noch nichts gewählt ist
-  let letzter = store(PLAN);              // { zeit, start, ziel, startSoc, plan }, nur auf diesem Gerät
+  let letzter = store(PLAN);              // { zeit, start, ziel, startSoc, plan, vorschlag }, nur auf diesem Gerät; vorschlag = Plan vor dem ersten Tausch
   if (!letzter || !letzter.plan || !Array.isArray(letzter.plan.stopps) || !letzter.plan.route) letzter = null;
   let seite = null;                       // null (zu) | 'form' | 'plan'
   let wahl = null, laeuft = null, fehler = null, loginNoetig = false, marken = [], scroll = 0;
@@ -233,7 +295,7 @@
   // ---------- Plan ----------
   const status = (s) => (s.status === 'unbewertet' ? L('Noch nicht bewertet', 'Not rated yet') : STATUS_TXT[s.status] || s.statusText);
   const link = (b) => (/^https:\/\//.test(b.url || '') ? '<a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.text) + '</a>' : esc(b.text));
-  const knopf = (s, klasse) => '<a class="btn ' + klasse + '" target="_blank" rel="noopener" href="' + esc(G.navUrl(s)) + '">' + L('Navigieren', 'Navigate') + '</a>';
+  const knopf = (s) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(G.navUrl(s)) + '">' + L('Navigieren', 'Navigate') + '</a>';
   function stationHtml(s, weg) {
     const daten = [s.kw + ' kW', s.ladepunkte + L(' Ladepunkte', ' charging points'), s.preisAb == null ? L('Preis unbekannt', 'price unknown') : L('ab ', 'from ') + fmtEur(s.preisAb), s.abstandRouteKm < 0.1 ? L('direkt an der Route', 'right on the route') : fmtKm(s.abstandRouteKm) + L(' neben der Route', ' off the route')];
     return '<div class="pro-status">' + dotHtml(s.status === 'unbewertet' ? 'open' : s.status) + esc(status(s)) + '</div>' +
@@ -243,16 +305,21 @@
       (s.belege.length ? '<div class="pro-quelle">' + L('Quelle: ', 'Source: ') + s.belege.map(link).join(', ') + '</div>' : '');
   }
   function stoppHtml(s, i, weg) {
-    const st = s.station, alt = (s.alternativen || []).filter((a) => !weg.has(a.key));
+    const st = s.station, jetzt = ansicht(letzter.plan, wahl).stopps, n = jetzt.length;
+    // Alternativen, mit denen es weitergeht: [Station, Plan nach dem Übernehmen]. Pläne von früher kennen das noch nicht: nur zeigen.
+    const alt = (s.alternativen || []).filter((a) => !weg.has(a.key)).map((a) => [a, tausche(letzter.plan, wahl, i, a.key)])
+      .filter(([, p]) => (p ? !p.stopps.some((x, j) => j > i && weg.has(x.station.key)) : !letzter.plan.rechnung));
+    const folgen = (p) => (p.luecke ? L('Danach bleibt eine Lücke.', 'A gap remains after this.') : p.stopps.length === n ? (p.stopps.some((x, j) => j > i && !jetzt.some((y) => y.station.key === x.station.key)) ? L('Damit ändert sich auch ein späterer Stopp.', 'This also changes a later stop.') : '') : L('Damit ' + p.stopps.length + ' statt ' + n + ' Ladestopps.', 'This makes ' + p.stopps.length + ' instead of ' + n + ' charging stops.'));
     return '<li class="pro-stopp"><span class="pro-nr" style="background:' + farbe(st.status) + '">' + (i + 1) + '</span><div>' +
       '<div class="t">' + esc(st.name) + '</div><div class="m">' + esc([st.name !== st.betreiber ? st.betreiber : '', st.ort].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pro-laden"><b>km ' + Math.round(st.km) + '</b> · ' + L('Ankunft mit ', 'arrive with ') + pct(s.ankunftSoc) + ' · <b>' + L('laden bis ', 'charge to ') + s.ladenBis + ' %</b></div>' +
       stationHtml(st, weg) +
-      '<div class="act">' + (weg.has(st.key) ? '' : knopf(st, '')) + '<button type="button" class="btn ghost" data-station="' + esc(st.key) + '">' + L('Station ansehen', 'View station') + '</button></div>' +
+      '<div class="act">' + (weg.has(st.key) ? '' : knopf(st)) + '<button type="button" class="btn ghost" data-station="' + esc(st.key) + '">' + L('Station ansehen', 'View station') + '</button></div>' +
       (s.gewaehlt ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('Hier bis ', 'Charging to ') + s.ladenBis + L(' % laden · zurück auf 80 %', ' % here · back to 80 %') + '</button>'
         : (s.angebote || []).map((a) => '<button type="button" class="pro-angebot" data-stopp="' + i + '" data-bis="' + a.ladenBis + '">' + L('Hier bis ', 'Charge to ') + a.ladenBis + L(' % laden: ', ' % here: ') + esc(a.vorteile.map((v) => VORTEIL[v] || v).join(', ')) + '</button>').join('')) +
       (alt.length ? '<details class="pro-alt"><summary>' + (alt.length === 1 ? L('1 Alternative', '1 alternative') : alt.length + L(' Alternativen', ' alternatives')) + '</summary>' +
-        alt.map((a) => '<div class="pro-altst"><div class="t">' + esc(a.name) + ' <span class="m">km ' + Math.round(a.km) + '</span></div>' + stationHtml(a, weg) + '<div class="act">' + knopf(a, 'ghost') + '<button type="button" class="btn ghost" data-station="' + esc(a.key) + '">' + L('Station ansehen', 'View station') + '</button></div></div>').join('') + '</details>' : '') +
+        alt.map(([a, p]) => '<div class="pro-altst"><div class="t">' + esc(a.name) + ' <span class="m">km ' + Math.round(a.km) + '</span></div>' + stationHtml(a, weg) + (p && folgen(p) ? '<div class="pro-hinweis">' + folgen(p) + '</div>' : '') +
+          '<div class="act">' + (p ? '<button type="button" class="btn" data-tausch="' + i + '" data-key="' + esc(a.key) + '">' + L('Übernehmen', 'Use this one') + '</button>' : '') + '<button type="button" class="btn ghost" data-station="' + esc(a.key) + '">' + L('Station ansehen', 'View station') + '</button></div></div>').join('') + '</details>' : '') +
       '</div></li>';
   }
   function lueckeHtml(l) {
@@ -270,6 +337,7 @@
       (a.luecke ? lueckeHtml(a.luecke) : '') +
       (p.mehrLaden && wahl !== 'mehr' && a.luecke ? '<button type="button" class="pro-angebot" data-mehr>' + L('An mehreren Stopps mehr als 80 % laden: So geht es ohne Lücke', 'Charge to more than 80 % at several stops: this works without a gap') + '</button>' : '') +
       (wahl === 'mehr' ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('An mehreren Stopps mehr laden · zurück auf 80 %', 'Charging more at several stops · back to 80 %') + '</button>' : '') +
+      (letzter.vorschlag ? '<button type="button" class="pro-angebot an" data-vorschlag>✓ ' + L('Von dir geändert · zurück zum Vorschlag', 'Changed by you · back to the suggestion') + '</button>' : '') +
       keineDaten.map((h) => '<div class="pro-hinweis stark">' + esc(hinweisText(h)) + ' (' + h.abschnitte.map((x) => 'km ' + Math.round(x.vonKm) + '–' + Math.round(x.bisKm)).join(', ') + ')</div>').join('') +
       '<ol class="pro-liste"><li class="pro-ende"><span class="pro-nr rand">A</span><div><div class="t">' + esc(letzter.start) + '</div><div class="m">' + L('Abfahrt mit ', 'departure with ') + pct(letzter.startSoc) + '</div></div></li>' +
       a.stopps.map((s, i) => stoppHtml(s, i, weg)).join('') +
@@ -288,6 +356,15 @@
       if (!da) toast(L('Die Station ist auf der Karte nicht mehr vorhanden.', 'The station is no longer on the map.'));
     });
     alle('[data-stopp]', (b) => setze({ stopp: +b.dataset.stopp, ladenBis: +b.dataset.bis }));
+    alle('[data-tausch]', (b) => {
+      const neu = tausche(letzter.plan, wahl, +b.dataset.tausch, b.dataset.key);
+      if (!neu) return;
+      const name = neu.stopps[+b.dataset.tausch].station.name;
+      letzter = Object.assign({}, letzter, { plan: neu, vorschlag: letzter.vorschlag || letzter.plan });
+      setze(null);
+      toast(name + L(' übernommen. Ladestände neu berechnet.', ' selected. Charge levels recalculated.'), 3500);
+    });
+    alle('[data-vorschlag]', () => { letzter = Object.assign({}, letzter, { plan: letzter.vorschlag, vorschlag: null }); setze(null); });
     alle('[data-mehr]', () => setze('mehr'));
     alle('[data-zurueck]', () => setze(null));
     alle('#ploesch', loeschePlan);

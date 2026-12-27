@@ -44,7 +44,8 @@ kann, und wird kein Teaser.**
 - **Schwarz wird nie ausgegeben.** Sind die Bewertungen nicht vollständig abrufbar, gibt es keinen Plan.
 - Suchfenster 60–100 % der Etappe. Reihenfolge: bewertet im Fenster, unbewertet im Fenster, bewertet davor, unbewertet davor.
   Bei gleichem Rang gewinnt die spätere Station. Ein Stopp, der keinen anderen erspart, entfällt.
-- 1–2 Alternativen je Stopp, soweit vorhanden.
+- 1–2 Alternativen je Stopp, soweit vorhanden. `folge` nennt die Stopps danach, falls man sie übernimmt, `weitere` die Stationen,
+  die nur dort vorkommen, und `rechnung` die Werte zum Nachrechnen der Ladestände.
 - 90/100 % als Angebot mit neu gerechneten Folgestopps, wenn es eine Lücke schließt, einen Stopp spart oder eine besser
   bewertete Station erreichbar macht. Reicht das an einem Stopp nicht, steht unter `mehrLaden` eine Lösung mit mehreren.
 - Lücke: `status: "luecke"`, kein Ziel, mit Stelle und fehlenden km.
@@ -95,7 +96,9 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 - Bei jeder Änderung an `pro.js` oder `pro.css`: `PRO_V` in `app.js` erhöhen, dazu wie immer `app.js?v=` in beiden `index.html`.
 - Start und Ziel: Ort, Ladestation oder eigener Standort. Keine Adresssuche, keine Stationen aus Österreich (E-Control).
 - Aus den Kartenfiltern gelten Leistung, Preis, Tarife und „Ich rangiere sicher“. Die übrigen Filter kennt der Planer nicht.
-- 90/100 % antippen ändert nur die Anzeige, die Folgestopps stehen schon in der Antwort. Alternativen werden nur angezeigt.
+- 90/100 % antippen ändert nur die Anzeige, die Folgestopps stehen schon in der Antwort.
+- Alternative „Übernehmen“ ersetzt den Stopp im Plan, ohne neue Abfrage. Vom Rest bleibt so viel wie möglich, wo der
+  Akku nicht reicht, kommen Stopps aus `folge`. `tausche()` in `pro.js` rechnet nur Ladestände nach und bietet nichts an, was nicht aufgeht. Zurück geht es immer.
 - Auf dem Gerät: Fahrzeugwerte `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
 - Ist eine Station im gespeicherten Plan inzwischen schwarz, wird das groß gemeldet, „Navigieren“ entfällt.
 - Der Server antwortet auf Deutsch, `pro.js` übersetzt Hinweise nach `typ` und Fehler nach `code`. Neue Arten dort ergänzen.

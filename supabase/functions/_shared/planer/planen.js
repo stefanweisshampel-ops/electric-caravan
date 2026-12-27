@@ -11,7 +11,7 @@ const MIN_GEWINN_KM = 5;           // Stopps, die weniger Reichweite bringen, ko
 const STUFEN = [90, 100];
 const MAX_ALTERNATIVEN = 2;
 
-const r1 = (x) => Math.round(x * 10) / 10;
+const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
 
 /** Stationen der Strecke zuordnen; die der Gegenfahrbahn und anderer Autobahnen fallen weg */
 function kandidaten(stationen, strecke, e) {
@@ -106,6 +106,7 @@ function stationsAusgabe(k, e) {
     status: status || 'unbewertet', statusText: status ? STATUS_TEXT[status] : 'Unbewertet',
     statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s),
     preisAb: bestPrice(s, e.tarife),
+    verbrauchKm: r2(k.v), zufahrtKm: r2(k.u), // zum Nachrechnen der Ladestände, wenn eine Alternative übernommen wird
     km: r1(k.km), abstandRouteKm: r1(k.abstand), abstandAutobahnKm: s.mw == null ? null : s.mw,
     fahrtrichtung: k.richtung, // 'beide' (Autohof, Gewerbegebiet), 'eigene' (Raststätte auf der eigenen Seite) oder 'unklar'
     hinweise: stationsHinweise(k),
@@ -147,7 +148,25 @@ export function plane({ eingaben: e, route, stationen, meta }) {
   };
   const stufe = (k) => loeser.stufe(k);
 
+  /** Wo es nicht weitergeht: letzter = letzte erreichte Stelle */
+  const lueckeNach = (letzter, soc) => {
+    const grenze = letzter.v - letzter.u + loeser.weite(soc);
+    const naechster = kand.find((k) => k.v > letzter.v && k.v + k.u > grenze);
+    const zielNaeher = !naechster || zielV <= naechster.v + naechster.u;
+    const kmBeiV = (v) => { // Reichweite endet nie auf der Fähre, daher genügt die erste passende Stelle
+      const i = strecke.v.findIndex((x) => x >= v);
+      return i <= 0 ? (i === 0 ? 0 : strecke.laengeKm) : strecke.km[i] - (strecke.v[i] - v);
+    };
+    return {
+      vonKm: r1(letzter === START ? 0 : letzter.km), reichweiteBisKm: r1(kmBeiV(Math.max(0, grenze))),
+      naechsteStationKm: zielNaeher ? null : r1(naechster.km),
+      fehlendeKm: r1((zielNaeher ? zielV : naechster.v + naechster.u) - grenze),
+      text: 'Lücke: Mit diesen Einstellungen ist ab hier keine passende Station erreichbar. Das ist keine fahrbare Planung.',
+    };
+  };
+
   const stopps = alsStopps(plan.kette, START, e.startSoc, stufe);
+  const folgen = new Set(); // Stationen, die nur nach dem Übernehmen einer Alternative vorkommen
   let angebotSchliesst = false;
   plan.kette.forEach((k, n) => {
     const ab = n ? plan.kette[n - 1] : START, soc = n ? stufe(ab) : e.startSoc;
@@ -156,7 +175,15 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     const andere = loeser.auswahl(ab, soc).filter((a) => a !== k && (!plan.ok || loeser.abStation(a).ok));
     // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
     if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);
-    stopps[n].alternativen = andere.slice(0, MAX_ALTERNATIVEN).map((a) => zeige(a));
+    // folge: So geht es weiter, wenn man sie übernimmt. Ohne Lösung mit der Lücke, die dann bleibt.
+    stopps[n].alternativen = andere.slice(0, MAX_ALTERNATIVEN).map((a) => {
+      const rest = loeser.abStation(a), letzter = rest.kette[rest.kette.length - 1] || a;
+      rest.kette.forEach((x) => folgen.add(x));
+      return Object.assign(zeige(a), {
+        ladenBis: stufe(a), folge: rest.kette.map((x) => ({ key: x.s.key, ladenBis: stufe(x) })),
+        luecke: rest.ok ? null : lueckeNach(letzter, stufe(letzter)),
+      });
+    });
 
     // Angebote: hier bis 90 oder 100 % laden, wenn es etwas bringt. Folgestopps werden neu gerechnet.
     let alt = { ok: plan.ok, kette: plan.kette.slice(n + 1) };
@@ -177,19 +204,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
   if (!plan.ok) {
     const letzter = plan.kette.length ? plan.kette[plan.kette.length - 1] : START;
     const soc = plan.kette.length ? stufe(letzter) : e.startSoc;
-    const grenze = letzter.v - letzter.u + loeser.weite(soc);
-    const naechster = kand.find((k) => k.v > letzter.v && k.v + k.u > grenze);
-    const zielNaeher = !naechster || zielV <= naechster.v + naechster.u;
-    const kmBeiV = (v) => { // Reichweite endet nie auf der Fähre, daher genügt die erste passende Stelle
-      const i = strecke.v.findIndex((x) => x >= v);
-      return i <= 0 ? (i === 0 ? 0 : strecke.laengeKm) : strecke.km[i] - (strecke.v[i] - v);
-    };
-    luecke = {
-      vonKm: r1(plan.kette.length ? letzter.km : 0), reichweiteBisKm: r1(kmBeiV(Math.max(0, grenze))),
-      naechsteStationKm: zielNaeher ? null : r1(naechster.km),
-      fehlendeKm: r1((zielNaeher ? zielV : naechster.v + naechster.u) - grenze),
-      text: 'Lücke: Mit diesen Einstellungen ist ab hier keine passende Station erreichbar. Das ist keine fahrbare Planung.',
-    };
+    luecke = lueckeNach(letzter, soc);
     // Reicht mehr Laden an einem Stopp nicht, dann an mehreren, je Stopp nur so viel wie nötig
     for (const L of angebotSchliesst ? [] : STUFEN) {
       const l = new Loeser(kand, zielV, e, L), p = l.ab(START, e.startSoc);
@@ -203,6 +218,9 @@ export function plane({ eingaben: e, route, stationen, meta }) {
       break;
     }
   }
+
+  const genannt = new Set(stopps.flatMap((s) => [s.station.key, ...s.alternativen.map((a) => a.key)]));
+  const weitere = [...folgen].filter((k) => !genannt.has(k.s.key)).map(zeige);
 
   const hinweise = [];
   const abschnitte = new Map();
@@ -227,6 +245,8 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     stopps,
     ziel: plan.ok ? amZiel(plan.kette, START, e.startSoc, stufe) : null,
     luecke, mehrLaden, hinweise,
+    weitere, // Stationen aus alternativen[].folge, die sonst nirgends stehen
+    rechnung: { vollKm: r2(voll), zielVerbrauchKm: r2(zielV), startSoc: e.startSoc, ankunftSoc: e.ankunftSoc },
     quellen: quellen(meta.dienstQuelle, [...benutzt], meta.landSrc, meta.stand),
   };
 }
