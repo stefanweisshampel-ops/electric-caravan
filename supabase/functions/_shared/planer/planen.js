@@ -1,0 +1,232 @@
+// Ladestopps entlang einer Route planen. Reine Rechnung: kein Netz, kein Speicher, keine Uhrzeit.
+import { etappeKm } from './einheiten.js';
+import { Strecke } from './strecke.js';
+import { fahrtrichtung } from './fahrtrichtung.js';
+import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
+import { belege, quellen } from './quellen.js';
+
+export const FENSTER_AB = 0.6;     // Suchfenster: 60–100 % der Etappe
+export const UMWEG_FAKTOR = 1.3;   // Straße statt Luftlinie zur Station, je Hin- und Rückweg
+const MIN_GEWINN_KM = 5;           // Stopps, die weniger Reichweite bringen, kommen zuletzt (außer das Ziel ist damit erreichbar)
+const STUFEN = [90, 100];
+const MAX_ALTERNATIVEN = 2;
+
+const r1 = (x) => Math.round(x * 10) / 10;
+
+/** Stationen der Strecke zuordnen; die der Gegenfahrbahn und anderer Autobahnen fallen weg */
+function kandidaten(stationen, strecke, e) {
+  const kand = [];
+  stationen.forEach((s) => {
+    if (!erlaubt(s, e)) return;
+    const st = strecke.naechste(s.lat, s.lon, e.maxAbstandKm);
+    if (!st) return;
+    const richtung = fahrtrichtung(s, st, strecke);
+    if (richtung === 'gegen' || richtung === 'fremd') return;
+    kand.push({ s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), richtung, unklar: richtung === 'unklar' });
+  });
+  return kand.sort((a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1)).map((k, i) => Object.assign(k, { i }));
+}
+
+class Loeser {
+  /** standard: Ladestand in %, bis zu dem an jedem Stopp ohne eigene Vorgabe geladen wird */
+  constructor(kand, zielV, e, standard) {
+    Object.assign(this, { kand, zielV, e, standard, merke: new Map() });
+  }
+  stufe(k) { return this.e.ladenBisStopp[k.s.key] || this.standard; }
+  weite(soc) { return etappeKm(this.e.kapazitaetKwh, this.e.kwh100, soc, this.e.ankunftSoc); }
+
+  /** Erreichbare Stationen ab einer Stelle, beste zuerst. ab: { v, u, i } (i = Index der Station, -1 = Start) */
+  auswahl(ab, soc) {
+    const E = this.weite(soc), grenze = ab.v - ab.u + E;
+    const bis = (k) => k.v - k.u + this.weite(this.stufe(k));
+    return this.kand
+      .filter((k) => k.v > ab.v && k.v + k.u <= grenze && bis(k) > grenze)
+      .map((k) => {
+        const imFenster = k.v - ab.v + ab.u + k.u >= FENSTER_AB * E;
+        // bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor.
+        // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor.
+        const lohnt = bis(k) >= grenze + MIN_GEWINN_KM || bis(k) >= this.zielV;
+        return { k, zone: (lohnt ? 0 : 4) + (imFenster ? 0 : 2) + (k.rang >= RANG_UNBEWERTET ? 1 : 0) };
+      })
+      .sort((a, b) => a.zone - b.zone || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1))
+      .map((x) => x.k);
+  }
+
+  /** Beste Kette von Stopps bis zum Ziel; ohne Lösung die am weitesten reichende */
+  ab(ab, soc) {
+    const grenze = ab.v - ab.u + this.weite(soc);
+    if (this.zielV <= grenze) return { ok: true, kette: [], bis: this.zielV };
+    let weiteste = { ok: false, kette: [], bis: grenze };
+    const liste = this.auswahl(ab, soc), direkt = new Set(liste);
+    for (const k of liste) {
+      const rest = this.abStation(k);
+      // Ist der übernächste Stopp auch ohne k erreichbar, bringt k nur einen zusätzlichen Halt: weglassen
+      const kette = direkt.has(rest.kette[0]) ? rest.kette : [k, ...rest.kette];
+      if (rest.ok) return { ok: true, kette, bis: rest.bis };
+      if (rest.bis > weiteste.bis) weiteste = { ok: false, kette, bis: rest.bis };
+    }
+    return weiteste;
+  }
+  abStation(k) {
+    if (!this.merke.has(k.i)) this.merke.set(k.i, this.ab(k, this.stufe(k)));
+    return this.merke.get(k.i);
+  }
+}
+
+const START = { v: 0, u: 0, i: -1 };
+
+/** Was bringt mehr Laden an diesem Stopp? Liste der Vorteile gegenüber der Kette ohne die Änderung */
+function vorteile(neu, alt) {
+  const v = [];
+  if (neu.ok && !alt.ok) v.push('schliesst-luecke');
+  if (neu.ok && alt.ok) {
+    if (neu.kette.length < alt.kette.length) v.push('spart-stopp');
+    if (neu.kette.length && neu.kette.length <= alt.kette.length && neu.kette[0].rang < alt.kette[0].rang) v.push('bessere-station');
+  }
+  return v;
+}
+
+function stationsHinweise(k) {
+  const h = [], status = effStatus(k.s), quelle = statusQuelle(k.s);
+  if (!status) h.push({ typ: 'unbewertet', text: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.' });
+  if (status === 'eng') h.push({ typ: 'eng', text: 'Ohne Abkoppeln nur, wenn wenig los ist.' });
+  if (status === 'nein') h.push({ typ: 'abkoppeln', text: 'Hier musst du den Anhänger abkoppeln.' });
+  if (quelle === 'betreiber') h.push({ typ: 'laut-betreiber', text: 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.' });
+  if (quelle === 'abgeleitet') h.push({ typ: 'abgeleitet', text: 'Lkw-Ladepark mit Freigabe für Pkw, nicht von Nutzern bewertet.' });
+  if (k.unklar) h.push({ typ: 'fahrtrichtung', text: 'Fahrtrichtung prüfen: Die Station liegt vielleicht an der Gegenfahrbahn.' });
+  if (!k.s.h24 && k.s.hours) h.push({ typ: 'oeffnungszeiten', text: 'Nicht rund um die Uhr geöffnet: ' + k.s.hours });
+  return h;
+}
+
+function stationsAusgabe(k, e) {
+  const s = k.s, status = effStatus(s);
+  return {
+    key: s.key, land: s.cc, lat: s.lat, lon: s.lon, name: s.name || s.op, betreiber: s.op, adresse: s.addr, ort: s.city,
+    kw: s.kw, ladepunkte: s.n,
+    status: status || 'unbewertet', statusText: status ? STATUS_TEXT[status] : 'Unbewertet',
+    statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s),
+    preisAb: bestPrice(s, e.tarife),
+    km: r1(k.km), abstandRouteKm: r1(k.abstand), abstandAutobahnKm: s.mw == null ? null : s.mw,
+    fahrtrichtung: k.richtung, // 'beide' (Autohof, Gewerbegebiet), 'eigene' (Raststätte auf der eigenen Seite) oder 'unklar'
+    hinweise: stationsHinweise(k),
+    belege: belege(s), // Quellen zu Betreiberangabe und Pkw-Freigabe, wie in der Detailansicht der Karte
+  };
+}
+
+/**
+ * eingaben: Ergebnis von pruefeEingaben(). route: siehe routendienst.js. stationen: Ergebnis von baueStationen().
+ * meta: { dienstQuelle, landSrc, stand, laenderMitDaten }
+ */
+export function plane({ eingaben: e, route, stationen, meta }) {
+  const strecke = new Strecke(route);
+  const kand = kandidaten(stationen, strecke, e);
+  const zielV = strecke.verbrauchKm;
+  const voll = etappeKm(e.kapazitaetKwh, e.kwh100, 100, 0);
+  const loeser = new Loeser(kand, zielV, e, e.ladenBis);
+  const plan = loeser.ab(START, e.startSoc);
+  const benutzt = new Set();
+  const zeige = (k) => { benutzt.add(k.s); return stationsAusgabe(k, e); };
+
+  /** Kette in Stopps mit Etappe und Ladestand umrechnen */
+  const alsStopps = (kette, ab, soc, stufe) => {
+    let von = ab, s = soc;
+    return kette.map((k) => {
+      const etappe = k.v - von.v + von.u + k.u;
+      const stopp = {
+        station: zeige(k), etappeKm: r1(etappe), umwegKm: r1(2 * k.u),
+        ankunftSoc: r1(s - (etappe / voll) * 100), ladenBis: stufe(k),
+      };
+      von = k; s = stufe(k);
+      return stopp;
+    });
+  };
+  const amZiel = (kette, ab, soc, stufe) => {
+    const k = kette.length ? kette[kette.length - 1] : ab, s = kette.length ? stufe(k) : soc;
+    const etappe = zielV - k.v + k.u;
+    return { etappeKm: r1(etappe), ankunftSoc: r1(s - (etappe / voll) * 100) };
+  };
+  const stufe = (k) => loeser.stufe(k);
+
+  const stopps = alsStopps(plan.kette, START, e.startSoc, stufe);
+  let angebotSchliesst = false;
+  plan.kette.forEach((k, n) => {
+    const ab = n ? plan.kette[n - 1] : START, soc = n ? stufe(ab) : e.startSoc;
+
+    // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht
+    const andere = loeser.auswahl(ab, soc).filter((a) => a !== k && (!plan.ok || loeser.abStation(a).ok));
+    // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
+    if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);
+    stopps[n].alternativen = andere.slice(0, MAX_ALTERNATIVEN).map((a) => zeige(a));
+
+    // Angebote: hier bis 90 oder 100 % laden, wenn es etwas bringt. Folgestopps werden neu gerechnet.
+    let alt = { ok: plan.ok, kette: plan.kette.slice(n + 1) };
+    stopps[n].angebote = [];
+    STUFEN.filter((L) => L > stufe(k)).forEach((L) => {
+      const neu = loeser.ab(k, L), v = vorteile(neu, alt);
+      if (!v.length) return;
+      if (v.includes('schliesst-luecke')) angebotSchliesst = true;
+      stopps[n].angebote.push({
+        ladenBis: L, vorteile: v,
+        folgestopps: alsStopps(neu.kette, k, L, stufe), ziel: amZiel(neu.kette, k, L, stufe),
+      });
+      alt = neu; // 100 % nur zusätzlich anbieten, wenn es noch mehr bringt als 90 %
+    });
+  });
+
+  let luecke = null, mehrLaden = null;
+  if (!plan.ok) {
+    const letzter = plan.kette.length ? plan.kette[plan.kette.length - 1] : START;
+    const soc = plan.kette.length ? stufe(letzter) : e.startSoc;
+    const grenze = letzter.v - letzter.u + loeser.weite(soc);
+    const naechster = kand.find((k) => k.v > letzter.v && k.v + k.u > grenze);
+    const zielNaeher = !naechster || zielV <= naechster.v + naechster.u;
+    const kmBeiV = (v) => { // Reichweite endet nie auf der Fähre, daher genügt die erste passende Stelle
+      const i = strecke.v.findIndex((x) => x >= v);
+      return i <= 0 ? (i === 0 ? 0 : strecke.laengeKm) : strecke.km[i] - (strecke.v[i] - v);
+    };
+    luecke = {
+      vonKm: r1(plan.kette.length ? letzter.km : 0), reichweiteBisKm: r1(kmBeiV(Math.max(0, grenze))),
+      naechsteStationKm: zielNaeher ? null : r1(naechster.km),
+      fehlendeKm: r1((zielNaeher ? zielV : naechster.v + naechster.u) - grenze),
+      text: 'Lücke: Mit diesen Einstellungen ist ab hier keine passende Station erreichbar. Das ist keine fahrbare Planung.',
+    };
+    // Reicht mehr Laden an einem Stopp nicht, dann an mehreren, je Stopp nur so viel wie nötig
+    for (const L of angebotSchliesst ? [] : STUFEN) {
+      const l = new Loeser(kand, zielV, e, L), p = l.ab(START, e.startSoc);
+      if (!p.ok) continue;
+      const noetig = new Map(p.kette.map((k, n) => {
+        const danach = p.kette[n + 1], bedarf = danach ? danach.v - k.v + k.u + danach.u : zielV - k.v + k.u;
+        return [k, [stufe(k), ...STUFEN].find((x) => x >= stufe(k) && l.weite(x) >= bedarf)];
+      }));
+      const st = (k) => noetig.get(k);
+      mehrLaden = { stopps: alsStopps(p.kette, START, e.startSoc, st), ziel: amZiel(p.kette, START, e.startSoc, st) };
+      break;
+    }
+  }
+
+  const hinweise = [];
+  const abschnitte = new Map();
+  route.laender.forEach(([a, b, cc]) => {
+    if (cc.some((c) => c !== 'AT' && meta.laenderMitDaten.includes(c))) return;
+    const land = cc.includes('AT') ? 'AT' : cc[0] || null;
+    if (!abschnitte.has(land)) abschnitte.set(land, []);
+    abschnitte.get(land).push({ vonKm: r1(strecke.km[a]), bisKm: r1(strecke.km[b]) });
+  });
+  abschnitte.forEach((liste, land) => hinweise.push({
+    typ: 'keine-daten', land, abschnitte: liste,
+    text: land === 'AT' ? 'Österreich: keine Daten für die Planung. Stationen dort zeigt nur die Karte.' : 'Auf einem Teil der Route liegen keine Stationsdaten vor.',
+  }));
+  const faehreKm = strecke.laengeKm - strecke.verbrauchKm;
+  if (faehreKm > 0.5) hinweise.push({ typ: 'faehre', text: 'Die Route enthält eine Fähre oder einen Autozug. Diese Kilometer zählen nicht zum Verbrauch.' });
+  hinweise.push({ typ: 'pkw-route', text: 'Route für Pkw ohne Anhänger: Verbote, Höhen, Breiten und Gewichte für Gespanne sind nicht berücksichtigt.' });
+  hinweise.push({ typ: 'verbrauch', text: 'Gerechnet mit gleichbleibendem Verbrauch, ohne Steigung, Wind und Kälte.' });
+
+  return {
+    status: plan.ok ? 'ok' : 'luecke',
+    route: { km: r1(strecke.laengeKm), faehreKm: r1(faehreKm) },
+    stopps,
+    ziel: plan.ok ? amZiel(plan.kette, START, e.startSoc, stufe) : null,
+    luecke, mehrLaden, hinweise,
+    quellen: quellen(meta.dienstQuelle, [...benutzt], meta.landSrc, meta.stand),
+  };
+}

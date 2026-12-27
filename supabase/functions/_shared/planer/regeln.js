@@ -1,0 +1,70 @@
+// Farben, Preis und Filter. Gleiche Regeln wie auf der Karte (app.js): statusOf, effStatus, truckPkw, bestPrice, passes.
+// tests/planer/gleichstand.test.js vergleicht beide Fassungen mit den echten Daten. Änderungen immer an beiden Stellen.
+
+export const STATUS_TEXT = {
+  ja: 'Durchfahrt möglich',
+  rangieren: 'Ohne Abkoppeln, rangieren nötig',
+  eng: 'Nur wenn wenig los',
+  nein: 'Abkoppeln nötig',
+};
+
+const nRatings = (st) => st.ja + st.rangieren + st.eng + st.nein + st.ungeeignet;
+
+/** Farbe aus den Bewertungen, bei Gleichstand die vorsichtigere. null = keine Bewertung. */
+export function statusOf(s) {
+  const st = s.st;
+  if (!st || !nRatings(st)) return null;
+  const m = Math.max(st.ja, st.rangieren, st.eng, st.nein, st.ungeeignet);
+  return ['ungeeignet', 'nein', 'eng', 'rangieren', 'ja'].find((k) => st[k] === m);
+}
+export const opTrailer = (s) => !!(s.opInfo || (s.afir && s.afir.trailer));
+export const truckPkw = (s) => !!(s.ccs && ((s.truck && s.pkwOk) || (s.zusatz && s.zusatz.lkwpark)));
+export const isTruckOnly = (s) => s.truck && !s.pkwOk;
+export const effStatus = (s) => statusOf(s) || (opTrailer(s) ? 'ja' : truckPkw(s) ? 'rangieren' : null);
+
+/** Woher die Farbe kommt: Nutzer, Betreiberangabe oder eigene Ableitung (Lkw-Park mit Pkw-Freigabe). */
+export const statusQuelle = (s) => (statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null);
+
+export function bestPrice(s, tarife) {
+  if (s.padhoc != null) return s.padhoc;
+  const p = s.price, c = [];
+  if (s.afir && s.afir.tag != null) c.push(s.afir.tag); else if (p && p.adhoc) c.push(p.adhoc[0]);
+  if (!p) return c.length ? c[0] : null;
+  if (p.app) c.push(p.app[0]);
+  if (tarife.adac && s.adac != null) c.push(s.adac);
+  if (tarife.motion && s.motion != null) c.push(s.motion);
+  if (tarife.enbwm && s.enbwm != null) c.push(s.enbwm);
+  return c.length ? Math.min(...c) : null;
+}
+
+/** Darf die Station überhaupt in den Plan? Schwarz, Österreich, reine Lkw-Parks und Stationen ohne CCS nie. */
+export function erlaubt(s, e) {
+  const status = effStatus(s);
+  if (status === 'ungeeignet' || s.cc === 'AT' || !s.ccs || isTruckOnly(s)) return false;
+  if (s.kw < e.minKw) return false;
+  if (e.maxPreis != null) {
+    const preis = bestPrice(s, e.tarife);
+    if (preis == null) return !e.preisUnbekanntAus;
+    // Durchfahrt geht vor Preis: Grün immer, Türkis über der Grenze nur mit „Ich rangiere sicher“
+    if (preis > e.maxPreis + 1e-9 && !(status === 'ja' || (e.rangierenOk && status === 'rangieren'))) return false;
+  }
+  return true;
+}
+
+const RANG = { ja: 0, rangieren: 1, eng: 2, nein: 3 };
+export const RANG_UNBEWERTET = 4;
+const lkwParkFuerPkw = (s) => !!((s.truck && s.pkwOk) || (s.zusatz && s.zusatz.lkwpark));
+const ERSATZ = [/fastned/i, /enbw/i, /electra\b/i, /ionity/i];
+
+/**
+ * Reihenfolge bei der Auswahl, kleiner ist besser. Unbewertete ab 4: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW,
+ * Electra, Ionity, übrige. (Lkw-Parks mit CCS sind nach den Kartenregeln schon Türkis und stehen damit weiter vorn.)
+ */
+export function rang(s) {
+  const status = effStatus(s);
+  if (status === 'ungeeignet') throw new Error('Schwarze Station in der Auswahl');
+  if (status) return RANG[status];
+  if (lkwParkFuerPkw(s)) return RANG_UNBEWERTET;
+  const i = ERSATZ.findIndex((re) => re.test(s.op || ''));
+  return RANG_UNBEWERTET + 1 + (i < 0 ? ERSATZ.length : i);
+}
