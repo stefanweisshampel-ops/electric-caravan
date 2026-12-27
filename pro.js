@@ -84,6 +84,7 @@
   const quelleText = (t) => L(t, t.replace(', Stand ', ', as of ').replace('Routenergebnisse:', 'Route results:').replace('Bewertungen: Nutzer von Gespann-Lader', 'Ratings: Gespann-Lader users')
     .replace(/^Betreiberangabe: /, 'Operator information: ').replace(/^Preise und Angaben von /, 'Prices and information from '));
   const FEHLER = {
+    abgelaufen: L('Deine Anmeldung gilt nicht mehr. Bitte melde dich im Konto ab und wieder an.', 'Your sign-in is no longer valid. Please sign out in your account and sign in again.'),
     'limit-konto': L('Du hast in den letzten 24 Stunden schon 20 Routen geplant. Bitte versuche es später noch einmal.', 'You have already planned 20 routes in the last 24 hours. Please try again later.'),
     'limit-gesamt': L('Gerade planen sehr viele. Bitte versuche es später noch einmal.', 'Many people are planning right now. Please try again later.'),
     'route-limit': L('Gerade planen sehr viele. Bitte versuche es in einer Minute noch einmal.', 'Many people are planning right now. Please try again in a minute.'),
@@ -197,7 +198,7 @@
             headers: { 'Content-Type': 'application/json', apikey: G.CFG.supabaseAnonKey, Authorization: 'Bearer ' + token }, body: JSON.stringify(anfrage),
           });
           const a = await r.json().catch(() => null);
-          if (r.ok && a && Array.isArray(a.stopps)) plan = a; else code = (a && a.fehler && a.fehler.code) || 'nicht-erreichbar';
+          if (r.ok && a && Array.isArray(a.stopps)) plan = a; else code = (a && a.fehler && a.fehler.code) || (r.status === 401 ? 'anmelden' : 'nicht-erreichbar');
         } finally { clearTimeout(uhr); }
       }
     } catch (e) { code = 'netz'; }
@@ -209,7 +210,8 @@
       if (seite === 'form' && $('.pro')) zeigePlan(); else toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
       return;
     }
-    if (code === 'anmelden') loginNoetig = true; else fehler = FEHLER[code] || FEHLER['nicht-erreichbar'];
+    if (code === 'anmelden' && G.angemeldet()) fehler = FEHLER.abgelaufen;  // App hält sich für angemeldet, der Server nicht
+    else if (code === 'anmelden') loginNoetig = true; else fehler = FEHLER[code] || FEHLER['nicht-erreichbar'];
     zeichne();
     const ziel = $('.pro-login') || $('.pro-fehler');
     if (ziel) ziel.scrollIntoView({ block: 'center', behavior: 'smooth' });

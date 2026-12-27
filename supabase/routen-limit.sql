@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Abfragelimit für die Routenplanung (Edge Function „route-planen“)
--- NOCH NICHT AUSGEFÜHRT. Erst vor dem Veröffentlichen der Function im SQL-Editor von Supabase ausführen.
+-- Ausgeführt am 27.12.2026 im SQL-Editor von Supabase.
 --
 -- openrouteservice erlaubt im Standard-Plan 2.000 Routen am Tag und 40 pro Minute. Wir bleiben darunter:
 -- 1.500 in 24 Stunden und 30 pro Minute insgesamt, 20 in 24 Stunden je Konto.

@@ -19,7 +19,7 @@ kann, und wird kein Teaser.**
   `fahrtrichtung` (Gegenfahrbahn) · `planen` (Stoppwahl) · `quellen` · `routendienst` (Schnittstelle, openrouteservice).
 - `supabase/functions/route-planen/`: dünne Edge Function. Telefon, Android Auto und Automotive bekommen denselben fertigen
   Plan als JSON. In Kotlin nichts nachbauen.
-- `supabase/routen-limit.sql`: Zähler für das Abfragelimit. Von Hand ausführen, bevor die Function veröffentlicht wird.
+- `supabase/routen-limit.sql`: Zähler für das Abfragelimit. Ausgeführt am 27.12.2026.
 - `tests/planer/`: `node --test "tests/planer/*.test.js"`, läuft in GitHub Actions („Planer-Tests“).
 - Farb- und Preisregeln stehen in `app.js` **und** `regeln.js`. `gleichstand.test.js` vergleicht beide mit den echten Daten.
 
@@ -109,10 +109,13 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 - Die Kennung blendet nur aus, sie schützt nicht. Das ist so gewollt: Code und Regeln sind öffentlich (GPL-3.0), Umgehen wird
   in Kauf genommen. Das Kontingent schützt allein das Limit in der Function.
 
-## Vor dem Veröffentlichen
-1. `supabase/routen-limit.sql` ausführen, Secret `ORS_API_KEY` anlegen, Function veröffentlichen.
-2. Die Datenschutzerklärung nennt Routenabfrage, HeiGIT und den Zähler. Bei Änderungen am Ablauf mitziehen.
-3. Rechenzeit messen (Supabase erlaubt 2 s) und eine lange Route über mehrere Länder prüfen.
+## Stand auf dem Server
+- Seit 27.12.2026 sind Zähler, Secret `ORS_API_KEY` und Function `route-planen` (Version 1) in Supabase eingerichtet.
+- Änderungen an `_shared/planer/` oder `route-planen/` wirken erst, wenn die Function neu veröffentlicht wird. GitHub macht das nicht.
+- Im Editor von Supabase liegen alle Dateien in einem Ordner. Dafür in `handler.js` `../_shared/planer/` durch `./` ersetzen
+  (nur dort, nicht im Repo). „Verify JWT“ bleibt an.
+- Gemessen: 0,6 s Rechenzeit zusammen für vier Planungen, davon zwei über 1.300 km. Supabase erlaubt 2 s je Anfrage.
+- Die Datenschutzerklärung nennt Routenabfrage, HeiGIT und den Zähler. Bei Änderungen am Ablauf mitziehen.
 
 ## Vor dem Verkauf
 CC BY-SA 4.0 der Routen, Lizenzen der Stationsdaten und die Angabe „nicht kommerziell“ rechtlich klären. openrouteservice erlaubt
