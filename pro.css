@@ -5,6 +5,8 @@
 .pro .note{margin-top:10px}
 .pro label.lbl{display:block}
 .pro .btn{text-decoration:none;font-size:14.5px}
+.pro .btn.pro-route{text-align:center;margin-top:10px}
+.pro .note.pro-routeinfo{margin:6px 0 14px}
 .pro .btn.link{padding:6px 4px}
 .pro-titel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sheethead #pzu{padding:4px 6px;margin:-4px -6px -4px 0;font-size:17px}

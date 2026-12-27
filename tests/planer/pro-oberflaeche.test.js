@@ -9,7 +9,7 @@ import { gerade, station, planen } from './hilfe.js';
 const lies = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const pro = lies('pro.js'), app = lies('app.js');
 const rein = /\/\/ <rein>.*\n([\s\S]*?)\/\/ <\/rein>/.exec(pro)[1];
-const { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne } = new Function(rein + '\nreturn { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne };')();
+const { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks } = new Function(rein + '\nreturn { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks };')();
 
 const FORM = { start: { name: 'A', lat: 48, lon: 10 }, ziel: { name: 'B', lat: 50, lon: 10 }, startSoc: '90', akku: '77,5', verbrauch: '35', einheit: 'kwh100', ankunftSoc: 15, maxAbstandKm: 5 };
 const FILTER = { minKw: 150, maxPreis: 0.62, preisUnbekanntAus: true, rangierenOk: true, tarife: { adac: false, motion: true, enbwm: false } };
@@ -151,4 +151,22 @@ test('Im Browser unsichtbar: app.js lädt pro.js nur mit der Kennung der App', (
   assert.ok(!muster.test('Mozilla/5.0 (Linux; Android 17; Pixel 9) Chrome/143 Mobile Safari/537.36 GespannLaderApp/3.0'));
   assert.equal(app.split('startPro()').length, 3); // Funktion und genau ein Aufruf
   ['index.html', 'en/index.html'].forEach((p) => assert.ok(!/pro\.(js|css)|Route planen|Plan a route/.test(lies(p)), p));
+});
+
+test('Ganze Route für Google Maps: Start, alle Stopps in Reihenfolge, Ziel – je Link höchstens 9 Zwischenziele', () => {
+  const linie = [[10, 48], [10.5, 49], [11, 50]], stopp = (i) => ({ station: { lat: 48 + i / 100, lon: 10 + i / 100 } });
+  const lies = (t) => { const q = new URL(t.url).searchParams; return [q.get('origin'), ...(q.get('waypoints') ? q.get('waypoints').split('|') : []), q.get('destination')]; };
+  const eins = routenLinks(linie, [stopp(1), stopp(2)]);
+  assert.equal(eins.length, 1);
+  assert.deepEqual(lies(eins[0]), ['48.00000,10.00000', '48.01000,10.01000', '48.02000,10.02000', '50.00000,11.00000']);
+  assert.equal(new URL(routenLinks(linie, [])[0].url).searchParams.get('waypoints'), null);
+  assert.equal(routenLinks([], [stopp(1)]).length, 0);
+  for (let n = 0; n <= 25; n++) {
+    const teile = routenLinks(linie, Array.from({ length: n }, (_, i) => stopp(i + 1))), punkte = teile.map(lies);
+    assert.equal(teile.length, Math.max(1, Math.ceil((n + 1) / 10)), 'Stopps: ' + n);
+    punkte.forEach((p) => assert.ok(p.length <= 11 && p.length >= 2));
+    punkte.slice(1).forEach((p, i) => assert.equal(p[0], punkte[i][punkte[i].length - 1])); // Teil beginnt, wo der vorige endet
+    assert.equal(punkte.reduce((s, p) => s + p.length - 1, 0), n + 1); // jede Etappe genau einmal
+    teile.forEach((t) => assert.ok(t.url.length <= 2048));
+  }
 });

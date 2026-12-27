@@ -109,6 +109,21 @@
     (plan.weitere || []).forEach((s) => alle.add(s.key));
     return new Set([...alle].filter((k) => statusVon(k) === 'ungeeignet'));
   }
+  /**
+   * Ganze Route für Google Maps: Start, Ladestopps, Ziel. Maps nimmt je Link höchstens 9 Zwischenziele, längere Routen
+   * werden geteilt. Jeder Teil beginnt am Ende des vorigen. von/bis: 0 = Start, 1 … n = Stopps, n + 1 = Ziel.
+   */
+  function routenLinks(linie, stopps) {
+    if (!linie || linie.length < 2) return [];
+    const pos = (lat, lon) => encodeURIComponent(lat.toFixed(5) + ',' + lon.toFixed(5)), a = linie[0], b = linie[linie.length - 1];
+    const punkte = [pos(a[1], a[0])].concat(stopps.map((s) => pos(s.station.lat, s.station.lon)), pos(b[1], b[0])), teile = [];
+    for (let von = 0; von < punkte.length - 1; von += 10) {
+      const bis = Math.min(von + 10, punkte.length - 1), zwischen = punkte.slice(von + 1, bis);
+      teile.push({ von, bis, url: 'https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&origin=' + punkte[von] +
+        '&destination=' + punkte[bis] + (zwischen.length ? '&waypoints=' + zwischen.join('%7C') : '') });
+    }
+    return teile;
+  }
   // </rein>
 
   // ---------- Zustand ----------
@@ -322,6 +337,17 @@
           '<div class="act">' + (p ? '<button type="button" class="btn" data-tausch="' + i + '" data-key="' + esc(a.key) + '">' + L('Übernehmen', 'Use this one') + '</button>' : '') + '<button type="button" class="btn ghost" data-station="' + esc(a.key) + '">' + L('Station ansehen', 'View station') + '</button></div></div>').join('') + '</details>' : '') +
       '</div></li>';
   }
+  /** Knopf über der Liste. Nur für fahrbare Pläne: keine Lücke, keine inzwischen ungeeignete Station. */
+  function routeHtml(p, a, weg) {
+    if (!a.ziel || a.luecke || a.stopps.some((s) => weg.has(s.station.key))) return '';
+    const teile = routenLinks(p.route.linie, a.stopps), n = teile.length;
+    if (!n) return '';
+    return teile.map((t, i) => '<a class="btn pro-los pro-route" target="_blank" rel="noopener" href="' + esc(t.url) + '">' +
+        (n === 1 ? L('Ganze Route navigieren', 'Navigate the whole route')
+          : L('Route Teil ' + (i + 1) + ' von ' + n + ': bis ', 'Route part ' + (i + 1) + ' of ' + n + ': to ') + esc(t.bis > a.stopps.length ? letzter.ziel : L('Stopp ', 'stop ') + t.bis)) + '</a>').join('') +
+      '<div class="note pro-routeinfo">' + L('Öffnet Google Maps mit Start, Ladestopps und Ziel. Maps wählt die Straßen selbst, sie können etwas von der Linie hier abweichen.',
+        'Opens Google Maps with start, charging stops and destination. Maps picks the roads itself, they may differ slightly from the line shown here.') + '</div>';
+  }
   function lueckeHtml(l) {
     return '<div class="pro-fehler" role="alert"><b>' + L('Lücke: Das ist keine fahrbare Planung.', 'Gap: this is not a drivable plan.') + '</b><br>' +
       L('Du kommst bis etwa km ' + Math.round(l.reichweiteBisKm) + '. ', 'You can get to about km ' + Math.round(l.reichweiteBisKm) + '. ') +
@@ -338,6 +364,7 @@
       (p.mehrLaden && wahl !== 'mehr' && a.luecke ? '<button type="button" class="pro-angebot" data-mehr>' + L('An mehreren Stopps mehr als 80 % laden: So geht es ohne Lücke', 'Charge to more than 80 % at several stops: this works without a gap') + '</button>' : '') +
       (wahl === 'mehr' ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('An mehreren Stopps mehr laden · zurück auf 80 %', 'Charging more at several stops · back to 80 %') + '</button>' : '') +
       (letzter.vorschlag ? '<button type="button" class="pro-angebot an" data-vorschlag>✓ ' + L('Von dir geändert · zurück zum Vorschlag', 'Changed by you · back to the suggestion') + '</button>' : '') +
+      routeHtml(p, a, weg) +
       keineDaten.map((h) => '<div class="pro-hinweis stark">' + esc(hinweisText(h)) + ' (' + h.abschnitte.map((x) => 'km ' + Math.round(x.vonKm) + '–' + Math.round(x.bisKm)).join(', ') + ')</div>').join('') +
       '<ol class="pro-liste"><li class="pro-ende"><span class="pro-nr rand">A</span><div><div class="t">' + esc(letzter.start) + '</div><div class="m">' + L('Abfahrt mit ', 'departure with ') + pct(letzter.startSoc) + '</div></div></li>' +
       a.stopps.map((s, i) => stoppHtml(s, i, weg)).join('') +

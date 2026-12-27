@@ -1610,7 +1610,7 @@
   // ---------- Routenplanung (Gespann-Lader Pro) ----------
   // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
   // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
-  const PRO_V = '?v=20261228g';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  const PRO_V = '?v=20261228h';  // bei jeder Änderung an pro.js oder pro.css erhöhen
   function startPro() {
     window.GL_PRO = {
       L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
