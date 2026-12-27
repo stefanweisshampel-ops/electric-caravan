@@ -282,10 +282,26 @@
     }
     renderAcct();
   }
+  // Supabase liefert höchstens 1.000 Zeilen je Abfrage und kürzt längere Listen ohne Fehlermeldung. Deshalb seitenweise laden,
+  // jede Seite ab dem letzten gelesenen Schlüssel. Fehlt am Ende etwas, gilt das als Fehler: Sonst sähen schwarze Stationen
+  // unbewertet aus. (Gleiches Verfahren: tools/build_pages.py und supabase/functions/route-planen/handler.js)
+  async function alleBewertungen(client, proSeite = 1000) {
+    const alle = [];
+    for (let seite = 0; seite < 100; seite++) {
+      let q = client.rpc('site_stats', {}, { count: 'exact' });
+      if (alle.length) q = q.gt('site_key', alle[alle.length - 1].site_key);
+      const { data, error, count } = await q.order('site_key').limit(proSeite);
+      if (error || !data || !Number.isInteger(count)) break;
+      alle.push(...data);
+      if (data.length >= count) return { data: alle, error: null };
+      if (!data.length) break;
+    }
+    return { data: null, error: true };
+  }
   async function loadStats() {
     if (backend !== 'supabase') return;
     const [{ data, error }, names] = await Promise.all([
-      sb.rpc('site_stats'),
+      alleBewertungen(sb),
       AT_KEY ? sb.rpc('site_names', { p_country: 'AT' }).then((r) => r.data || [], () => []) : Promise.resolve([]),
     ]);
     if (error) { toast(L('Bewertungen konnten nicht geladen werden.', 'Ratings could not be loaded.'), 4000); return; }

@@ -21,6 +21,7 @@ import math
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -42,11 +43,21 @@ def fetch_stats():
     url, key = load_config()
     if not url or not key:
         return []
-    req = urllib.request.Request(url.rstrip('/') + '/rest/v1/rpc/site_stats', data=b'{}', method='POST',
-                                 headers={'apikey': key, 'Content-Type': 'application/json'})
+    # Seitenweise, jede Seite ab dem letzten Schlüssel: Supabase kürzt lange Listen ohne Fehlermeldung (wie in app.js)
+    alle = []
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.load(r)
+        for _ in range(100):
+            ab = '&site_key=gt.' + urllib.parse.quote(alle[-1]['site_key']) if alle else ''
+            req = urllib.request.Request(url.rstrip('/') + '/rest/v1/rpc/site_stats?order=site_key&limit=1000' + ab, data=b'{}', method='POST',
+                                         headers={'apikey': key, 'Content-Type': 'application/json', 'Prefer': 'count=exact'})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                zeilen, uebrig = json.load(r), int(r.headers['Content-Range'].split('/')[1])
+            alle += zeilen
+            if len(zeilen) >= uebrig:
+                return alle
+            if not zeilen:
+                break
+        raise ValueError('Liste unvollständig')
     except Exception as e:  # ohne Bewertungen weiterbauen
         print('Hinweis: Bewertungen nicht abrufbar:', e, file=sys.stderr)
         return []
