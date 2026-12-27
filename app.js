@@ -1276,10 +1276,11 @@
     if (!inAT(la, lo)) return false;
     glPlaces = glPlaces || Promise.all(['AT', 'DE', 'CH', 'IT', 'SI', 'CZ', 'SK', 'HU'].map((cc) => fetchJson('data/' + cc + '/orte.json' + V)
       .then((d) => (Array.isArray(d) ? d : (d && d.orte) || []).map((p) => [p[2], p[3], cc]), () => []))).then((a) => [].concat(...a));
-    // Österreich hat ein dichteres Verzeichnis (auch kleine Dörfer): an der Grenze im Zweifel nicht Österreich.
+    // Österreich und Deutschland sind gleich dicht erfasst (auch kleine Dörfer), die anderen Nachbarn dünner:
+    // an deren Grenze im Zweifel nicht Österreich.
     let dAt = Infinity, dOther = Infinity;
-    (await glPlaces).forEach(([pa, po, cc]) => { const d = Math.hypot((pa - la) * KY, (po - lo) * kx); if (cc === 'AT') dAt = Math.min(dAt, d); else dOther = Math.min(dOther, d); });
-    return dAt < 0.6 * dOther;
+    (await glPlaces).forEach(([pa, po, cc]) => { const d = Math.hypot((pa - la) * KY, (po - lo) * kx); if (cc === 'AT') dAt = Math.min(dAt, d); else dOther = Math.min(dOther, cc === 'DE' ? d : 0.6 * d); });
+    return dAt < dOther;
   }
 
   const ICON = {
@@ -1468,6 +1469,22 @@
   // ---------- search ----------
   const q = $('#q'), sugg = $('#sugg');
   let suggItems = [];
+  // Orte (nv = norm(Suchtext)), places ist nach Größe sortiert. Reihenfolge: die drei größten, die so anfangen, dann alle,
+  // die genau so heißen (sonst verschwindet das Dorf „Berg“ hinter Bergisch Gladbach), dann weitere Anfänge, Treffer mit
+  // Zusatz („Neuendorf Rügen“) und ab 3 Zeichen Namen, die den Text enthalten.
+  const woerter = (t) => t.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function findPlaces(nv) {
+    const such = woerter(nv), top = [], genau = [], vorn = [], zusatz = [], drin = [];
+    if (!such) return [];
+    const [erstes, ...rest] = such.split(' ');
+    for (const p of places) {
+      const n = p[6] || (p[6] = woerter(norm(p[0])));
+      if (n.startsWith(such)) (top.length < 3 ? top : n === such ? genau : vorn).push(p);
+      else if (rest.length && n.startsWith(erstes) && ((t) => rest.every((w) => t.includes(' ' + w)))(' ' + n + ' ' + woerter(norm(p[1] || p[5])))) zusatz.push(p);
+      else if (such.length >= 3 && n.includes(such)) drin.push(p);
+    }
+    return top.concat(genau, vorn, zusatz.filter((p) => p[6] === erstes), zusatz.filter((p) => p[6] !== erstes), drin);
+  }
   function renderSugg() {
     const v = q.value.trim();
     $('#qclear').style.display = v ? 'block' : 'none';
@@ -1481,13 +1498,7 @@
     }
     const nv = norm(v);
     if (nv.length >= 2) {
-      const starts = [], contains = [];
-      for (const p of places) {
-        const n = norm(p[0]);
-        if (n.startsWith(nv)) starts.push(p); else if (nv.length >= 3 && n.includes(nv)) contains.push(p);
-        if (starts.length >= 8) break;
-      }
-      starts.concat(contains).slice(0, 8 - Math.min(items.length, 3)).forEach((p) =>
+      findPlaces(nv).slice(0, 8 - Math.min(items.length, 3)).forEach((p) =>
         items.push({ type: 'p', p, html: esc(p[0]) + '<span class="k">' + esc(p[1] || p[5]) + '</span>' }));
     }
     // Stationen nach Betreiber, Name oder Adresse (ab 3 Zeichen, alle Suchwörter müssen passen)
