@@ -127,3 +127,8 @@ test('Unklarer Stopp: zuerst eine sicher erreichbare Alternative', () => {
 test('Unklare schwarze Station wird nie ausgegeben', () => {
   assert.equal(planen(gerade(270), [zweifel(160, 'ungeeignet')]).status, 'luecke');
 });
+
+test('„Rasthof“: ohne Straße eine Raststätte, mit Straßenadresse ein Autohof', () => {
+  assert.equal(pruefe(rast('Rasthof Testberg West', -0.3, { addr: 'Autobahn A7, 12345 Ort' })), 'gegen');
+  assert.equal(pruefe(rast('Thörey - Rasthof', -0.3, { addr: 'Thöreyer Str. 4, 99334 Amt Wachsenburg' })), 'beide');
+});

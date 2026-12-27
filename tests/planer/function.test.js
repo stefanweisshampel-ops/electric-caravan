@@ -17,17 +17,19 @@ const DATEIEN = {
 const ORS = { features: [{ geometry: { coordinates: g.punkte }, properties: { summary: { distance: 270000 }, extras: { waycategory: { values: [[0, 270, 1]] }, waytype: { values: [[0, 270, 1]] }, countryinfo: { values: [[0, 270, 74]] } } } }] };
 const leer = { n_ja: 0, n_rangieren: 0, n_eng: 0, n_nein: 0, n_ungeeignet: 0 };
 const STATS = [{ site_key: s.key, lat: s.lat, lon: s.lon, ...leer, n_ja: 2 }]
-  .concat(Array.from({ length: 1200 }, (_, i) => ({ site_key: 'FR-1.0000_' + i + '.0000', lat: 1, lon: i, ...leer, n_ja: 1 })))
+  .concat(Array.from({ length: 1200 }, (_, i) => ({ site_key: 'BE-1.0000_' + i + '.0000', lat: 1, lon: i, ...leer, n_ja: 1 })))
   .concat([{ site_key: schwarz.key, lat: schwarz.lat, lon: schwarz.lon, ...leer, n_ungeeignet: 1 }]); // erst auf der zweiten Seite
 
-function aufbau({ konto = 200, freigabe = 'ok', stats = STATS, gesamt = STATS.length, dateien = DATEIEN, seite = 1000 } = {}) {
+function aufbau({ konto = 200, freigabe = 'ok', stats = STATS, zuViel = 0, zwischenSeiten = null, dateien = DATEIEN, seite = 1000 } = {}) {
   const rufe = [];
   const fetch = async (url, init = {}) => {
     rufe.push({ url, init });
     if (url === 'https://db.test/auth/v1/user') return Response.json({ id: 'konto-1' }, { status: konto });
     if (url.includes('/rpc/site_stats')) {
-      const ab = Number(/offset=(\d+)/.exec(url)[1]);
-      return Response.json(stats.slice(ab, ab + seite), { headers: { 'content-range': `${ab}-x/${gesamt}` } });
+      const nach = new URL(url).searchParams.get('site_key');
+      if (nach && zwischenSeiten) stats = zwischenSeiten(stats);
+      const rest = [...stats].sort((a, b) => (a.site_key < b.site_key ? -1 : 1)).filter((x) => !nach || x.site_key > nach.replace('gt.', ''));
+      return Response.json(rest.slice(0, seite), { headers: zuViel === null ? {} : { 'content-range': `0-x/${rest.length + zuViel}` } });
     }
     if (url.includes('/rpc/routen_freigabe')) return freigabe ? Response.json(freigabe) : new Response('', { status: 404 });
     if (url.startsWith('https://api.heigit.org/')) return Response.json(ORS);
@@ -62,9 +64,21 @@ test('Stationsdaten werden gemerkt, Bewertungen immer frisch geholt', async () =
 });
 
 test('Ohne vollständige Bewertungen kein Plan und kein Routenaufruf', async () => {
-  const a = aufbau({ stats: STATS.slice(0, 900) });
-  assert.equal((await a.frage()).status, 503);
-  assert.equal(a.ors(), 0);
+  for (const zuViel of [5, null]) { // Datenbank meldet mehr Zeilen, als sie liefert, oder gar keine Zahl
+    const a = aufbau({ zuViel });
+    assert.equal((await a.frage()).status, 503);
+    assert.equal(a.ors(), 0);
+  }
+});
+
+test('Wird beim Laden eine Bewertung gelöscht, bleibt Schwarz trotzdem erkannt', async () => {
+  // Genau die Zeile, die als Nächstes kommt, ist schwarz; davor verschwindet eine schon gelesene
+  const sortiert = [...STATS].sort((a, b) => (a.site_key < b.site_key ? -1 : 1)), seite = sortiert.findIndex((x) => x.site_key === schwarz.key);
+  const a = aufbau({ seite, zwischenSeiten: (alt) => alt.filter((x) => x !== sortiert[0]) });
+  const r = await a.frage(), text = await r.text();
+  assert.equal(r.status, 200);
+  assert.ok(a.rufe.filter((x) => x.url.includes('site_stats')).length > 1);
+  assert.ok(!text.includes(schwarz.key));
 });
 
 test('Anmeldung, Eingaben und Limit werden vor dem Routenaufruf geprüft', async () => {

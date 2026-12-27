@@ -52,21 +52,22 @@ export function macheHandler({ umgebung: u, fetch, jetzt = Date.now }) {
     return nutzer.id;
   }
 
-  // Die Schnittstelle liefert lange Listen nur stückweise. Deshalb seitenweise holen und mit der Gesamtzahl vergleichen:
-  // Fehlte ein Teil, erschienen schwarze Stationen als unbewertet.
+  // Die Schnittstelle liefert lange Listen nur stückweise. Jede Seite beginnt nach dem letzten gelesenen Schlüssel, nicht bei
+  // einer Zeilennummer: Sonst rutscht eine Zeile durch, wenn währenddessen eine Bewertung gelöscht wird, und eine schwarze
+  // Station erschiene als unbewertet. Fertig ist es erst, wenn eine Seite alles enthält, was laut Datenbank noch übrig ist.
   async function bewertungen() {
-    const alle = new Map();
+    const alle = [];
     for (let seite = 0; seite < 100; seite++) {
-      const r = await holeSicher(`${u.supabaseUrl}/rest/v1/rpc/site_stats?order=site_key&limit=1000&offset=${alle.size}`, {
+      const ab = alle.length ? '&site_key=gt.' + encodeURIComponent(alle[alle.length - 1].site_key) : '';
+      const r = await holeSicher(`${u.supabaseUrl}/rest/v1/rpc/site_stats?order=site_key&limit=1000${ab}`, {
         headers: { apikey: u.oeffentlicherSchluessel, Prefer: 'count=exact' },
       });
       if (!r.ok) throw NICHT_ERREICHBAR();
-      const zeilen = await r.json(), gesamt = Number((r.headers.get('content-range') || '').split('/')[1]);
-      if (!Array.isArray(zeilen) || !Number.isInteger(gesamt)) throw NICHT_ERREICHBAR();
-      const vorher = alle.size;
-      zeilen.forEach((z) => alle.set(z.site_key, z));
-      if (alle.size >= gesamt) return [...alle.values()];
-      if (alle.size === vorher) break;
+      const zeilen = await r.json(), uebrig = Number((r.headers.get('content-range') || '').split('/')[1] || NaN);
+      if (!Array.isArray(zeilen) || !Number.isInteger(uebrig)) throw NICHT_ERREICHBAR();
+      alle.push(...zeilen);
+      if (zeilen.length >= uebrig) return alle;
+      if (!zeilen.length) break;
     }
     throw NICHT_ERREICHBAR();
   }

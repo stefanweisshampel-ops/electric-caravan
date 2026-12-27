@@ -85,7 +85,9 @@ export function fahrtrichtung(s, stelle, strecke) {
   if ((BEIDE.test(text) || ANSCHLUSS.test(text)) && !NUR_EINE.test(text)) return 'beide';
   const eigene = LINKSVERKEHR.has(s.cc) ? 'links' : 'rechts';
   const lage = stelle.abstandKm < MITTE_KM ? null : stelle.seite === eigene ? 'eigene' : 'gegen';
-  if (!RAST.test(text) && !(LINKSVERKEHR.has(s.cc) && RAST_GB.test(text))) {
+  // „Rasthof“ heißen auch Autohöfe mit normaler Adresse („Thörey - Rasthof“)
+  const rasthof = /rasthof/i.test(text) && !hatStrasse(s);
+  if (!RAST.test(text) && !rasthof && !(LINKSVERKEHR.has(s.cc) && RAST_GB.test(text))) {
     // Kein Hinweis im Text: nur verdächtig, wenn sie direkt an der Autobahn liegt
     if (!stelle.autobahn || stelle.abstandKm > NAHE_KM) return 'beide';
     const strasse = hatStrasse(s), seite = seiteAusName(s, strecke.kurs(stelle.km, 3));

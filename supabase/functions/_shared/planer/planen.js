@@ -3,11 +3,11 @@ import { etappeKm } from './einheiten.js';
 import { Strecke } from './strecke.js';
 import { fahrtrichtung } from './fahrtrichtung.js';
 import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
-import { quellen } from './quellen.js';
+import { belege, quellen } from './quellen.js';
 
 export const FENSTER_AB = 0.6;     // Suchfenster: 60–100 % der Etappe
 export const UMWEG_FAKTOR = 1.3;   // Straße statt Luftlinie zur Station, je Hin- und Rückweg
-const MIN_GEWINN_KM = 5;           // ein Stopp muss die Reichweite mindestens so weit nach vorn schieben
+const MIN_GEWINN_KM = 5;           // Stopps, die weniger Reichweite bringen, kommen zuletzt (außer das Ziel ist damit erreichbar)
 const STUFEN = [90, 100];
 const MAX_ALTERNATIVEN = 2;
 
@@ -38,13 +38,15 @@ class Loeser {
   /** Erreichbare Stationen ab einer Stelle, beste zuerst. ab: { v, u, i } (i = Index der Station, -1 = Start) */
   auswahl(ab, soc) {
     const E = this.weite(soc), grenze = ab.v - ab.u + E;
+    const bis = (k) => k.v - k.u + this.weite(this.stufe(k));
     return this.kand
-      .filter((k) => k.v > ab.v && k.v + k.u <= grenze && k.v - k.u + this.weite(this.stufe(k)) >= grenze + MIN_GEWINN_KM)
+      .filter((k) => k.v > ab.v && k.v + k.u <= grenze && bis(k) > grenze)
       .map((k) => {
         const imFenster = k.v - ab.v + ab.u + k.u >= FENSTER_AB * E;
         // bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor.
         // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor.
-        return { k, zone: (imFenster ? 0 : 2) + (k.rang >= RANG_UNBEWERTET ? 1 : 0) };
+        const lohnt = bis(k) >= grenze + MIN_GEWINN_KM || bis(k) >= this.zielV;
+        return { k, zone: (lohnt ? 0 : 4) + (imFenster ? 0 : 2) + (k.rang >= RANG_UNBEWERTET ? 1 : 0) };
       })
       .sort((a, b) => a.zone - b.zone || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1))
       .map((x) => x.k);
@@ -107,6 +109,7 @@ function stationsAusgabe(k, e) {
     km: r1(k.km), abstandRouteKm: r1(k.abstand), abstandAutobahnKm: s.mw == null ? null : s.mw,
     fahrtrichtung: k.richtung, // 'beide' (Autohof, Gewerbegebiet), 'eigene' (Raststätte auf der eigenen Seite) oder 'unklar'
     hinweise: stationsHinweise(k),
+    belege: belege(s), // Quellen zu Betreiberangabe und Pkw-Freigabe, wie in der Detailansicht der Karte
   };
 }
 

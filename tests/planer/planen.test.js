@@ -211,3 +211,17 @@ test('Ausgabe: Quellen vorhanden, keine Fahrzeiten', () => {
   assert.ok(p.quellen.some((q) => q.includes('EnBW AG')));
   assert.ok(!/dauer|fahrzeit|duration|minuten/i.test(JSON.stringify(p)));
 });
+
+test('Knappe Reichweite: ein Stopp mit wenig Gewinn, der bis zum Ziel reicht, ist keine Lücke', () => {
+  const p = planen(gerade(183), [station(44, 'ja', { rechts: 0.1 })], { kapazitaetKwh: 50, verbrauch: { wert: 25, einheit: 'kwh100' } });
+  assert.equal(p.status, 'ok');
+  assert.deepEqual(p.stopps.map((s) => [s.station.name, s.ladenBis]), [['km 44', 80]]);
+  assert.ok(p.ziel.ankunftSoc >= 10);
+});
+
+test('Belege zu Betreiberangabe und Pkw-Freigabe stehen an der Station und in den Quellen', () => {
+  const p = planen(gerade(270), [station(150, null, { opInfo: { hinweis: 'x', quelle: 'Pressemitteilung Test', url: 'https://example.org/a', stand: 'intern' } })]);
+  assert.deepEqual(p.stopps[0].station.belege, [{ text: 'Pressemitteilung Test', url: 'https://example.org/a' }]);
+  assert.ok(p.quellen.includes('Betreiberangabe: Pressemitteilung Test'));
+  assert.ok(!JSON.stringify(p).includes('intern'));
+});

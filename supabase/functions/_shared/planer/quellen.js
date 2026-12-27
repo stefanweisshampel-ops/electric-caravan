@@ -20,6 +20,15 @@ export const SRC_QUELLE = {
 };
 export const LIZENZ_ROUTE = 'Routenergebnisse: CC BY-SA 4.0';
 
+/** Belege zu einer Station: woher die Durchfahrt laut Betreiber oder die Pkw-Freigabe am Lkw-Ladepark stammt */
+export function belege(s) {
+  const liste = [];
+  [s.opInfo, s.pkwOk].forEach((x) => {
+    if (x && x.quelle && !liste.some((b) => b.text === x.quelle)) liste.push({ text: x.quelle, url: x.url || null });
+  });
+  return liste;
+}
+
 /** stationen: alle ausgegebenen Stationen. landSrc: { FR: 'irve', … } und stand: { DE: '2026-12-08', … } */
 export function quellen(dienstQuelle, stationen, landSrc = {}, stand = {}) {
   const liste = [dienstQuelle, LIZENZ_ROUTE];
@@ -34,6 +43,7 @@ export function quellen(dienstQuelle, stationen, landSrc = {}, stand = {}) {
       dazu(t + datum);
     }
     if (s.afir && s.afir.src) dazu(`Preise und Angaben von ${s.afir.src.label} (${s.afir.src.lic})`);
+    belege(s).forEach((b) => dazu('Betreiberangabe: ' + b.text));
   });
   if (stationen.length) dazu('Bewertungen: Nutzer von Gespann-Lader');
   return liste;
