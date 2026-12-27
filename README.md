@@ -10,6 +10,8 @@ data/                           Ladestationen je Land (data/DE/sites.json) + Aut
 vendor/                         MapLibre (Karte) und supabase-js, lokal mitgeliefert
 supabase/schema.sql             Datenbank-Tabellen und Zugriffsregeln
 supabase/import-bewertungen.sql deine 33 Bewertungen aus dem Prototyp
+supabase/functions/             Routenplanung für die App (in Arbeit, noch nicht veröffentlicht), siehe docs/gespann-lader-pro.md
+tests/planer/                   Tests dazu
 tools/                          Skripte zum Neubauen der Stationsdaten (nicht für die Website nötig)
 impressum.html, datenschutz.html Vorlagen – vor dem Veröffentlichen ausfüllen
 .github/workflows/keep-alive.yml hält die kostenlose Datenbank wach (optional)

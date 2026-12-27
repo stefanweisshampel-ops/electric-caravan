@@ -1,0 +1,28 @@
+# Tests der Routenplanung (Gespann-Lader Pro). Ohne Netz und ohne Schlüssel.
+# Läuft auch bei Änderungen an app.js, weil der Planer dieselben Farb- und Preisregeln nutzen muss.
+name: Planer-Tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['supabase/functions/**', 'tests/planer/**', 'app.js', 'data/countries.json', '.github/workflows/planer-tests.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/functions/**', 'tests/planer/**', 'app.js', 'data/countries.json']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Tests
+        run: node --test "tests/planer/*.test.js"
+      - uses: denoland/setup-deno@v2
+      - name: Edge Function prüfen (nur Typen und Importe, kein Start)
+        run: deno check supabase/functions/route-planen/index.ts

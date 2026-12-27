@@ -1,3 +1,3 @@
-# GitHub Pages (Jekyll): .well-known mitveröffentlichen (für die Android-App), Android-Quellcode nicht.
+# GitHub Pages (Jekyll): .well-known mitveröffentlichen (für die Android-App), Android-Quellcode, Konzepte, Tests und Edge Functions nicht.
 include: [".well-known"]
-exclude: ["android"]
+exclude: ["android", "docs", "tests", "supabase/functions", "supabase/config.toml"]

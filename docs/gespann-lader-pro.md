@@ -1,0 +1,99 @@
+# Gespann-Lader Pro: Konzept Routenplanung
+
+Grundlage für alle weiteren Schritte. Stand: 27.12.2026, Schritt 1 (Routendienst und Planungslogik, ohne Oberfläche).
+
+## Ziel
+Ladestopps für E-Auto mit Anhänger planen: Start, Ziel, Akku und Verbrauch eingeben, dazu Stopps bekommen, an denen man
+möglichst nicht abkoppeln muss. Pro ist als Unterstützung für das Projekt gedacht. **Die freie Version behält alles, was sie
+kann, und wird kein Teaser.**
+
+## Schritte
+1. Routendienst und Planungslogik mit Tests (dieser Stand). Nichts davon ist veröffentlicht.
+2. Oberfläche in der App (siehe „Nur in der App sichtbar“).
+3. Android Auto und Automotive.
+4. Bezahlung.
+
+## Aufbau
+- `supabase/functions/_shared/planer/`: reine Logik ohne Netz und ohne Abhängigkeiten.
+  `eingaben` · `einheiten` · `strecke` (Route als Linie) · `stationen` (Daten und Bewertungen) · `regeln` (Farben, Preis, Rang) ·
+  `fahrtrichtung` (Gegenfahrbahn) · `planen` (Stoppwahl) · `quellen` · `routendienst` (Schnittstelle, openrouteservice).
+- `supabase/functions/route-planen/`: dünne Edge Function. Telefon, Android Auto und Automotive bekommen denselben fertigen
+  Plan als JSON. In Kotlin nichts nachbauen.
+- `supabase/routen-limit.sql`: Zähler für das Abfragelimit. Von Hand ausführen, bevor die Function veröffentlicht wird.
+- `tests/planer/`: `node --test "tests/planer/*.test.js"`, läuft in GitHub Actions („Planer-Tests“).
+- Farb- und Preisregeln stehen in `app.js` **und** `regeln.js`. `gleichstand.test.js` vergleicht beide mit den echten Daten.
+
+## Eingaben
+| Feld | Bedeutung | Standard |
+|---|---|---|
+| `start`, `ziel` | `{lat, lon}` | – |
+| `startSoc` | Ladestand beim Losfahren in % | 100 |
+| `kapazitaetKwh` | nutzbare Akkukapazität | – |
+| `verbrauch` | `{wert, einheit}`, Einheit `kwh100` oder `mikwh` (mi/kWh = 62,14 / kWh pro 100 km) | – |
+| `ankunftSoc` | Ladestand bei Ankunft: 10, 15 oder 20 | 10 |
+| `ladenBisStopp` | `{Stationsschlüssel: 90 oder 100}`, sonst wird bis 80 % geladen | – |
+| `maxAbstandKm` | 1, 3, 5 oder 10 | 3 |
+| `rangierenOk`, `maxPreis`, `preisUnbekanntAus`, `minKw`, `tarife` | wie auf der Karte | aus, egal, aus, 100, nur ADAC |
+
+## Regeln
+- Etappe = nutzbare kWh × (Startstand − Ankunftsstand) / Verbrauch.
+- Rang: Grün > Türkis > Gelb > Rot > unbewertet. Grün bleibt auch mit „Ich rangiere sicher“ vor Türkis; der Schalter wirkt
+  hier nur auf den Preisfilter.
+- Unbewertet: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW, Electra, Ionity, übrige. Lkw-Parks mit Freigabe und CCS sind wie auf
+  der Karte schon ohne Bewertung türkis (grün mit Betreiberangabe) und tragen den Hinweis „nicht von Nutzern bewertet“.
+- **Schwarz wird nie ausgegeben.** Sind die Bewertungen nicht vollständig abrufbar, gibt es keinen Plan.
+- Suchfenster 60–100 % der Etappe. Reihenfolge: bewertet im Fenster, unbewertet im Fenster, bewertet davor, unbewertet davor.
+  Bei gleichem Rang gewinnt die spätere Station. Ein Stopp, der keinen anderen erspart, entfällt.
+- 1–2 Alternativen je Stopp, soweit vorhanden.
+- 90/100 % als Angebot mit neu gerechneten Folgestopps, wenn es eine Lücke schließt, einen Stopp spart oder eine besser
+  bewertete Station erreichbar macht. Reicht das an einem Stopp nicht, steht unter `mehrLaden` eine Lösung mit mehreren.
+- Lücke: `status: "luecke"`, kein Ziel, mit Stelle und fehlenden km.
+- Österreich (E-Control) wird nie verwendet, der Abschnitt wird als „keine Daten“ gemeldet.
+- Fähre und Autozug zählen nicht zum Verbrauch. Fahrzeiten werden nie ausgegeben.
+
+## Entfernung von der Autobahn
+Der Filter nimmt die Luftlinie zur berechneten Route, nicht den gespeicherten Wert `mw`. Der ist zu grob (Natural Earth): Von 243
+als Raststätte markierten Standorten in Deutschland haben 106 mehr als 1 km und 18 mehr als 3 km. `mw` wird nur mit ausgegeben.
+Umweg = Luftlinie × 1,3, für Hin- und Rückweg je einmal beim Verbrauch.
+
+## Gegenfahrbahn
+1. **Lage:** Die Route folgt der eigenen Fahrbahn. Die eigene Raststätte liegt rechts (Großbritannien und Irland links).
+2. **Name:** „Ost“ gehört zur Fahrt nach Norden, „Nord“ zur Fahrt nach Westen.
+
+Passen beide: nehmen. Sprechen beide für die Gegenseite, oder die Lage allein, wenn der Name nichts sagt: ausschließen.
+Widerspruch: nie als Stopp, höchstens als Alternative mit „Fahrtrichtung prüfen“. Autohöfe gelten für beide Richtungen.
+Bekannte Grenze: Im Zweifel fehlt eher eine passende Raststätte, als dass eine falsche vorgeschlagen wird.
+Später genauer: Raststättenflächen aus OpenStreetMap.
+
+## Routendienst, Schlüssel, Limit
+- openrouteservice, Basis `https://api.heigit.org/openrouteservice`, Pkw-Profil, ein Aufruf je Planung. Ausweich: Geoapify
+  (gleiche Schnittstelle, noch nicht gebaut).
+- `ORS_API_KEY` nur als Secret in Supabase. Nie im Repo, in der App oder in Protokollen.
+- Standard-Plan: 2.000 Routen am Tag, 40 pro Minute. Eigenes Limit: 1.500 in 24 Stunden, 30 pro Minute, 20 je Konto in
+  24 Stunden. Ohne Zähler keine Abfrage. Planung nur mit Anmeldung, es werden keine IP-Adressen gespeichert.
+- openrouteservice bekommt nur Start- und Zielkoordinaten. Orte werden weder gespeichert noch protokolliert.
+- Pflichtangabe: „© openrouteservice by HeiGIT | Data from OpenStreetMap“, Ergebnisse CC BY-SA 4.0. Die Liste `quellen` aus der
+  Antwort muss überall sichtbar sein, wo ein Plan gezeigt wird.
+
+## Nur in der App sichtbar (Schritt 2)
+- Im Browser ist Pro standardmäßig aus: kein Knopf, kein Schloss, kein Hinweis.
+- Die App hängt `GespannLaderPro/1` an ihre Browserkennung, gesteuert über einen Bauschalter `PRO` wie heute `TEST_MENU`.
+  `app.js` zeigt Pro nur mit dieser Kennung und lädt die Oberfläche erst dann aus einer eigenen Datei.
+- `?app=1` reicht nicht, das kann jeder im Browser aufrufen. Ältere App-Versionen zeigen nichts Neues.
+- Der Schalter ist nur im Play-Paket (AAB) an, nie in der GitHub-APK.
+- Die Kennung blendet nur aus, sie schützt nicht. Das ist so gewollt: Code und Regeln sind öffentlich (GPL-3.0), Umgehen wird
+  in Kauf genommen. Das Kontingent schützt allein das Limit in der Function.
+
+## Vor dem Veröffentlichen
+1. `supabase/routen-limit.sql` ausführen, Secret `ORS_API_KEY` anlegen, Function veröffentlichen.
+2. Datenschutzerklärung ergänzen: Routenabfrage, HeiGIT, Zähler je Konto (24 Stunden).
+3. Rechenzeit messen (Supabase erlaubt 2 s) und eine lange Route über mehrere Länder prüfen.
+
+## Vor dem Verkauf
+CC BY-SA 4.0 der Routen, Lizenzen der Stationsdaten und die Angabe „nicht kommerziell“ rechtlich klären. openrouteservice erlaubt
+kommerzielle Nutzung im Standard-Plan, zu Lizenzfragen berät HeiGIT nicht. Käufe in der Play-App laufen in der Regel über
+Google Play Billing.
+
+## Bekannte Grenzen
+Kein Einfluss von Steigung, Wind und Kälte. Das Pkw-Profil kennt keine Anhängerverbote, Höhen, Breiten oder Gewichte. Beides steht
+als Hinweis in jeder Antwort. Im Ausland sind bisher nur wenige Stationen bewertet.
