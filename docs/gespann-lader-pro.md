@@ -1,6 +1,6 @@
 # Gespann-Lader Pro: Konzept Routenplanung
 
-Grundlage für alle weiteren Schritte. Stand: 27.12.2026, Schritt 1 (Routendienst und Planungslogik, ohne Oberfläche).
+Grundlage für alle weiteren Schritte. Stand: 27.12.2026, Schritt 2 (Oberfläche in der App).
 
 ## Ziel
 Ladestopps für E-Auto mit Anhänger planen: Start, Ziel, Akku und Verbrauch eingeben, dazu Stopps bekommen, an denen man
@@ -8,8 +8,8 @@ möglichst nicht abkoppeln muss. Pro ist als Unterstützung für das Projekt ged
 kann, und wird kein Teaser.**
 
 ## Schritte
-1. Routendienst und Planungslogik mit Tests (dieser Stand). Nichts davon ist veröffentlicht.
-2. Oberfläche in der App (siehe „Nur in der App sichtbar“).
+1. Routendienst und Planungslogik mit Tests. Fertig.
+2. Oberfläche in der App (siehe „Oberfläche“ und „Nur in der App sichtbar“). Erscheint mit App-Version 3.0 „Deichsel“.
 3. Android Auto und Automotive.
 4. Bezahlung.
 
@@ -19,7 +19,7 @@ kann, und wird kein Teaser.**
   `fahrtrichtung` (Gegenfahrbahn) · `planen` (Stoppwahl) · `quellen` · `routendienst` (Schnittstelle, openrouteservice).
 - `supabase/functions/route-planen/`: dünne Edge Function. Telefon, Android Auto und Automotive bekommen denselben fertigen
   Plan als JSON. In Kotlin nichts nachbauen.
-- `supabase/routen-limit.sql`: Zähler für das Abfragelimit. Von Hand ausführen, bevor die Function veröffentlicht wird.
+- `supabase/routen-limit.sql`: Zähler für das Abfragelimit. Ausgeführt am 27.12.2026.
 - `tests/planer/`: `node --test "tests/planer/*.test.js"`, läuft in GitHub Actions („Planer-Tests“).
 - Farb- und Preisregeln stehen in `app.js` **und** `regeln.js`. `gleichstand.test.js` vergleicht beide mit den echten Daten.
 
@@ -44,7 +44,8 @@ kann, und wird kein Teaser.**
 - **Schwarz wird nie ausgegeben.** Sind die Bewertungen nicht vollständig abrufbar, gibt es keinen Plan.
 - Suchfenster 60–100 % der Etappe. Reihenfolge: bewertet im Fenster, unbewertet im Fenster, bewertet davor, unbewertet davor.
   Bei gleichem Rang gewinnt die spätere Station. Ein Stopp, der keinen anderen erspart, entfällt.
-- 1–2 Alternativen je Stopp, soweit vorhanden.
+- 1–2 Alternativen je Stopp, soweit vorhanden. `folge` nennt die Stopps danach, falls man sie übernimmt, `weitere` die Stationen,
+  die nur dort vorkommen, und `rechnung` die Werte zum Nachrechnen der Ladestände.
 - 90/100 % als Angebot mit neu gerechneten Folgestopps, wenn es eine Lücke schließt, einen Stopp spart oder eine besser
   bewertete Station erreichbar macht. Reicht das an einem Stopp nicht, steht unter `mehrLaden` eine Lösung mit mehreren.
 - Lücke: `status: "luecke"`, kein Ziel, mit Stelle und fehlenden km.
@@ -84,12 +85,29 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
   (gleiche Schnittstelle, noch nicht gebaut).
 - `ORS_API_KEY` nur als Secret in Supabase. Nie im Repo, in der App oder in Protokollen.
 - Standard-Plan: 2.000 Routen am Tag, 40 pro Minute. Eigenes Limit: 1.500 in 24 Stunden, 30 pro Minute, 20 je Konto in
-  24 Stunden. Ohne Zähler keine Abfrage. Planung nur mit Anmeldung, es werden keine IP-Adressen gespeichert.
+  24 Stunden. Ohne Zähler keine Abfrage. Das Limit wird vor den Bewertungen geprüft, damit niemand am Limit die Datenbank belastet.
+  Planung nur mit Anmeldung, es werden keine IP-Adressen gespeichert.
 - openrouteservice bekommt nur Start- und Zielkoordinaten. Orte werden weder gespeichert noch protokolliert.
 - Pflichtangabe: „© openrouteservice by HeiGIT | Data from OpenStreetMap“, Ergebnisse CC BY-SA 4.0. Die Liste `quellen` aus der
   Antwort muss überall sichtbar sein, wo ein Plan gezeigt wird.
 
-## Nur in der App sichtbar (Schritt 2)
+## Oberfläche
+- `pro.js` und `pro.css`, geladen von `startPro()` in `app.js`. Gerechnet wird nur in der Function, `pro.js` fragt und zeigt.
+- Bei jeder Änderung an `pro.js` oder `pro.css`: `PRO_V` in `app.js` erhöhen, dazu wie immer `app.js?v=` in beiden `index.html`.
+- Start und Ziel: Ort, Ladestation oder eigener Standort. Keine Adresssuche, keine Stationen aus Österreich (E-Control).
+- Aus den Kartenfiltern gelten Leistung, Preis, Tarife und „Ich rangiere sicher“. Die übrigen Filter kennt der Planer nicht.
+- 90/100 % antippen ändert nur die Anzeige, die Folgestopps stehen schon in der Antwort.
+- Alternative „Übernehmen“ ersetzt den Stopp im Plan, ohne neue Abfrage. Vom Rest bleibt so viel wie möglich, wo der
+  Akku nicht reicht, kommen Stopps aus `folge`. `tausche()` in `pro.js` rechnet nur Ladestände nach und bietet nichts an, was nicht aufgeht. Zurück geht es immer.
+- „Ganze Route navigieren“: Google-Maps-Link mit Start, Stopps und Ziel (`routenLinks()`), höchstens 9 Zwischenziele je Link,
+  sonst mehrere Teile. Nur für fahrbare Pläne. Die App fängt den Link ab und zeigt eine Auswahl (`NavPicker.showRoute`):
+  Google Maps und GPX-Apps bekommen alle Stopps. Apps mit nur einem Ziel (Waze & Co.) führt `RouteSteps.kt`
+  per Benachrichtigung Stopp für Stopp. Nichts startet von selbst, kein eigener Knopf je App.
+- Auf dem Gerät: Fahrzeugwerte `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
+- Ist eine Station im gespeicherten Plan inzwischen schwarz, wird das groß gemeldet, „Navigieren“ entfällt.
+- Der Server antwortet auf Deutsch, `pro.js` übersetzt Hinweise nach `typ` und Fehler nach `code`. Neue Arten dort ergänzen.
+
+## Nur in der App sichtbar
 - Im Browser ist Pro standardmäßig aus: kein Knopf, kein Schloss, kein Hinweis.
 - Die App hängt `GespannLaderPro/1` an ihre Browserkennung, gesteuert über einen Bauschalter `PRO` wie heute `TEST_MENU`.
   `app.js` zeigt Pro nur mit dieser Kennung und lädt die Oberfläche erst dann aus einer eigenen Datei.
@@ -98,10 +116,13 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 - Die Kennung blendet nur aus, sie schützt nicht. Das ist so gewollt: Code und Regeln sind öffentlich (GPL-3.0), Umgehen wird
   in Kauf genommen. Das Kontingent schützt allein das Limit in der Function.
 
-## Vor dem Veröffentlichen
-1. `supabase/routen-limit.sql` ausführen, Secret `ORS_API_KEY` anlegen, Function veröffentlichen.
-2. Datenschutzerklärung ergänzen: Routenabfrage, HeiGIT, Zähler je Konto (24 Stunden).
-3. Rechenzeit messen (Supabase erlaubt 2 s) und eine lange Route über mehrere Länder prüfen.
+## Stand auf dem Server
+- Seit 27.12.2026 sind Zähler, Secret `ORS_API_KEY` und Function `route-planen` (Version 1) in Supabase eingerichtet.
+- Änderungen an `_shared/planer/` oder `route-planen/` wirken erst, wenn die Function neu veröffentlicht wird. GitHub macht das nicht.
+- Im Editor von Supabase liegen alle Dateien in einem Ordner. Dafür in `handler.js` `../_shared/planer/` durch `./` ersetzen
+  (nur dort, nicht im Repo). „Verify JWT“ bleibt an.
+- Gemessen: 0,6 s Rechenzeit zusammen für vier Planungen, davon zwei über 1.300 km. Supabase erlaubt 2 s je Anfrage.
+- Die Datenschutzerklärung nennt Routenabfrage, HeiGIT und den Zähler. Bei Änderungen am Ablauf mitziehen.
 
 ## Vor dem Verkauf
 CC BY-SA 4.0 der Routen, Lizenzen der Stationsdaten und die Angabe „nicht kommerziell“ rechtlich klären. openrouteservice erlaubt

@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Abfragelimit für die Routenplanung (Edge Function „route-planen“)
--- NOCH NICHT AUSGEFÜHRT. Erst vor dem Veröffentlichen der Function im SQL-Editor von Supabase ausführen.
+-- Ausgeführt am 27.12.2026 im SQL-Editor von Supabase.
 --
 -- openrouteservice erlaubt im Standard-Plan 2.000 Routen am Tag und 40 pro Minute. Wir bleiben darunter:
 -- 1.500 in 24 Stunden und 30 pro Minute insgesamt, 20 in 24 Stunden je Konto.
@@ -12,7 +12,7 @@ begin;
 
 create table if not exists public.routen_abrufe (
   id     bigint generated always as identity primary key,
-  konto  uuid not null references auth.users (id) on delete cascade,
+  konto  uuid references auth.users (id) on delete set null,  -- Konto gelöscht: Der Abruf zählt ohne Kontobezug weiter
   zeit   timestamptz not null default now()
 );
 create index if not exists routen_abrufe_zeit_idx on public.routen_abrufe (zeit);
@@ -40,6 +40,7 @@ grant execute on function public.routen_freigabe(uuid) to service_role;
 
 commit;
 
--- Rückgängig machen:
+-- Rückgängig machen (löscht auch die Zählung der letzten 24 Stunden, das Limit beginnt danach wieder bei null;
+-- ohne die Funktion plant die Edge Function keine Route mehr):
 --   drop function public.routen_freigabe(uuid);
 --   drop table public.routen_abrufe;

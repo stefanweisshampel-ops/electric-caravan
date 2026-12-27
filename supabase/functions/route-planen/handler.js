@@ -95,9 +95,10 @@ export function macheHandler({ umgebung: u, fetch, jetzt = Date.now }) {
     if (text.length <= MAX_ANFRAGE_ZEICHEN) { try { roh = JSON.parse(text); } catch { /* wird unten gemeldet */ } }
     const eingaben = pruefeEingaben(roh);
 
-    // Erst alles laden, was scheitern kann, dann das Kontingent belasten
-    const [laender, stats] = await Promise.all([datei('data/countries.json'), bewertungen()]);
+    // Limit zuerst: Wer es erreicht hat, löst keine großen Datenbankabfragen mehr aus. Der Routendienst kommt trotzdem
+    // erst danach dran, wenn alles andere da ist: Sein Kontingent teilen sich alle.
     await freigabe(kontoId);
+    const [laender, stats] = await Promise.all([datei('data/countries.json'), bewertungen()]);
     const route = await dienst.route(eingaben.start, eingaben.ziel);
 
     const codes = new Set(route.laender.flatMap(([, , cc]) => cc));

@@ -1,6 +1,7 @@
 # Einstellungen für die Supabase-Kommandozeile
 project_id = "gespann-lader"
 
-# Die eingebaute Prüfung versteht nur die alten Schlüssel. Die Function prüft die Anmeldung selbst (handler.js, konto()).
+# Supabase weist ungültige Anmeldungen schon vorher ab, die Function prüft sie danach selbst (handler.js, konto()).
+# Mit den neuen Schlüsseln geprüft am 27.12.2026.
 [functions.route-planen]
-verify_jwt = false
+verify_jwt = true

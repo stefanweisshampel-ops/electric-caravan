@@ -61,7 +61,10 @@ und vor größeren Änderungen nachfragen.
   öffnet direkt zum Bewerten). Ohne Koordinaten (Google zeigt ohne Cookies nur die Zustimmungsseite) →
   `#such=Adresse, Name`: Die Website sucht über Betreiber/Name + Postleitzahl/Ort. Google Maps schickt den Text als
   CharSequence (nicht String), darum `getCharSequenceExtra`.
-- Nur Debug-Version: `app.js`, `index.html` (Startseite) und `style.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
+- Routenplanung (Gespann-Lader Pro, `docs/gespann-lader-pro.md`): Oberfläche in `pro.js`/`pro.css` der Website, gerechnet wird in der
+  Edge Function `route-planen`. Die App hängt dafür nur `GespannLaderPro/1` an den User-Agent (`BuildConfig.PRO`): in Debug an, im
+  Play-AAB mit Häkchen „Pro“ im Workflow, nie in der GitHub-APK. Ohne die Kennung zeigt die Website nichts davon.
+- Nur Debug-Version: `app.js`, `index.html` (Startseite), `style.css`, `pro.js` und `pro.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
 - Offline übernimmt der Service Worker der Website (`/sw.js`), nicht die App.
