@@ -24,6 +24,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import java.io.File
 import java.text.Collator
+import java.util.UUID
 
 /**
  * Auswahl „Navigieren mit“: Apps, die geo:-Links öffnen, und Karten-/Auto-Apps, die nur geteilten Text annehmen
@@ -52,7 +53,10 @@ object NavPicker {
      * Apps für ein einzelnes Ziel. Die führt [stepByStep] von Halt zu Halt. Gestartet wird nichts von selbst.
      */
     fun showRoute(activity: Activity, route: NavLinks.Route, stepByStep: (app: ComponentName, send: Boolean) -> Unit) {
-        if (!route.hasStops) { show(activity, route.next); return }
+        if (!route.hasStops) {
+            dialog(activity, targetEntries(activity, route.next)) { RouteSteps.end(activity); start(activity, it.intent) }
+            return
+        }
         val pm = activity.packageManager
         val all = activity.getString(R.string.nav_route_all)
 
@@ -82,9 +86,13 @@ object NavPicker {
         }
     }
 
-    /** Apps, die GPX-Dateien öffnen. Die Datei liegt nur im Zwischenspeicher und wird beim nächsten Mal überschrieben. */
+    /**
+     * Apps, die GPX-Dateien öffnen. Jedes Mal eine neue Adresse, die alte Datei wird gelöscht: So kann eine App mit
+     * Leserecht auf eine frühere Route keine spätere lesen. Der Dateiname bleibt, OsmAnd zeigt ihn an.
+     */
     private fun gpxEntries(activity: Activity, route: NavLinks.Route): List<Entry> = try {
-        val file = File(File(activity.cacheDir, "route").apply { mkdirs() }, "gespann-lader.gpx")
+        val all = File(activity.cacheDir, "route").apply { deleteRecursively() }
+        val file = File(File(all, UUID.randomUUID().toString()).apply { mkdirs() }, "gespann-lader.gpx")
         file.writeText(route.gpx(
             activity.getString(R.string.nav_gpx_start), activity.getString(R.string.nav_gpx_stop), activity.getString(R.string.nav_gpx_end),
         ))

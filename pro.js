@@ -133,7 +133,7 @@
   let letzter = store(PLAN);              // { zeit, start, ziel, startSoc, plan, vorschlag }, nur auf diesem Gerät; vorschlag = Plan vor dem ersten Tausch
   if (!letzter || !letzter.plan || !Array.isArray(letzter.plan.stopps) || !letzter.plan.route) letzter = null;
   let seite = null;                       // null (zu) | 'form' | 'plan'
-  let wahl = null, laeuft = null, fehler = null, loginNoetig = false, marken = [], scroll = 0;
+  let wahl = (letzter && letzter.wahl) || null, karteFehlt = false, laeuft = null, fehler = null, loginNoetig = false, marken = [], scroll = 0;
   // Orte nicht merken: Start und Ziel stehen nur im letzten Plan, den man löschen kann
   const merkeForm = () => store(FORM, { startSoc: f.startSoc, akku: f.akku, verbrauch: f.verbrauch, einheit: f.einheit, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm });
 
@@ -289,18 +289,25 @@
     }
     if (code === 'anmelden' && G.angemeldet()) fehler = FEHLER.abgelaufen;  // App hält sich für angemeldet, der Server nicht
     else if (code === 'anmelden') loginNoetig = true; else fehler = FEHLER[code] || FEHLER['nicht-erreichbar'];
+    if (seite !== 'form' || !sichtbar()) return;  // inzwischen woanders: Die Meldung steht beim nächsten Öffnen im Formular
     zeichne();
     const ziel = $('.pro-login') || $('.pro-fehler');
     if (ziel) ziel.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
   // Der Plan bleibt auf dem Gerät. Dazu eine kurze Liste für die Seite „Gerade keine Verbindung“ (sw.js).
   function merkePlan() {
+    letzter.wahl = wahl;
     store(PLAN, letzter);
+    merkeOffline(gesperrt(letzter.plan, G.statusVon));
+  }
+  // Gesperrte Stopps bekommen auch offline kein „Navigieren“
+  function merkeOffline(weg) {
     const a = ansicht(letzter.plan, wahl);
     store(OFFLINE, { titel: titel(letzter), stand: wann(letzter.zeit), luecke: !!a.luecke, quellen: letzter.plan.quellen.map(quelleText),
-      stopps: a.stopps.map((s) => ({ name: s.station.name, ort: s.station.ort || '', text: 'km ' + Math.round(s.station.km) + ' · ' + status(s.station) + ' · ' + L('laden bis ', 'charge to ') + s.ladenBis + ' %' + (s.station.fahrtrichtung === 'unklar' ? ' · ' + L('Fahrtrichtung prüfen', 'check direction') : ''), nav: G.navUrl(s.station) })) });
+      stopps: a.stopps.map((s) => ({ name: s.station.name, ort: s.station.ort || '', text: (weg.has(s.station.key) ? L('Inzwischen als ungeeignet gemeldet · ', 'Meanwhile reported as unsuitable · ') : '') + 'km ' + Math.round(s.station.km) + ' · ' + status(s.station) + ' · ' + L('laden bis ', 'charge to ') + s.ladenBis + ' %' + (s.station.fahrtrichtung === 'unklar' ? ' · ' + L('Fahrtrichtung prüfen', 'check direction') : ''), nav: weg.has(s.station.key) ? '' : G.navUrl(s.station) })) });
   }
   function loeschePlan() {
+    raeumeKarte();
     letzter = null; wahl = null;
     try { localStorage.removeItem(PLAN); localStorage.removeItem(OFFLINE); } catch (e) { /* egal */ }
     toast(L('Plan gelöscht', 'Plan deleted'));
@@ -340,6 +347,7 @@
   /** Knopf über der Liste. Nur für fahrbare Pläne: keine Lücke, keine inzwischen ungeeignete Station. */
   function routeHtml(p, a, weg) {
     if (!a.ziel || a.luecke || a.stopps.some((s) => weg.has(s.station.key))) return '';
+    if (!a.stopps.every((s) => G.geladen(s.station.key))) return '<div class="note pro-routeinfo">' + L('Bewertungen der Stopps werden geprüft …', 'Checking the ratings of the stops …') + '</div>';
     const teile = routenLinks(p.route.linie, a.stopps), n = teile.length;
     if (!n) return '';
     return teile.map((t, i) => '<a class="btn pro-los pro-route" target="_blank" rel="noopener" href="' + esc(t.url) + '">' +
@@ -410,6 +418,7 @@
   function zeigeKarte(hin) {
     raeumeKarte();
     const map = G.karte();
+    karteFehlt = !map && seite === 'plan';  // Karte noch nicht fertig: zeige() holt das nach
     if (!map || seite !== 'plan') return;
     const p = letzter.plan, linie = p.route.linie || [];
     if (!map.getSource('pro')) {
@@ -435,7 +444,7 @@
   // ---------- Rahmen ----------
   let gezeigt = null;
   const stand = () => {
-    if (seite === 'plan') return 'plan|' + [...gesperrt(letzter.plan, G.statusVon)].join();
+    if (seite === 'plan') return 'plan|' + [...gesperrt(letzter.plan, G.statusVon)].join() + '|' + ansicht(letzter.plan, wahl).stopps.map((s) => +G.geladen(s.station.key)).join('');
     return 'form|' + filterText() + '|' + (loginNoetig ? G.loginStand() : '');
   };
   function zeichne() {
@@ -447,6 +456,7 @@
       head.innerHTML = '<button class="backbtn" id="pzurueck">‹ ' + L('Eingaben', 'Edit') + '</button><h2 class="pro-titel">' + esc(titel(letzter)) + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
       body.innerHTML = '<div class="pro">' + planHtml(gesperrt(letzter.plan, G.statusVon)) + '</div>';
       bindePlan();
+      pruefeStopps();
       $('#pzurueck').addEventListener('click', () => { seite = 'form'; scroll = 0; raeumeKarte(); body.scrollTop = 0; G.setSheet('big'); zeichne(); });
     } else {
       head.innerHTML = '<h2 class="pro-titel">' + L('Route planen', 'Plan a route') + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
@@ -455,6 +465,12 @@
     }
     $('#pzu').addEventListener('click', () => { schliesse(); G.setSheet('mid'); G.renderList(); });
     body.scrollTop = vorher;
+  }
+  // Länder der Stopps laden, erst dann sind deren Bewertungen bekannt (app.js lädt sie sonst nur mit dem Kartenausschnitt)
+  function pruefeStopps() {
+    merkeOffline(gesperrt(letzter.plan, G.statusVon));
+    const fehlt = ansicht(letzter.plan, wahl).stopps.map((s) => s.station.key).filter((k) => !G.geladen(k));
+    if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && fehlt.every(G.geladen)) zeichne(); });
   }
   function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }
   const sichtbar = () => !!$('#body .pro');
@@ -466,6 +482,7 @@
     zeige() {
       if (!seite) return false;
       if (!sichtbar() || gezeigt !== stand()) zeichne();
+      if (karteFehlt && G.karte()) zeigeKarte(true);
       return true;
     },
     /** Anmeldung hat sich geändert */

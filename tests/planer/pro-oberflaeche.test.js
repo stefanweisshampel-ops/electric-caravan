@@ -153,6 +153,12 @@ test('Im Browser unsichtbar: app.js lädt pro.js nur mit der Kennung der App', (
   ['index.html', 'en/index.html'].forEach((p) => assert.ok(!/pro\.(js|css)|Route planen|Plan a route/.test(lies(p)), p));
 });
 
+test('Rechenwerte kommen ungerundet genug an: Eine knapp passende Alternative bleibt wählbar', () => {
+  const route = gerade(4.496 * 2), plan = planen(route, [station(4.496, 'ja')], { kapazitaetKwh: 10.008, verbrauch: { wert: 200, einheit: 'kwh100' }, startSoc: 100, ankunftSoc: 10 });
+  assert.ok(Math.abs(plan.rechnung.vollKm - 10.008 / 200 * 100) < 1e-4, String(plan.rechnung.vollKm));
+  plan.stopps.forEach((s) => assert.ok(Math.abs(s.station.verbrauchKm - s.station.km) < 0.01));
+});
+
 test('Ganze Route für Google Maps: Start, alle Stopps in Reihenfolge, Ziel – je Link höchstens 9 Zwischenziele', () => {
   const linie = [[10, 48], [10.5, 49], [11, 50]], stopp = (i) => ({ station: { lat: 48 + i / 100, lon: 10 + i / 100 } });
   const lies = (t) => { const q = new URL(t.url).searchParams; return [q.get('origin'), ...(q.get('waypoints') ? q.get('waypoints').split('|') : []), q.get('destination')]; };

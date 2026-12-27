@@ -11,7 +11,7 @@ const MIN_GEWINN_KM = 5;           // Stopps, die weniger Reichweite bringen, ko
 const STUFEN = [90, 100];
 const MAX_ALTERNATIVEN = 2;
 
-const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
+const r1 = (x) => Math.round(x * 10) / 10, r5 = (x) => Math.round(x * 1e5) / 1e5; // r5: Rechenwerte, erst die Anzeige rundet
 
 /** Stationen der Strecke zuordnen; die der Gegenfahrbahn und anderer Autobahnen fallen weg */
 function kandidaten(stationen, strecke, e) {
@@ -106,7 +106,7 @@ function stationsAusgabe(k, e) {
     status: status || 'unbewertet', statusText: status ? STATUS_TEXT[status] : 'Unbewertet',
     statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s),
     preisAb: bestPrice(s, e.tarife),
-    verbrauchKm: r2(k.v), zufahrtKm: r2(k.u), // zum Nachrechnen der Ladestände, wenn eine Alternative übernommen wird
+    verbrauchKm: r5(k.v), zufahrtKm: r5(k.u), // zum Nachrechnen der Ladestände, wenn eine Alternative übernommen wird
     km: r1(k.km), abstandRouteKm: r1(k.abstand), abstandAutobahnKm: s.mw == null ? null : s.mw,
     fahrtrichtung: k.richtung, // 'beide' (Autohof, Gewerbegebiet), 'eigene' (Raststätte auf der eigenen Seite) oder 'unklar'
     hinweise: stationsHinweise(k),
@@ -246,7 +246,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     ziel: plan.ok ? amZiel(plan.kette, START, e.startSoc, stufe) : null,
     luecke, mehrLaden, hinweise,
     weitere, // Stationen aus alternativen[].folge, die sonst nirgends stehen
-    rechnung: { vollKm: r2(voll), zielVerbrauchKm: r2(zielV), startSoc: e.startSoc, ankunftSoc: e.ankunftSoc },
+    rechnung: { vollKm: r5(voll), zielVerbrauchKm: r5(zielV), startSoc: e.startSoc, ankunftSoc: e.ankunftSoc },
     quellen: quellen(meta.dienstQuelle, [...benutzt], meta.landSrc, meta.stand),
   };
 }

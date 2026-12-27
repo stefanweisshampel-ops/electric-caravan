@@ -34,8 +34,10 @@ object RouteSteps {
     const val END = "de.gespannlader.app.route.END"
 
     /** Neue Fahrt merken. app: die gewählte App, send: Sie nimmt nur geteilten Text an statt eines geo:-Links. */
-    fun prepare(context: Context, link: String, app: ComponentName, send: Boolean) = prefs(context).edit {
-        putString("link", link).putString("app", app.flattenToString()).putBoolean("send", send).putInt("at", 1)
+    fun prepare(context: Context, link: String, app: ComponentName, send: Boolean) {
+        // Die Benachrichtigung der vorigen Fahrt würde sonst auf die neue wirken, falls die App nicht startet
+        NotificationManagerCompat.from(context).cancel(ID)
+        prefs(context).edit { putString("link", link).putString("app", app.flattenToString()).putBoolean("send", send).putInt("at", 1) }
     }
 
     /** Muss vor der ersten Benachrichtigung noch gefragt werden? */
@@ -78,7 +80,9 @@ object RouteSteps {
             context.getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.route_channel), NotificationManager.IMPORTANCE_LOW))
         }
-        if (!manager.areNotificationsEnabled()) {
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannelCompat(CHANNEL)?.importance == NotificationManagerCompat.IMPORTANCE_NONE
+        ) {
             Toast.makeText(context, text.getString(R.string.route_no_notify), Toast.LENGTH_LONG).show()
             return
         }
