@@ -30,11 +30,70 @@
   }
   /** Was gerade gilt: der Plan selbst, ein angetipptes Angebot (wahl = { stopp, ladenBis }) oder „an mehreren Stopps mehr laden“ (wahl = 'mehr') */
   function ansicht(plan, wahl) {
+    const a = gewaehlt(plan, wahl);
+    return Object.assign({}, a, { stopps: mitAuswegen(plan, a.stopps) });
+  }
+  function gewaehlt(plan, wahl) {
     if (wahl === 'mehr' && plan.mehrLaden) return { stopps: plan.mehrLaden.stopps, ziel: plan.mehrLaden.ziel, luecke: null };
     const s = wahl && plan.stopps[wahl.stopp], a = s && (s.angebote || []).find((x) => x.ladenBis === wahl.ladenBis);
     if (!a) return { stopps: plan.stopps, ziel: plan.ziel, luecke: plan.luecke };
     const davor = plan.stopps.slice(0, wahl.stopp);
     return { stopps: davor.concat(Object.assign({}, s, { ladenBis: a.ladenBis, gewaehlt: true }), a.folgestopps), ziel: a.ziel, luecke: null };
+  }
+  /**
+   * Stopps ohne eigene Alternativen (nach „90 % laden“ oder „Übernehmen“) bekommen die passenden aus plan.auswege.
+   * Pläne von früher kennen das nicht.
+   */
+  function mitAuswegen(plan, stopps) {
+    if (!plan.auswege || !plan.rechnung) return stopps;
+    let davor = '', soc = plan.rechnung.startSoc, kenne = null;
+    return stopps.map((s) => {
+      const liste = plan.auswege[davor + '|' + soc + '|' + s.station.key];
+      davor = s.station.key; soc = s.ladenBis;
+      if (!liste || (s.alternativen && s.alternativen.length)) return s;
+      kenne = kenne || bekannte(plan);
+      return Object.assign({}, s, { alternativen: liste.filter((x) => kenne.has(x.key)).map((x) => Object.assign({}, kenne.get(x.key), x)) });
+    });
+  }
+  /**
+   * Nach mehrmaligem Tauschen stehen Stopps in Folgen, die der Server nicht durchgerechnet hat. Als Ersatz alle Alternativen,
+   * die er kennt: zuerst die zu dieser Station, dann die übrigen, nächstgelegene zuerst. Ob sie aufgehen, rechnet tausche() nach.
+   */
+  function ersatz(plan, station) {
+    const eigene = [], andere = [], m = new Set([station.key]);
+    Object.entries(plan.auswege || {}).forEach(([k, liste]) => (k.endsWith('|' + station.key) ? eigene : andere).push(...liste));
+    if (!eigene.length && !andere.length) return [];
+    const kenne = bekannte(plan), weit = (x) => Math.abs(kenne.get(x.key).km - station.km);
+    const da = (x) => kenne.has(x.key) && !m.has(x.key) && !!m.add(x.key);
+    const zuerst = eigene.filter(da);
+    return zuerst.concat(andere.filter(da).sort((a, b) => weit(a) - weit(b))).map((x) => Object.assign({}, kenne.get(x.key), x));
+  }
+  /**
+   * Was am Stopp i angeboten wird: [Station, Plan nach dem Übernehmen], nur was aufgeht und nicht gesperrt ist (weg).
+   * Bleibt nichts oder nur der Anbieter des Stopps, kommt Ersatz dazu. Pläne ohne Rechenwerte: nur zeigen.
+   */
+  function angebotene(plan, wahl, i, weg = new Set()) {
+    const s = ansicht(plan, wahl).stopps[i];
+    const pruefe = (a) => {
+      const p = weg.has(a.key) ? null : tausche(plan, wahl, i, a.key);
+      const geht = p ? !p.stopps.some((x, j) => j > i && weg.has(x.station.key)) : !plan.rechnung && !weg.has(a.key);
+      return geht ? [a, p] : null;
+    };
+    const anders = ([a]) => a.anbieter !== s.station.anbieter;
+    let aus = (s.alternativen || []).map(pruefe).filter(Boolean);
+    if (!aus.some(anders)) {
+      const da = new Set((s.alternativen || []).map((a) => a.key));
+      for (const a of ersatz(plan, s.station)) {
+        const x = da.has(a.key) ? null : pruefe(a);
+        if (!x || (!anders(x) && aus.length >= 2)) continue;
+        aus.push(x);
+        if (anders(x)) break;
+      }
+      // Gibt es jetzt einen anderen Anbieter, bleibt höchstens eine Alternative vom selben wie der Stopp
+      let gleiche = 0;
+      if (aus.some(anders)) aus = aus.filter((x) => anders(x) || !gleiche++);
+    }
+    return aus;
   }
   /** Alle Stationen, die der Plan irgendwo nennt: Schlüssel → Station */
   function bekannte(plan) {
@@ -66,7 +125,8 @@
    * möglich; wo der Akku nicht reicht, springt die Folge vom Server ein, ohne zusätzliche Halte. null = geht hier nicht. Der alte Stopp wird selbst zur Alternative.
    */
   function tausche(plan, wahl, i, key) {
-    const r = plan.rechnung, jetzt = ansicht(plan, wahl), alt = jetzt.stopps[i], neu = alt && (alt.alternativen || []).find((a) => a.key === key);
+    const r = plan.rechnung, jetzt = ansicht(plan, wahl), alt = jetzt.stopps[i], passt = (a) => a.key === key;
+    const neu = alt && ((alt.alternativen || []).find(passt) || ersatz(plan, alt.station).find(passt));
     if (!r || !neu || jetzt.stopps.some((s) => s.station.key === key)) return null;
     const { folge, luecke, ladenBis, ...station } = neu;
     const kurz = (s) => ({ key: s.station.key, ladenBis: s.ladenBis });
@@ -361,9 +421,7 @@
   }
   function stoppHtml(s, i, weg) {
     const st = s.station, jetzt = ansicht(letzter.plan, wahl).stopps, n = jetzt.length;
-    // Alternativen, mit denen es weitergeht: [Station, Plan nach dem Übernehmen]. Pläne von früher kennen das noch nicht: nur zeigen.
-    const alt = (s.alternativen || []).filter((a) => !weg.has(a.key)).map((a) => [a, tausche(letzter.plan, wahl, i, a.key)])
-      .filter(([, p]) => (p ? !p.stopps.some((x, j) => j > i && weg.has(x.station.key)) : !letzter.plan.rechnung));
+    const alt = angebotene(letzter.plan, wahl, i, weg);
     const folgen = (p) => (p.luecke ? L('Danach bleibt eine Lücke.', 'A gap remains after this.') : p.stopps.length === n ? (p.stopps.some((x, j) => j > i && !jetzt.some((y) => y.station.key === x.station.key)) ? L('Damit ändert sich auch ein späterer Stopp.', 'This also changes a later stop.') : '') : L('Damit ' + p.stopps.length + ' statt ' + n + ' Ladestopps.', 'This makes ' + p.stopps.length + ' instead of ' + n + ' charging stops.'));
     return '<li class="pro-stopp"><span class="pro-nr" style="background:' + farbe(heute(st).status) + '">' + (i + 1) + '</span><div>' +
       '<div class="t">' + esc(st.name) + '</div><div class="m">' + esc([st.name !== st.betreiber ? st.betreiber : '', st.ort].filter(Boolean).join(' · ')) + '</div>' +
@@ -504,7 +562,7 @@
   // Länder der Stopps und Alternativen laden, erst dann sind deren Bewertungen bekannt (app.js lädt sie sonst nur mit dem Kartenausschnitt)
   function pruefeStopps() {
     merkeOffline(ungeeignete());
-    const fehlt = ansicht(letzter.plan, wahl).stopps.flatMap((s) => [s.station].concat(s.alternativen || [])).map((s) => s.key).filter((k) => !G.geladen(k));
+    const fehlt = ansicht(letzter.plan, wahl).stopps.flatMap((s) => [s.station].concat(s.alternativen || [], ersatz(letzter.plan, s.station).slice(0, 6))).map((s) => s.key).filter((k) => !G.geladen(k));
     if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && fehlt.every(G.geladen)) zeichne(); });
   }
   function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }

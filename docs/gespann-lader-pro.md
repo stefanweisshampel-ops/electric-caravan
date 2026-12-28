@@ -49,6 +49,9 @@ kann, und wird kein Teaser.**
   Haben beide Alternativen eine Farbe, kommt eine dritte, unbewertete dazu, damit mehr Bewertungen entstehen: nur im
   Suchfenster, ohne zusätzlichen Stopp und auch sie nie als dritte desselben Anbieters. `folge` nennt die Stopps danach, falls man sie übernimmt, `weitere` die Stationen,
   die nur dort vorkommen, und `rechnung` die Werte zum Nachrechnen der Ladestände.
+- `auswege` liefert die Alternativen für jeden Stopp, der erst später in den Plan kommt (90/100 %, `mehrLaden`, nach
+  „Übernehmen“): Schlüssel „Stopp davor|Ladestand dort|Stopp“, Stationen nur als Schlüssel. Passt nach mehrmaligem Tauschen
+  nichts oder nur derselbe Anbieter, nimmt `angebotene()` in `pro.js` Ersatz aus den übrigen Einträgen und rechnet ihn nach.
 - 90/100 % als Angebot mit neu gerechneten Folgestopps, wenn es eine Lücke schließt, einen Stopp spart oder eine besser
   bewertete Station erreichbar macht. Reicht das an einem Stopp nicht, steht unter `mehrLaden` eine Lösung mit mehreren.
 - Lücke: `status: "luecke"`, kein Ziel, mit Stelle und fehlenden km.

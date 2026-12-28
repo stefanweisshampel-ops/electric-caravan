@@ -9,7 +9,7 @@ import { gerade, station, planen } from './hilfe.js';
 const lies = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const pro = lies('pro.js'), app = lies('app.js');
 const rein = /\/\/ <rein>.*\n([\s\S]*?)\/\/ <\/rein>/.exec(pro)[1];
-const { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks, aktuell } = new Function(rein + '\nreturn { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks, aktuell };')();
+const { zahl, alsAnfrage, ansicht, gesperrt, tausche, angebotene, rechne, routenLinks, aktuell } = new Function(rein + '\nreturn { zahl, alsAnfrage, ansicht, gesperrt, tausche, angebotene, rechne, routenLinks, aktuell };')();
 
 const FORM = { start: { name: 'A', lat: 48, lon: 10 }, ziel: { name: 'B', lat: 50, lon: 10 }, startSoc: '90', akku: '77,5', verbrauch: '35', einheit: 'kwh100', ankunftSoc: 15, maxAbstandKm: 5 };
 const FILTER = { minKw: 150, maxPreis: 0.62, preisUnbekanntAus: true, rangierenOk: true, tarife: { adac: false, motion: true, enbwm: false } };
@@ -133,6 +133,49 @@ test('Zufällige Strecken: Jeder angebotene Tausch ergibt einen fahrbaren Plan, 
     }
   }
   assert.ok(getauscht > 100, String(getauscht));
+});
+
+const angeboten = (p, wahl, i) => angebotene(p, wahl, i).map(([a]) => a.name);
+
+test('Nach „90 % laden“ haben auch die neu gerechneten Stopps Alternativen, die sich übernehmen lassen', () => {
+  const p = planen(gerade(450), [station(140, 'ja'), station(150, 'ja'), station(305, 'eng'), station(315, 'ja')]);
+  const wahl = { stopp: 0, ladenBis: 90 };
+  assert.deepEqual(ansicht(p, wahl).stopps.map((s) => s.station.name), ['km 150', 'km 315']);
+  assert.deepEqual(angeboten(p, wahl, 1), ['km 305']);
+  assert.deepEqual(orte(tausche(p, wahl, 1, ansicht(p, wahl).stopps[1].alternativen[0].key)), ['km 150', 'km 305']);
+  assert.equal(p.mehrLaden, null);
+  assert.ok(!p.stopps[1] && !p.angebote); // der Plan selbst bleibt unverändert
+  const alt = { ...p, auswege: undefined }; // Pläne von früher: wie bisher ohne Alternativen
+  assert.deepEqual(angeboten(alt, wahl, 1), []);
+});
+
+test('Zufällig laden und tauschen: Jeder Stopp behält eine Alternative, bei Tesla auch eines anderen Anbieters', () => {
+  let z = 11, stopps = 0, neue = 0;
+  const wuerfel = () => (z = (z * 16807) % 2147483647) / 2147483647, farben = ['ja', 'rangieren', 'eng', 'nein', null];
+  for (let r = 0; r < 60; r++) {
+    const km = 300 + Math.round(wuerfel() * 800), st = [];
+    for (let k = 20; k < km; k += 4 + Math.round(wuerfel() * 12)) st.push(station(k, farben[Math.floor(wuerfel() * 5)], { rechts: 0.3 + wuerfel() * 2, op: ['Tesla', 'Tesla Germany GmbH', 'A', 'B'][Math.floor(wuerfel() * 4)] }));
+    let p = planen(gerade(km), st, { rangierenOk: true }), wahl = null;
+    for (let n = 0; n < 8; n++) {
+      const alle = ansicht(p, wahl).stopps.map((s, i) => {
+        const liste = angebotene(p, wahl, i), ort = `Strecke ${r}, Schritt ${n}, ${s.station.name}`;
+        assert.ok(liste.length, ort);
+        if (/tesla/i.test(s.station.betreiber)) assert.ok(liste.some(([a]) => !/tesla/i.test(a.betreiber)), ort);
+        stopps++;
+        return liste;
+      }).flat();
+      alle.forEach(([, q]) => {
+        assert.ok(q.ziel || q.luecke);
+        assert.ok(q.stopps.every((s, j) => s.ankunftSoc >= 9.9 && (!j || s.station.km > q.stopps[j - 1].station.km)));
+        assert.equal(new Set(q.stopps.map((s) => s.station.key)).size, q.stopps.length);
+      });
+      const angebote = p.stopps.flatMap((s, i) => (s.angebote || []).map((a) => ({ stopp: i, ladenBis: a.ladenBis }))).concat(p.mehrLaden ? ['mehr'] : []);
+      if (!wahl && angebote.length && wuerfel() < 0.4) { wahl = angebote[Math.floor(wuerfel() * angebote.length)]; continue; }
+      if (!alle.length) break;
+      p = alle[Math.floor(wuerfel() * alle.length)][1]; wahl = null; neue++;
+    }
+  }
+  assert.ok(stopps > 1000 && neue > 200, stopps + ' ' + neue);
 });
 
 test('Linie für die Karte: ausgedünnt, höchstens 60 m neben der Route, Anfang und Ende bleiben', () => {

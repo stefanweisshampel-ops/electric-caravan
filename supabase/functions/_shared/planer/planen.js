@@ -124,7 +124,7 @@ function stationsHinweise(k) {
 function stationsAusgabe(k, e) {
   const s = k.s, status = effStatus(s);
   return {
-    key: s.key, land: s.cc, lat: s.lat, lon: s.lon, name: s.name || s.op, betreiber: s.op, adresse: s.addr, ort: s.city,
+    key: s.key, land: s.cc, lat: s.lat, lon: s.lon, name: s.name || s.op, betreiber: s.op, anbieter: anbieter(s), adresse: s.addr, ort: s.city,
     kw: s.kw, ladepunkte: s.n,
     status: status || 'unbewertet', statusText: status ? STATUS_TEXT[status] : 'Unbewertet',
     statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s),
@@ -189,27 +189,41 @@ export function plane({ eingaben: e, route, stationen, meta }) {
   };
 
   const stopps = alsStopps(plan.kette, START, e.startSoc, stufe);
-  const folgen = new Set(); // Stationen, die nur nach dem Übernehmen einer Alternative vorkommen
-  let angebotSchliesst = false;
-  plan.kette.forEach((k, n) => {
-    const ab = n ? plan.kette[n - 1] : START, soc = n ? stufe(ab) : e.startSoc;
+  const folgen = new Set(); // Stationen aus den Alternativen und ihren Folgen
 
+  // Alternativen an jeder Stelle, an der ein Stopp stehen kann. Schlüssel: Stopp davor | Ladestand dort | Stopp.
+  // Jede Alternative hat eine Folge, deren Stopps wieder Alternativen brauchen: Die Reihen werden der Reihe nach abgearbeitet.
+  const auswege = new Map(), reihen = [];
+  /** kette[j] nach ab (Ladestand soc). l: Löser der Kette, loesung: ihr Ergebnis { ok, bis } */
+  const auswegeAn = (l, ab, soc, kette, j, loesung) => {
+    const k = kette[j], schluessel = (ab === START ? '' : ab.s.key) + '|' + soc + '|' + k.s.key;
+    if (auswege.has(schluessel)) return auswege.get(schluessel);
     // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht (Auswahl siehe alternativen())
-    const andere = loeser.auswahl(ab, soc).filter((a) => a !== k && (!plan.ok || loeser.abStation(a).ok));
+    const andere = l.auswahl(ab, soc).filter((a) => a !== k && (!loesung.ok || l.abStation(a).ok));
     // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
     if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);
     // Gut liegend: im Suchfenster und ohne zusätzlichen Stopp (bei einer Lücke: man kommt damit genauso weit)
-    const gutLiegend = (a) => loeser.imFenster(ab, soc, a) &&
-      (plan.ok ? loeser.abStation(a).kette.length <= plan.kette.length - n - 1 : loeser.abStation(a).bis >= plan.bis);
+    const gutLiegend = (a) => l.imFenster(ab, soc, a) &&
+      (loesung.ok ? l.abStation(a).kette.length <= kette.length - j - 1 : l.abStation(a).bis >= loesung.bis);
     // folge: So geht es weiter, wenn man sie übernimmt. Ohne Lösung mit der Lücke, die dann bleibt.
-    stopps[n].alternativen = alternativen(k, andere, gutLiegend).map((a) => {
-      const rest = loeser.abStation(a), letzter = rest.kette[rest.kette.length - 1] || a;
-      rest.kette.forEach((x) => folgen.add(x));
-      return Object.assign(zeige(a), {
-        ladenBis: stufe(a), folge: rest.kette.map((x) => ({ key: x.s.key, ladenBis: stufe(x) })),
-        luecke: rest.ok ? null : lueckeNach(letzter, stufe(letzter)),
-      });
+    const liste = alternativen(k, andere, gutLiegend).map((a) => {
+      const rest = l.abStation(a), letzter = rest.kette[rest.kette.length - 1] || a;
+      [a, ...rest.kette].forEach((x) => folgen.add(x));
+      reihen.push({ l, ab: a, soc: l.stufe(a), kette: rest.kette, stufeVon: (x) => l.stufe(x), loesung: rest });
+      return {
+        a, ladenBis: l.stufe(a), folge: rest.kette.map((x) => ({ key: x.s.key, ladenBis: l.stufe(x) })),
+        luecke: rest.ok ? null : lueckeNach(letzter, l.stufe(letzter)),
+      };
     });
+    auswege.set(schluessel, liste);
+    return liste;
+  };
+
+  let angebotSchliesst = false;
+  plan.kette.forEach((k, n) => {
+    const ab = n ? plan.kette[n - 1] : START, soc = n ? stufe(ab) : e.startSoc;
+    stopps[n].alternativen = auswegeAn(loeser, ab, soc, plan.kette, n, plan)
+      .map(({ a, ladenBis, folge, luecke }) => Object.assign(zeige(a), { ladenBis, folge, luecke }));
 
     // Angebote: hier bis 90 oder 100 % laden, wenn es etwas bringt. Folgestopps werden neu gerechnet.
     let alt = { ok: plan.ok, kette: plan.kette.slice(n + 1) };
@@ -218,6 +232,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
       const neu = loeser.ab(k, L), v = vorteile(neu, alt);
       if (!v.length) return;
       if (v.includes('schliesst-luecke')) angebotSchliesst = true;
+      reihen.push({ l: loeser, ab: k, soc: L, kette: neu.kette, stufeVon: stufe, loesung: neu });
       stopps[n].angebote.push({
         ladenBis: L, vorteile: v,
         folgestopps: alsStopps(neu.kette, k, L, stufe), ziel: amZiel(neu.kette, k, L, stufe),
@@ -240,9 +255,16 @@ export function plane({ eingaben: e, route, stationen, meta }) {
         return [k, [stufe(k), ...STUFEN].find((x) => x >= stufe(k) && l.weite(x) >= bedarf)];
       }));
       const st = (k) => noetig.get(k);
+      reihen.push({ l, ab: START, soc: e.startSoc, kette: p.kette, stufeVon: st, loesung: p });
       mehrLaden = { stopps: alsStopps(p.kette, START, e.startSoc, st), ziel: amZiel(p.kette, START, e.startSoc, st) };
       break;
     }
+  }
+
+  // Auch die neuen Reihen, die dabei dazukommen
+  for (let i = 0; i < reihen.length; i++) {
+    const { l, ab, soc, kette, stufeVon, loesung } = reihen[i];
+    kette.forEach((k, j) => auswegeAn(l, j ? kette[j - 1] : ab, j ? stufeVon(kette[j - 1]) : soc, kette, j, loesung));
   }
 
   const genannt = new Set(stopps.flatMap((s) => [s.station.key, ...s.alternativen.map((a) => a.key)]));
@@ -271,7 +293,10 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     stopps,
     ziel: plan.ok ? amZiel(plan.kette, START, e.startSoc, stufe) : null,
     luecke, mehrLaden, hinweise,
-    weitere, // Stationen aus alternativen[].folge, die sonst nirgends stehen
+    weitere, // Stationen aus alternativen und auswege, die sonst nirgends stehen
+    // Für Stopps ohne eigene Liste: „Stopp davor|Ladestand dort|Stopp“ → Alternativen, Stationen über ihren Schlüssel
+    auswege: Object.fromEntries([...auswege].filter(([, liste]) => liste.length)
+      .map(([s, liste]) => [s, liste.map(({ a, ladenBis, folge, luecke }) => ({ key: a.s.key, ladenBis, folge, luecke }))])),
     rechnung: { vollKm: r5(voll), zielVerbrauchKm: r5(zielV), startSoc: e.startSoc, ankunftSoc: e.ankunftSoc },
     quellen: quellen(meta.dienstQuelle, [...benutzt], meta.landSrc, meta.stand),
   };
