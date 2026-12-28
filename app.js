@@ -1169,7 +1169,7 @@
   function setHash(h) {
     try {
       if (/access_token|error_description/.test(location.hash)) return;  // Anmelde-Link noch nicht verarbeitet
-      history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+      history.replaceState(history.state, '', h ? '#' + h : location.pathname + location.search);  // state: siehe „Zurück-Taste“
     } catch (e) { /* egal */ }
   }
   // Station teilen (z. B. in WhatsApp-Gruppen): Link öffnet die Karte direkt bei dieser Station
@@ -1213,7 +1213,6 @@
       atFetch(la, lo, true).then(() => { const x = siteByKey.get(sm[1]); if (x) openDetail(x, true); else if (mapReady) map.easeTo({ center: [lo, la], zoom: 14 }); });
     }
   }
-  window.addEventListener('hashchange', applyHash);
   // #at=Breite,Länge: Karte dorthin; liegt dort (≤ 300 m) eine bekannte Station, direkt ihre Bewertung öffnen.
   const waitFor = (ok, ms) => new Promise((res) => { const t0 = Date.now(); (function w() { if (ok() || Date.now() - t0 > ms) res(); else setTimeout(w, 250); })(); });
   async function openAt(la, lo) {
@@ -1615,10 +1614,62 @@
   $('#iclose').addEventListener('click', () => $('#imodal').classList.remove('open'));
   $('#imodal').addEventListener('click', (e) => { if (e.target.id === 'imodal') $('#imodal').classList.remove('open'); });
 
+  // ---------- Zurück-Taste der Android-App ----------
+  // <zurueck>
+  // Die App geht bei „Zurück“ einen Eintrag im Verlauf zurück und schließt sich erst, wenn es keinen mehr gibt (MainActivity,
+  // canGoBack). Deshalb bekommt jede Ebene, die man öffnet, einen Eintrag: { ebene: 1, 2, … }. Angelegt wird er beim Öffnen,
+  // nie während des Zurückgehens: Einträge ohne Fingertipp davor überspringt die WebView, dann schlösse sich die App.
+  // Nur in der App, im Browser bleibt alles wie bisher.
+  const MIT_ZURUECK = /GespannLaderApp\//.test(navigator.userAgent) && !!window.navigation;
+  let stelle = 0, rueckwaerts = false, selbst = false;
+  /** Was offen ist, von oben nach unten: je Ebene, wie sie geschlossen wird, genauso wie mit dem Knopf auf der Seite */
+  function ebenen() {
+    const offen = [], fenster = [$('#imodal'), $('#fmodal')].find((m) => m.classList.contains('open'));
+    if (fenster) offen.push(() => fenster.classList.remove('open'));
+    if (sugg.style.display === 'block') offen.push(() => { sugg.style.display = 'none'; q.blur(); });
+    if (detail) offen.push(closeDetail);
+    if (nearPick) offen.push(() => { nearPick = null; renderList(); });
+    if (pro) offen.push(...pro.ebenen());
+    if (route) offen.push(endRoute);
+    return offen;
+  }
+  function verlaufAbgleichen() {
+    if (selbst) return;  // der eigene Schritt zurück ist noch unterwegs
+    const alle = window.navigation.entries(), i = window.navigation.currentEntry.index;
+    let dahinter = 0;  // Einträge dieser Seite hinter dem jetzigen
+    while (dahinter < i && alle[i - 1 - dahinter].sameDocument) dahinter++;
+    const soll = ebenen().length, ist = Math.min(dahinter, (history.state && history.state.ebene) || 0);
+    if (soll > ist) for (let k = ist + 1; k <= soll; k++) history.pushState({ ebene: k }, '');
+    else {
+      const weg = soll ? ist - soll : dahinter;  // mit Knöpfen Geschlossenes abräumen; ist nichts offen, alles
+      if (weg) { selbst = true; history.go(-weg); }
+    }
+    stelle = window.navigation.currentEntry.index;
+  }
+  window.addEventListener('popstate', () => {
+    if (!MIT_ZURUECK) return;
+    const i = window.navigation.currentEntry.index;
+    rueckwaerts = i < stelle;
+    stelle = i;
+    if (!rueckwaerts) return;  // neuer Eintrag durch einen Link mit #…: übernimmt hashchange
+    if (selbst) selbst = false;
+    else for (let n = ebenen().length - ((history.state && history.state.ebene) || 0); n > 0; n--) { const zu = ebenen()[0]; if (zu) zu(); }
+    setHash(detail ? 's=' + detail.key : route ? route.a : '');  // der ältere Eintrag trägt noch die Adresse von damals
+    verlaufAbgleichen();
+  });
+  window.addEventListener('hashchange', () => { if (!rueckwaerts) applyHash(); });  // beim Zurückgehen nichts wieder öffnen
+  if (MIT_ZURUECK) {
+    // Jede Ansicht zeigt sich an der Kopfzeile der Liste, an einem Fenster oder an den Suchvorschlägen
+    const beobachter = new MutationObserver(verlaufAbgleichen);
+    beobachter.observe($('#sheethead'), { childList: true });
+    [$('#imodal'), $('#fmodal'), sugg].forEach((el) => beobachter.observe(el, { attributes: true }));
+  }
+  // </zurueck>
+
   // ---------- Routenplanung (Gespann-Lader Pro) ----------
   // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
   // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
-  const PRO_V = '?v=20261228m';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  const PRO_V = '?v=20261228n';  // bei jeder Änderung an pro.js oder pro.css erhöhen
   function startPro() {
     window.GL_PRO = {
       L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
