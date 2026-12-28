@@ -10,7 +10,8 @@ und vor größeren Änderungen nachfragen.
 - Nativ kommt nur dazu: Standortabfrage (nur bei Nutzung), Teilen (`navigator.share` wird über
   `GLNative` bereitgestellt, nur für gespann-lader.de), Auswahl „Navigieren mit“ (siehe unten), „Einfügen“ des Anmeldecodes
   (`window.glReadClipboard()`, gibt nur 6–10 Ziffern aus der Zwischenablage weiter, nur auf Knopfdruck), App-Links und „Mit Gespann-Lader öffnen“
-  (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie,
+  (ACTION_SEND), Kurzbefehle (`#nah`, `#hier`), Zurück-Taste über die WebView-Historie (die Website legt dafür einen
+  Verlaufseintrag an, solange etwas offen ist, siehe „Zurück-Taste“ in app.js; neue Ansichten dort in `ebenen()` ergänzen),
   fremde Links öffnen außerhalb der App.
 - Teilen und Navigieren sind getrennt. **Teilen** (für Menschen): Stationsname, bei bewerteten Stationen eine Zeile mit der Bewertung, `#s=`-Link; die App hängt nichts an
   und blendet im Teilen-Menü alles aus, was ein Navi sein kann (`NavPicker.navTargets`: geo:, Karten-, Auto-Apps, Garmin; Messenger bleiben).

@@ -492,13 +492,13 @@
       body.innerHTML = '<div class="pro">' + planHtml(ungeeignete()) + '</div>';
       bindePlan();
       pruefeStopps();
-      $('#pzurueck').addEventListener('click', () => { seite = 'form'; scroll = 0; raeumeKarte(); body.scrollTop = 0; G.setSheet('big'); zeichne(); });
+      $('#pzurueck').addEventListener('click', zuEingaben);
     } else {
       head.innerHTML = '<h2 class="pro-titel">' + L('Route planen', 'Plan a route') + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
       body.innerHTML = '<div class="pro">' + formHtml() + '</div>';
       bindeForm();
     }
-    $('#pzu').addEventListener('click', () => { schliesse(); G.setSheet('mid'); G.renderList(); });
+    $('#pzu').addEventListener('click', zuMachen);
     body.scrollTop = vorher;
   }
   // Länder der Stopps und Alternativen laden, erst dann sind deren Bewertungen bekannt (app.js lädt sie sonst nur mit dem Kartenausschnitt)
@@ -509,10 +509,14 @@
   }
   function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }
   const sichtbar = () => !!$('#body .pro');
+  function zuEingaben() { seite = 'form'; scroll = 0; raeumeKarte(); $('#body').scrollTop = 0; G.setSheet('big'); zeichne(); }
+  function zuMachen() { schliesse(); G.setSheet('mid'); G.renderList(); }
 
   G.anmelden({
     offen: () => !!seite,
     zu: schliesse,
+    /** „Zurück“ der App: vom Plan zu den Eingaben, von dort zu (oberste Ebene zuerst) */
+    ebenen: () => (seite === 'plan' ? [zuEingaben, zuMachen] : seite ? [zuMachen] : []),
     /** Statt der Liste zeigen. true = erledigt. Schon Gezeigtes bleibt stehen, damit beim Tippen nichts verloren geht. */
     zeige() {
       if (!seite) return false;
