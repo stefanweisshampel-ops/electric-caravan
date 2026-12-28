@@ -104,6 +104,8 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
   Google Maps und GPX-Apps bekommen alle Stopps. Apps mit nur einem Ziel (Waze & Co.) führt `RouteSteps.kt`
   per Benachrichtigung Stopp für Stopp. Nichts startet von selbst, kein eigener Knopf je App.
 - Auf dem Gerät: Fahrzeugwerte `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
+- Liste, Alternativen, Marker und Offline-Liste zeigen die Bewertung von jetzt (`G.bewertung`, gleiche Regel wie die Karte),
+  nicht die aus dem Plan. Die Stopps bleiben; bei geänderter Farbe steht am Stopp „Bewertung geändert – neu planen?“.
 - Ist eine Station im gespeicherten Plan inzwischen schwarz, wird das groß gemeldet, „Navigieren“ entfällt.
 - Der Server antwortet auf Deutsch, `pro.js` übersetzt Hinweise nach `typ` und Fehler nach `code`. Neue Arten dort ergänzen.
 

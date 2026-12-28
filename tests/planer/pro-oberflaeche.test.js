@@ -1,4 +1,4 @@
-// Reine Funktionen aus pro.js (Block <rein>) und die Sichtbarkeit von Pro: nur mit der Kennung der App.
+// Reine Funktionen aus pro.js (Block <rein>), die Bewertungen in der Oberfläche und die Sichtbarkeit von Pro: nur mit der Kennung der App.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { gerade, station, planen } from './hilfe.js';
 const lies = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const pro = lies('pro.js'), app = lies('app.js');
 const rein = /\/\/ <rein>.*\n([\s\S]*?)\/\/ <\/rein>/.exec(pro)[1];
-const { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks } = new Function(rein + '\nreturn { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks };')();
+const { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks, aktuell } = new Function(rein + '\nreturn { zahl, alsAnfrage, ansicht, gesperrt, tausche, rechne, routenLinks, aktuell };')();
 
 const FORM = { start: { name: 'A', lat: 48, lon: 10 }, ziel: { name: 'B', lat: 50, lon: 10 }, startSoc: '90', akku: '77,5', verbrauch: '35', einheit: 'kwh100', ankunftSoc: 15, maxAbstandKm: 5 };
 const FILTER = { minKw: 150, maxPreis: 0.62, preisUnbekanntAus: true, rangierenOk: true, tarife: { adac: false, motion: true, enbwm: false } };
@@ -175,4 +175,102 @@ test('Ganze Route für Google Maps: Start, alle Stopps in Reihenfolge, Ziel – 
     assert.equal(punkte.reduce((s, p) => s + p.length - 1, 0), n + 1); // jede Etappe genau einmal
     teile.forEach((t) => assert.ok(t.url.length <= 2048));
   }
+});
+
+test('Bewertung von jetzt: Status und Hinweise wie bei einem frisch gerechneten Plan, der gespeicherte bleibt', () => {
+  const stationVon = (bew, mehr) => planen(gerade(290), [station(150, bew, mehr)]).stopps[0].station;
+  const faelle = [[null, {}], ['ja', {}], ['rangieren', {}], ['eng', {}], ['nein', {}],
+    [null, { opInfo: { hinweis: '' } }], [null, { truck: true, pkwOk: {} }], [null, { h24: false, hours: 'Mo–Fr' }]];
+  const alt = stationVon(null), kopie = JSON.stringify(alt);
+  faelle.forEach(([bew, mehr]) => {
+    const soll = stationVon(bew, mehr), ist = aktuell(stationVon(null, { h24: mehr.h24 !== false, hours: mehr.hours || '' }), { status: soll.status, quelle: soll.statusQuelle });
+    assert.equal(ist.status, soll.status);
+    assert.deepEqual(ist.hinweise, soll.hinweise, bew + ' ' + JSON.stringify(mehr));
+  });
+  assert.equal(aktuell(alt, null), alt); // noch nichts geladen: Stand des Plans
+  aktuell(alt, { status: 'ja', quelle: 'nutzer' });
+  assert.equal(JSON.stringify(alt), kopie);
+});
+
+/** pro.js mit einem Ersatz für Seite, Karte und app.js ausführen. jetzt: Schlüssel → { status, quelle }, wie G.bewertung */
+function oberflaeche(speicher, jetzt) {
+  const elemente = new Map(), marken = [];
+  let knopf = null, p = null;
+  const element = () => {
+    const horcher = {};
+    return {
+      innerHTML: '', style: {}, dataset: {}, scrollTop: 0, horcher, addEventListener: (art, f) => { horcher[art] = f; },
+      querySelector: () => null, querySelectorAll: () => [], before: (el) => { knopf = el; }, setAttribute: () => {},
+      remove() { marken.splice(marken.indexOf(this), 1); },
+    };
+  };
+  const hole = (s) => elemente.get(s) || elemente.set(s, element()).get(s);
+  const $ = (s) => (s === '#body .pro' ? (hole('#body').innerHTML.includes('class="pro"') ? {} : null) : hole(s));
+  const store = (k, v) => (v === undefined ? (speicher[k] ? JSON.parse(speicher[k]) : null) : (speicher[k] = JSON.stringify(v)));
+  const G = {
+    L: (de) => de, esc: String, toast: () => {}, store, norm: String, fmtKm: (x) => x + ' km', fmtEur: (x) => x + ' €', DEC: String,
+    COLORS: { ja: 'gruen', rangieren: 'tuerkis', eng: 'gelb', nein: 'rot', ungeeignet: 'schwarz', open: 'blau' },
+    STATUS_TXT: { ja: 'Durchfahrt möglich', eng: 'Nur wenn wenig los', ungeeignet: 'Ungeeignet für Gespanne' }, dotHtml: () => '',
+    navUrl: (s) => 'geo:' + s.lat, anmelden: (x) => { p = x; }, karte: () => ({ getSource: () => ({ setData: () => {} }) }),
+    bewertung: (k) => jetzt[k] || null, geladen: () => true, laden: async () => {}, setSheet: () => {}, sheetSize: () => 'mid', fitBox: () => {},
+    lazyPlaces: () => {}, autobahnZu: () => {}, renderList: () => p.zeige(), filter: () => FILTER, angemeldet: () => false, loginStand: () => 'aus',
+  };
+  const maplibregl = { Marker: function ({ element: el }) { return { setLngLat() { return this; }, addTo() { marken.push(el); return el; } }; } };
+  new Function('window', 'document', 'localStorage', 'maplibregl', pro)({ GL_PRO: G }, { querySelector: $, createElement: element }, { removeItem: (k) => delete speicher[k] }, maplibregl);
+  return {
+    bewertungen: () => p.bewertungen(), zeige: () => p.zeige(),
+    oeffne() { knopf.horcher.click(); hole('#pletzter').horcher.click(); }, // Planer öffnen, letzten Plan antippen
+    liste: () => hole('#body').innerHTML,
+    marken: () => marken.filter((m) => /^\d+$/.test(m.textContent)).map((m) => m.style.background),
+    offline: () => JSON.parse(speicher['gl-pro-offline']).stopps[0].text,
+  };
+}
+
+test('Nach Speichern, Löschen und Neustart zeigen Liste, Alternative, Marker und Offline-Liste die Bewertung von jetzt', () => {
+  const plan = planen(gerade(290), [station(150, null), station(160, null)]);
+  const stopp = plan.stopps[0].station, alt = plan.stopps[0].alternativen[0];
+  const speicher = { 'gl-pro-plan': JSON.stringify({ zeit: Date.now(), start: 'A', ziel: 'B', startSoc: 100, plan }) };
+  const nutzer = (status) => ({ status, quelle: 'nutzer' }), ohne = { status: 'unbewertet', quelle: null };
+  const jetzt = { [stopp.key]: ohne, [alt.key]: ohne };
+  const HINWEIS = 'Bewertung geändert – neu planen?';
+  const zaehle = (text, was) => text.split(was).length - 1;
+
+  const app = oberflaeche(speicher, jetzt);
+  app.oeffne();
+  assert.equal(zaehle(app.liste(), 'Noch nicht bewertet'), 2);
+  assert.ok(!app.liste().includes(HINWEIS));
+
+  // Speichern: app.js lädt neu und meldet es; die Liste wird beim Zurückkehren neu gezeichnet
+  jetzt[stopp.key] = nutzer('ja'); jetzt[alt.key] = nutzer('eng');
+  app.bewertungen();
+  assert.deepEqual(app.marken(), ['gruen']);
+  assert.match(app.offline(), /Bewertung geändert – neu planen\? · .*Durchfahrt möglich/);
+  app.zeige();
+  assert.ok(app.liste().includes('Durchfahrt möglich') && app.liste().includes('Nur wenn wenig los'));
+  assert.ok(!app.liste().includes('Noch nicht bewertet') && !app.liste().includes('Unbewertet:'));
+  assert.equal(zaehle(app.liste(), HINWEIS), 1); // nur am Stopp, nicht an der Alternative
+  assert.deepEqual(JSON.parse(speicher['gl-pro-plan']).plan, JSON.parse(JSON.stringify(plan))); // Stopps und Plan bleiben
+
+  // Neustart, Bewertungen noch nicht geladen: nichts springt auf den Stand des Plans zurück
+  const neu = oberflaeche(speicher, {});
+  neu.oeffne();
+  assert.ok(neu.liste().includes('Durchfahrt möglich') && neu.liste().includes(HINWEIS));
+  assert.deepEqual(neu.marken(), ['gruen']);
+  assert.ok(neu.offline().includes('Durchfahrt möglich'));
+
+  // Löschen: wieder wie beim Planen
+  const spaeter = oberflaeche(speicher, jetzt);
+  spaeter.oeffne();
+  jetzt[stopp.key] = ohne; jetzt[alt.key] = ohne;
+  spaeter.bewertungen(); spaeter.zeige();
+  assert.equal(zaehle(spaeter.liste(), 'Noch nicht bewertet'), 2);
+  assert.ok(!spaeter.liste().includes(HINWEIS) && !spaeter.offline().includes(HINWEIS));
+  assert.deepEqual(spaeter.marken(), ['blau']);
+
+  // Ungeeignet: gesperrt wie bisher
+  jetzt[stopp.key] = nutzer('ungeeignet');
+  spaeter.bewertungen(); spaeter.zeige();
+  assert.ok(spaeter.liste().includes('Inzwischen als ungeeignet') && !spaeter.liste().includes('>Navigieren<') && !spaeter.liste().includes('pro-route'));
+  assert.ok(!spaeter.liste().includes(HINWEIS));
+  assert.match(spaeter.offline(), /^Inzwischen als ungeeignet gemeldet/);
 });

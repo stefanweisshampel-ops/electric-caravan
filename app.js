@@ -958,6 +958,7 @@
   function refreshAll() {
     redrawMarkers();
     if (detail) renderDetail(); else renderList();
+    if (pro) pro.bewertungen();  // Kartenmarker und Offline-Liste der Routenplanung
   }
 
   // ---------- sheet ----------
@@ -1617,7 +1618,7 @@
   // ---------- Routenplanung (Gespann-Lader Pro) ----------
   // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
   // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
-  const PRO_V = '?v=20261228k';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  const PRO_V = '?v=20261228m';  // bei jeder Änderung an pro.js oder pro.css erhöhen
   function startPro() {
     window.GL_PRO = {
       L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
@@ -1631,7 +1632,13 @@
       // Von den Kartenfiltern gelten nur die, die auch der Planer kennt
       filter: () => ({ minKw: F.minKw, maxPreis: F.maxPrice, preisUnbekanntAus: F.hideUnknown, rangierenOk: RANG_OK, tarife: { adac: F.adac, motion: F.motion, enbwm: F.enbwm } }),
       filterOeffnen: () => $('#fbtn').click(),
-      statusVon: (key) => { const s = siteByKey.get(key); return s ? statusOf(s) : null; },
+      // Farbe wie auf der Karte (Nutzer, sonst Betreiberangabe, sonst Lkw-Park) und woher sie kommt, wie statusQuelle in
+      // regeln.js. null = Land oder Bewertungen noch nicht geladen.
+      bewertung: (key) => {
+        const s = siteByKey.get(key);
+        return s && lastStats ? { status: effStatus(s) || 'unbewertet', quelle: statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null } : null;
+      },
+      bewertungenNeu: loadStats,
       geladen: (key) => COUNTRIES.length > 0 && !LAZY.some((c) => c.code === key.slice(0, 2) && lazyState[c.code] !== 'da'),
       laden: (keys) => Promise.all(LAZY.filter((c) => keys.some((k) => k.startsWith(c.code))).map(loadLazy)),
       async stationZeigen(key) {

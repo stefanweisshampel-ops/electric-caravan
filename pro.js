@@ -97,6 +97,21 @@
     // Alle bekannten Stationen mitnehmen, damit sich jeder Tausch wieder zurücknehmen lässt
     return Object.assign({}, plan, { status: l ? 'luecke' : 'ok', stopps: neuer.stopps, ziel: neuer.ziel, luecke: l, mehrLaden: null, weitere: [...kenne.values()] });
   }
+  // Hinweise, die allein an der Bewertung hängen, Texte wie stationsHinweise in planen.js
+  const STATUS_HINWEIS = {
+    unbewertet: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.', eng: 'Ohne Abkoppeln nur, wenn wenig los ist.',
+    abkoppeln: 'Hier musst du den Anhänger abkoppeln.', 'laut-betreiber': 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.',
+    abgeleitet: 'Lkw-Ladepark mit Freigabe für Pkw, nicht von Nutzern bewertet.',
+  };
+  /** Station aus einem gespeicherten Plan mit der Bewertung von jetzt ({ status, quelle }). jetzt = null: Stand des Plans. */
+  function aktuell(station, jetzt) {
+    if (!jetzt) return station;
+    const { status, quelle } = jetzt;
+    const typen = [status === 'unbewertet' && 'unbewertet', status === 'eng' && 'eng', status === 'nein' && 'abkoppeln',
+      quelle === 'betreiber' && 'laut-betreiber', quelle === 'abgeleitet' && 'abgeleitet'].filter(Boolean);
+    return Object.assign({}, station, { status, statusQuelle: quelle,
+      hinweise: typen.map((typ) => ({ typ, text: STATUS_HINWEIS[typ] })).concat((station.hinweise || []).filter((h) => !STATUS_HINWEIS[h.typ])) });
+  }
   /** Stationen, die in einem gespeicherten Plan stehen und inzwischen als ungeeignet bewertet sind (Schlüssel) */
   function gesperrt(plan, statusVon) {
     const alle = new Set();
@@ -284,6 +299,7 @@
     if (plan) {
       letzter = Object.assign({ zeit: Date.now() }, von, { plan });
       wahl = null; merkePlan();
+      G.bewertungenNeu();  // der Server rechnet mit neueren Bewertungen als eine schon länger offene App
       if (seite === 'form' && $('.pro')) zeigePlan(); else toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
       return;
     }
@@ -294,17 +310,33 @@
     const ziel = $('.pro-login') || $('.pro-fehler');
     if (ziel) ziel.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
+  // ---------- Bewertungen von jetzt ----------
+  // Der Plan behält den Stand vom Planen. Gezeigt wird die Bewertung von jetzt; solange Land oder Bewertungen nicht
+  // geladen sind, die zuletzt gesehene (letzter.bewertet), damit nach einem Neustart nichts zurückspringt.
+  const bewertung = (key) => G.bewertung(key) || (letzter.bewertet || {})[key] || null;
+  const heute = (station) => aktuell(station, bewertung(station.key));
+  const geaendert = (station) => heute(station).status !== station.status;
+  const ungeeignete = () => gesperrt(letzter.plan, (k) => (bewertung(k) || {}).status);
+  function merkeBewertungen() {
+    const alt = letzter.bewertet || {}, neu = {};
+    bekannte(letzter.plan).forEach((s, key) => { const b = bewertung(key); if (b) neu[key] = b; });
+    if (JSON.stringify(neu) === JSON.stringify(alt)) return;
+    letzter.bewertet = neu;
+    store(PLAN, letzter);
+  }
+
   // Der Plan bleibt auf dem Gerät. Dazu eine kurze Liste für die Seite „Gerade keine Verbindung“ (sw.js).
   function merkePlan() {
     letzter.wahl = wahl;
     store(PLAN, letzter);
-    merkeOffline(gesperrt(letzter.plan, G.statusVon));
+    merkeOffline(ungeeignete());
   }
   // Gesperrte Stopps bekommen auch offline kein „Navigieren“
   function merkeOffline(weg) {
+    merkeBewertungen();
     const a = ansicht(letzter.plan, wahl);
     store(OFFLINE, { titel: titel(letzter), stand: wann(letzter.zeit), luecke: !!a.luecke, quellen: letzter.plan.quellen.map(quelleText),
-      stopps: a.stopps.map((s) => ({ name: s.station.name, ort: s.station.ort || '', text: (weg.has(s.station.key) ? L('Inzwischen als ungeeignet gemeldet · ', 'Meanwhile reported as unsuitable · ') : '') + 'km ' + Math.round(s.station.km) + ' · ' + status(s.station) + ' · ' + L('laden bis ', 'charge to ') + s.ladenBis + ' %' + (s.station.fahrtrichtung === 'unklar' ? ' · ' + L('Fahrtrichtung prüfen', 'check direction') : ''), nav: weg.has(s.station.key) ? '' : G.navUrl(s.station) })) });
+      stopps: a.stopps.map((s) => ({ name: s.station.name, ort: s.station.ort || '', text: (weg.has(s.station.key) ? L('Inzwischen als ungeeignet gemeldet · ', 'Meanwhile reported as unsuitable · ') : geaendert(s.station) ? NEU_PLANEN + ' · ' : '') + 'km ' + Math.round(s.station.km) + ' · ' + status(heute(s.station)) + ' · ' + L('laden bis ', 'charge to ') + s.ladenBis + ' %' + (s.station.fahrtrichtung === 'unklar' ? ' · ' + L('Fahrtrichtung prüfen', 'check direction') : ''), nav: weg.has(s.station.key) ? '' : G.navUrl(s.station) })) });
   }
   function loeschePlan() {
     raeumeKarte();
@@ -315,11 +347,12 @@
   }
 
   // ---------- Plan ----------
+  const NEU_PLANEN = L('Bewertung geändert – neu planen?', 'Rating changed – plan again?');
   const status = (s) => (s.status === 'unbewertet' ? L('Noch nicht bewertet', 'Not rated yet') : STATUS_TXT[s.status] || s.statusText);
   const link = (b) => (/^https:\/\//.test(b.url || '') ? '<a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.text) + '</a>' : esc(b.text));
   const knopf = (s) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(G.navUrl(s)) + '">' + L('Navigieren', 'Navigate') + '</a>';
-  function stationHtml(s, weg) {
-    const daten = [s.kw + ' kW', s.ladepunkte + L(' Ladepunkte', ' charging points'), s.preisAb == null ? L('Preis unbekannt', 'price unknown') : L('ab ', 'from ') + fmtEur(s.preisAb), s.abstandRouteKm < 0.1 ? L('direkt an der Route', 'right on the route') : fmtKm(s.abstandRouteKm) + L(' neben der Route', ' off the route')];
+  function stationHtml(plan, weg) {
+    const s = heute(plan), daten = [s.kw + ' kW', s.ladepunkte + L(' Ladepunkte', ' charging points'), s.preisAb == null ? L('Preis unbekannt', 'price unknown') : L('ab ', 'from ') + fmtEur(s.preisAb), s.abstandRouteKm < 0.1 ? L('direkt an der Route', 'right on the route') : fmtKm(s.abstandRouteKm) + L(' neben der Route', ' off the route')];
     return '<div class="pro-status">' + dotHtml(s.status === 'unbewertet' ? 'open' : s.status) + esc(status(s)) + '</div>' +
       '<div class="m">' + esc(daten.join(' · ')) + '</div>' +
       (weg.has(s.key) ? '<div class="pro-fehler">' + L('Inzwischen als ungeeignet für Gespanne gemeldet. Bitte neu planen.', 'Meanwhile reported as unsuitable for trailers. Please plan again.') + '</div>' : '') +
@@ -332,9 +365,10 @@
     const alt = (s.alternativen || []).filter((a) => !weg.has(a.key)).map((a) => [a, tausche(letzter.plan, wahl, i, a.key)])
       .filter(([, p]) => (p ? !p.stopps.some((x, j) => j > i && weg.has(x.station.key)) : !letzter.plan.rechnung));
     const folgen = (p) => (p.luecke ? L('Danach bleibt eine Lücke.', 'A gap remains after this.') : p.stopps.length === n ? (p.stopps.some((x, j) => j > i && !jetzt.some((y) => y.station.key === x.station.key)) ? L('Damit ändert sich auch ein späterer Stopp.', 'This also changes a later stop.') : '') : L('Damit ' + p.stopps.length + ' statt ' + n + ' Ladestopps.', 'This makes ' + p.stopps.length + ' instead of ' + n + ' charging stops.'));
-    return '<li class="pro-stopp"><span class="pro-nr" style="background:' + farbe(st.status) + '">' + (i + 1) + '</span><div>' +
+    return '<li class="pro-stopp"><span class="pro-nr" style="background:' + farbe(heute(st).status) + '">' + (i + 1) + '</span><div>' +
       '<div class="t">' + esc(st.name) + '</div><div class="m">' + esc([st.name !== st.betreiber ? st.betreiber : '', st.ort].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pro-laden"><b>km ' + Math.round(st.km) + '</b> · ' + L('Ankunft mit ', 'arrive with ') + pct(s.ankunftSoc) + ' · <b>' + L('laden bis ', 'charge to ') + s.ladenBis + ' %</b></div>' +
+      (geaendert(st) && !weg.has(st.key) ? '<div class="pro-hinweis stark">' + NEU_PLANEN + '</div>' : '') +
       stationHtml(st, weg) +
       '<div class="act">' + (weg.has(st.key) ? '' : knopf(st)) + '<button type="button" class="btn ghost" data-station="' + esc(st.key) + '">' + L('Station ansehen', 'View station') + '</button></div>' +
       (s.gewaehlt ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('Hier bis ', 'Charging to ') + s.ladenBis + L(' % laden · zurück auf 80 %', ' % here · back to 80 %') + '</button>'
@@ -434,7 +468,7 @@
       marken.push(new maplibregl.Marker({ element: el }).setLngLat(lonlat).addTo(map));
     };
     if (linie.length > 1) { marke(linie[0], 'A', '', letzter.start); marke(linie[linie.length - 1], 'B', '', letzter.ziel); }
-    ansicht(p, wahl).stopps.forEach((s, i) => marke([s.station.lon, s.station.lat], String(i + 1), farbe(s.station.status), s.station.name, s.station.key));
+    ansicht(p, wahl).stopps.forEach((s, i) => marke([s.station.lon, s.station.lat], String(i + 1), farbe(heute(s.station).status), s.station.name, s.station.key));
     if (hin && linie.length > 1) {
       const lon = linie.map((x) => x[0]), lat = linie.map((x) => x[1]);
       setTimeout(() => { if (seite === 'plan') G.fitBox([[Math.min(...lon), Math.min(...lat)], [Math.max(...lon), Math.max(...lat)]]); }, 260);  // erst wenn die Liste ihre Höhe hat
@@ -444,7 +478,8 @@
   // ---------- Rahmen ----------
   let gezeigt = null;
   const stand = () => {
-    if (seite === 'plan') return 'plan|' + [...gesperrt(letzter.plan, G.statusVon)].join() + '|' + ansicht(letzter.plan, wahl).stopps.map((s) => +G.geladen(s.station.key)).join('');
+    if (seite === 'plan') return 'plan|' + ansicht(letzter.plan, wahl).stopps.map((s) => +G.geladen(s.station.key)).join('') + '|' +
+      [...bekannte(letzter.plan).values()].map((s) => { const a = heute(s); return a.status + ' ' + a.statusQuelle; }).join();
     return 'form|' + filterText() + '|' + (loginNoetig ? G.loginStand() : '');
   };
   function zeichne() {
@@ -454,7 +489,7 @@
     const vorher = body.querySelector('.pro') ? body.scrollTop : scroll;
     if (seite === 'plan') {
       head.innerHTML = '<button class="backbtn" id="pzurueck">‹ ' + L('Eingaben', 'Edit') + '</button><h2 class="pro-titel">' + esc(titel(letzter)) + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
-      body.innerHTML = '<div class="pro">' + planHtml(gesperrt(letzter.plan, G.statusVon)) + '</div>';
+      body.innerHTML = '<div class="pro">' + planHtml(ungeeignete()) + '</div>';
       bindePlan();
       pruefeStopps();
       $('#pzurueck').addEventListener('click', () => { seite = 'form'; scroll = 0; raeumeKarte(); body.scrollTop = 0; G.setSheet('big'); zeichne(); });
@@ -466,10 +501,10 @@
     $('#pzu').addEventListener('click', () => { schliesse(); G.setSheet('mid'); G.renderList(); });
     body.scrollTop = vorher;
   }
-  // Länder der Stopps laden, erst dann sind deren Bewertungen bekannt (app.js lädt sie sonst nur mit dem Kartenausschnitt)
+  // Länder der Stopps und Alternativen laden, erst dann sind deren Bewertungen bekannt (app.js lädt sie sonst nur mit dem Kartenausschnitt)
   function pruefeStopps() {
-    merkeOffline(gesperrt(letzter.plan, G.statusVon));
-    const fehlt = ansicht(letzter.plan, wahl).stopps.map((s) => s.station.key).filter((k) => !G.geladen(k));
+    merkeOffline(ungeeignete());
+    const fehlt = ansicht(letzter.plan, wahl).stopps.flatMap((s) => [s.station].concat(s.alternativen || [])).map((s) => s.key).filter((k) => !G.geladen(k));
     if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && fehlt.every(G.geladen)) zeichne(); });
   }
   function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }
@@ -490,6 +525,12 @@
       if (G.angemeldet()) loginNoetig = false;
       if (seite === 'form' && sichtbar() && gezeigt !== stand()) zeichne();
     },
+    /** Bewertungen neu geladen, gespeichert oder gelöscht: Offline-Liste und Kartenmarker nachziehen */
+    bewertungen() {
+      if (!letzter) return;
+      merkeOffline(ungeeignete());
+      if (seite === 'plan') zeigeKarte(false);
+    },
     /** Ortsverzeichnis nachgeladen: offene Trefferliste ergänzen */
     orte() {
       ['start', 'ziel'].forEach((id) => { if (document.activeElement && document.activeElement.id === 'p' + id) zeigeTreffer(id); });
@@ -509,4 +550,5 @@
   });
   $('#fbtn').before(b);
   $('#q').placeholder = L('Ort oder „A9“', 'Place or “A9”');  // vier Knöpfe: Der lange Text passt nicht mehr
+  if (letzter) merkeOffline(ungeeignete());  // die Bewertungen können schon vor diesem Skript da gewesen sein
 })();
