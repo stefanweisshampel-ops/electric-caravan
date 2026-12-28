@@ -56,6 +56,16 @@ export const RANG_UNBEWERTET = 4;
 const lkwParkFuerPkw = (s) => !!((s.truck && s.pkwOk) || (s.zusatz && s.zusatz.lkwpark));
 const ERSATZ = [/fastned/i, /enbw/i, /electra\b/i, /ionity/i];
 
+// Derselbe Anbieter unter mehreren Namen („Tesla“, „Tesla Germany GmbH“, „TESLA France“ …). Nur für den Planer.
+const MARKEN = [/\btesla\b/i, /ionity/i, /enbw/i, /^aral\b|^bp\b/i, /^shell\b/i, /\be\.?on\b/i, /fastned/i, /totalenergies/i,
+  /^electra\b/i, /^ewe go\b/i, /\blidl\b/i, /\bkaufland\b/i, /^aldi\b/i, /^mer\b/i, /vattenfall/i, /circle k\b/i, /^allego\b/i, /greenway/i];
+/** Kennung des Anbieters. Ohne Namen zählt jede Station für sich. */
+export function anbieter(s) {
+  const op = (s.op || '').trim();
+  const i = MARKEN.findIndex((re) => re.test(op));
+  return i >= 0 ? 'marke ' + i : op.toLowerCase() || s.key;
+}
+
 /**
  * Reihenfolge bei der Auswahl, kleiner ist besser. Unbewertete ab 4: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW,
  * Electra, Ionity, übrige. (Lkw-Parks mit CCS sind nach den Kartenregeln schon Türkis und stehen damit weiter vorn.)

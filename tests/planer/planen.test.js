@@ -225,3 +225,40 @@ test('Belege zu Betreiberangabe und Pkw-Freigabe stehen an der Station und in de
   assert.ok(p.quellen.includes('Betreiberangabe: Pressemitteilung Test'));
   assert.ok(!JSON.stringify(p).includes('intern'));
 });
+
+const op = (km, bew, betreiber) => station(km, bew, { op: betreiber });
+const alt = (stationen) => planen(gerade(270), stationen).stopps[0].alternativen.map((a) => a.name);
+
+test('Anbieter: Stopp und Alternativen zusammen höchstens zweimal derselbe, auch bei anderer Schreibweise', () => {
+  const tesla = [op(170, 'ja', 'Tesla'), op(165, 'ja', 'Tesla Germany GmbH'), op(160, 'ja', 'TESLA France')];
+  assert.deepEqual(alt([...tesla, op(130, 'nein', 'Aral pulse')]), ['km 165', 'km 130']);
+  // Gilt auch, wenn der Stopp selbst ein anderer Anbieter ist
+  assert.deepEqual(alt([op(175, 'ja', 'Aral pulse'), ...tesla, op(130, 'nein', 'Shell Recharge')]), ['km 170', 'km 165']);
+  assert.deepEqual(alt([op(175, 'ja', 'EnBW'), op(170, 'ja', 'EnBW ODR AG'), op(165, 'ja', 'EnBW'), op(130, 'nein', 'Tesla')]), ['km 170', 'km 130']);
+});
+
+test('Anbieter: Gibt es keinen anderen, bleibt es bei zwei Alternativen desselben', () => {
+  assert.deepEqual(alt([op(170, 'ja', 'Tesla'), op(165, 'ja', 'Tesla'), op(160, 'ja', 'Tesla'), op(155, null, 'Tesla')]), ['km 165', 'km 160']);
+});
+
+test('Zwei bewertete Alternativen: eine dritte, unbewertete kommt dazu und lässt sich übernehmen wie die anderen', () => {
+  const drei = [op(170, 'ja', 'A'), op(165, 'ja', 'B'), op(160, 'eng', 'C')];
+  const p = planen(gerade(270), [...drei, op(150, null, 'D'), op(155, null, 'E')]);
+  assert.deepEqual(p.stopps[0].alternativen.map((a) => [a.name, a.status]), [['km 165', 'ja'], ['km 160', 'eng'], ['km 155', 'unbewertet']]);
+  assert.deepEqual(p.stopps[0].alternativen[2].folge, []);
+});
+
+test('Keine dritte Alternative, wenn eine der beiden schon unbewertet ist, zu früh kommt oder einen Stopp mehr kostet', () => {
+  assert.deepEqual(alt([op(170, 'ja', 'A'), op(165, 'ja', 'B'), op(160, null, 'C'), op(155, null, 'D')]), ['km 165', 'km 160']);
+  // 60 % der Etappe sind rund 116 km
+  assert.deepEqual(alt([op(170, 'ja', 'A'), op(165, 'ja', 'B'), op(160, 'eng', 'C'), op(100, null, 'D')]), ['km 165', 'km 160']);
+  // Von km 120 aus reichen 154 km nicht bis zum Ziel bei 325, von den anderen schon
+  const p = planen(gerade(325), [op(190, 'ja', 'A'), op(185, 'ja', 'B'), op(180, 'eng', 'C'), op(120, null, 'D')]);
+  assert.deepEqual(p.stopps[0].alternativen.map((a) => a.name), ['km 185', 'km 180']);
+});
+
+test('Die dritte Alternative ist nie die dritte desselben Anbieters', () => {
+  const st = [op(170, 'ja', 'Tesla'), op(165, 'ja', 'Tesla'), op(160, 'eng', 'C'), op(155, null, 'Tesla')];
+  assert.deepEqual(alt(st), ['km 165', 'km 160']);
+  assert.deepEqual(alt([...st, op(150, null, 'D')]), ['km 165', 'km 160', 'km 150']);
+});
