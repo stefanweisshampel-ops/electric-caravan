@@ -2,14 +2,15 @@
 import { etappeKm } from './einheiten.js';
 import { Strecke } from './strecke.js';
 import { fahrtrichtung } from './fahrtrichtung.js';
-import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
+import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
 import { belege, quellen } from './quellen.js';
 
 export const FENSTER_AB = 0.6;     // Suchfenster: 60–100 % der Etappe
 export const UMWEG_FAKTOR = 1.3;   // Straße statt Luftlinie zur Station, je Hin- und Rückweg
 const MIN_GEWINN_KM = 5;           // Stopps, die weniger Reichweite bringen, kommen zuletzt (außer das Ziel ist damit erreichbar)
 const STUFEN = [90, 100];
-const MAX_ALTERNATIVEN = 2;
+const MAX_ALTERNATIVEN = 2;   // dazu eine unbewertete, wenn beide schon eine Farbe haben
+const MAX_JE_ANBIETER = 2;    // Stopp und Alternativen zusammen, solange andere Anbieter erreichbar sind
 
 const r1 = (x) => Math.round(x * 10) / 10, r5 = (x) => Math.round(x * 1e5) / 1e5; // r5: Rechenwerte, erst die Anzeige rundet
 
@@ -35,6 +36,9 @@ class Loeser {
   stufe(k) { return this.e.ladenBisStopp[k.s.key] || this.standard; }
   weite(soc) { return etappeKm(this.e.kapazitaetKwh, this.e.kwh100, soc, this.e.ankunftSoc); }
 
+  /** Liegt k im Suchfenster, also nicht zu früh in der Etappe? */
+  imFenster(ab, soc, k) { return k.v - ab.v + ab.u + k.u >= FENSTER_AB * this.weite(soc); }
+
   /** Erreichbare Stationen ab einer Stelle, beste zuerst. ab: { v, u, i } (i = Index der Station, -1 = Start) */
   auswahl(ab, soc) {
     const E = this.weite(soc), grenze = ab.v - ab.u + E;
@@ -42,7 +46,7 @@ class Loeser {
     return this.kand
       .filter((k) => k.v > ab.v && k.v + k.u <= grenze && bis(k) > grenze)
       .map((k) => {
-        const imFenster = k.v - ab.v + ab.u + k.u >= FENSTER_AB * E;
+        const imFenster = this.imFenster(ab, soc, k);
         // bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor.
         // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor.
         const lohnt = bis(k) >= grenze + MIN_GEWINN_KM || bis(k) >= this.zielV;
@@ -74,6 +78,25 @@ class Loeser {
 }
 
 const START = { v: 0, u: 0, i: -1 };
+
+/**
+ * Alternativen zum Stopp aus andere (beste zuerst). Höchstens MAX_JE_ANBIETER vom selben Anbieter, den Stopp mitgezählt;
+ * gibt es keinen anderen, wird trotzdem aufgefüllt. Haben beide eine Farbe, kommt eine dritte, unbewertete dazu, damit
+ * sie jemand bewerten kann – nur wenn gutLiegend(a) und nie über die Grenze je Anbieter.
+ */
+function alternativen(stopp, andere, gutLiegend) {
+  const anzahl = new Map([[anbieter(stopp.s), 1]]), wahl = [];
+  const frei = (a) => (anzahl.get(anbieter(a.s)) || 0) < MAX_JE_ANBIETER;
+  const nimm = (a) => { wahl.push(a); anzahl.set(anbieter(a.s), (anzahl.get(anbieter(a.s)) || 0) + 1); };
+  andere.forEach((a) => { if (wahl.length < MAX_ALTERNATIVEN && frei(a)) nimm(a); });
+  andere.forEach((a) => { if (wahl.length < MAX_ALTERNATIVEN && !wahl.includes(a)) nimm(a); });
+  wahl.sort((a, b) => andere.indexOf(a) - andere.indexOf(b));
+  if (wahl.length === MAX_ALTERNATIVEN && wahl.every((a) => a.rang < RANG_UNBEWERTET)) {
+    const neu = andere.filter((a) => a.rang >= RANG_UNBEWERTET && frei(a) && gutLiegend(a)).sort((a, b) => a.unklar - b.unklar)[0];
+    if (neu) nimm(neu);
+  }
+  return wahl;
+}
 
 /** Was bringt mehr Laden an diesem Stopp? Liste der Vorteile gegenüber der Kette ohne die Änderung */
 function vorteile(neu, alt) {
@@ -171,12 +194,15 @@ export function plane({ eingaben: e, route, stationen, meta }) {
   plan.kette.forEach((k, n) => {
     const ab = n ? plan.kette[n - 1] : START, soc = n ? stufe(ab) : e.startSoc;
 
-    // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht
+    // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht (Auswahl siehe alternativen())
     const andere = loeser.auswahl(ab, soc).filter((a) => a !== k && (!plan.ok || loeser.abStation(a).ok));
     // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
     if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);
+    // Gut liegend: im Suchfenster und ohne zusätzlichen Stopp (bei einer Lücke: man kommt damit genauso weit)
+    const gutLiegend = (a) => loeser.imFenster(ab, soc, a) &&
+      (plan.ok ? loeser.abStation(a).kette.length <= plan.kette.length - n - 1 : loeser.abStation(a).bis >= plan.bis);
     // folge: So geht es weiter, wenn man sie übernimmt. Ohne Lösung mit der Lücke, die dann bleibt.
-    stopps[n].alternativen = andere.slice(0, MAX_ALTERNATIVEN).map((a) => {
+    stopps[n].alternativen = alternativen(k, andere, gutLiegend).map((a) => {
       const rest = loeser.abStation(a), letzter = rest.kette[rest.kette.length - 1] || a;
       rest.kette.forEach((x) => folgen.add(x));
       return Object.assign(zeige(a), {

@@ -44,7 +44,10 @@ kann, und wird kein Teaser.**
 - **Schwarz wird nie ausgegeben.** Sind die Bewertungen nicht vollständig abrufbar, gibt es keinen Plan.
 - Suchfenster 60–100 % der Etappe. Reihenfolge: bewertet im Fenster, unbewertet im Fenster, bewertet davor, unbewertet davor.
   Bei gleichem Rang gewinnt die spätere Station. Ein Stopp, der keinen anderen erspart, entfällt.
-- 1–2 Alternativen je Stopp, soweit vorhanden. `folge` nennt die Stopps danach, falls man sie übernimmt, `weitere` die Stationen,
+- 1–2 Alternativen je Stopp, soweit vorhanden. Stopp und Alternativen zusammen höchstens zweimal derselbe Anbieter,
+  solange ein anderer erreichbar ist (wer z. B. Tesla meiden will, hat so immer eine Wahl; ausgeschlossen wird niemand).
+  Haben beide Alternativen eine Farbe, kommt eine dritte, unbewertete dazu, damit mehr Bewertungen entstehen: nur im
+  Suchfenster, ohne zusätzlichen Stopp und auch sie nie als dritte desselben Anbieters. `folge` nennt die Stopps danach, falls man sie übernimmt, `weitere` die Stationen,
   die nur dort vorkommen, und `rechnung` die Werte zum Nachrechnen der Ladestände.
 - 90/100 % als Angebot mit neu gerechneten Folgestopps, wenn es eine Lücke schließt, einen Stopp spart oder eine besser
   bewertete Station erreichbar macht. Reicht das an einem Stopp nicht, steht unter `mehrLaden` eine Lösung mit mehreren.
