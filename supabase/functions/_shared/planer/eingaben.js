@@ -1,5 +1,8 @@
 // Eingaben prüfen und mit den Standardwerten auffüllen.
 import { kwh100AusMiJeKwh } from './einheiten.js';
+import { ANBIETER_KENNUNGEN } from './regeln.js';
+
+export const MAX_RANG = 5; // Plätze in der Rangliste der Anbieter
 
 export class EingabeFehler extends Error {
   constructor(feld, text) { super(text); this.name = 'EingabeFehler'; this.feld = feld; }
@@ -23,6 +26,14 @@ function ja(wert, feld, standard) {
 function ort(o, feld) {
   if (!o || typeof o !== 'object') throw new EingabeFehler(feld, `„${feld}“ fehlt.`);
   return { lat: zahl(o.lat, feld + '.lat', -90, 90), lon: zahl(o.lon, feld + '.lon', -180, 180) };
+}
+
+function rangliste(liste) {
+  if (liste === undefined) return [];
+  if (!Array.isArray(liste) || liste.length > MAX_RANG || new Set(liste).size !== liste.length) {
+    throw new EingabeFehler('anbieterRang', `„anbieterRang“ muss eine Liste mit höchstens ${MAX_RANG} verschiedenen Anbietern sein.`);
+  }
+  return liste.map((x) => auswahl(x, 'anbieterRang', ANBIETER_KENNUNGEN));
 }
 
 export function pruefeEingaben(e) {
@@ -54,6 +65,7 @@ export function pruefeEingaben(e) {
     maxPreis: e.maxPreis == null ? null : zahl(e.maxPreis, 'maxPreis', 0, 5),
     preisUnbekanntAus: ja(e.preisUnbekanntAus, 'preisUnbekanntAus', false),
     rangierenOk: ja(e.rangierenOk, 'rangierenOk', false),
+    anbieterRang: rangliste(e.anbieterRang), // bevorzugte Anbieter, wichtigster zuerst
     // Tarife wie die Schalter auf der Karte (Standard dort: ADAC an, die anderen aus)
     tarife: { adac: ja(t.adac, 'tarife.adac', true), motion: ja(t.motion, 'tarife.motion', false), enbwm: ja(t.enbwm, 'tarife.enbwm', false) },
   };

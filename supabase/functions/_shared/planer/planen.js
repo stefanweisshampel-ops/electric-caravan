@@ -2,7 +2,7 @@
 import { etappeKm } from './einheiten.js';
 import { Strecke } from './strecke.js';
 import { fahrtrichtung } from './fahrtrichtung.js';
-import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
+import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, adhocKleiner, nurEinmalGruen, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
 import { belege, quellen } from './quellen.js';
 
 export const FENSTER_AB = 0.6;     // Suchfenster: 60–100 % der Etappe
@@ -11,6 +11,9 @@ const MIN_GEWINN_KM = 5;           // Stopps, die weniger Reichweite bringen, ko
 const STUFEN = [90, 100];
 const MAX_ALTERNATIVEN = 2;   // dazu eine unbewertete, wenn beide schon eine Farbe haben
 const MAX_JE_ANBIETER = 2;    // Stopp und Alternativen zusammen, solange andere Anbieter erreichbar sind
+
+const OHNE_PLATZ = 99, RANG_ABKOPPELN = 3;
+const NUR_AUF_WUNSCH = ['tesla']; // mit Rangliste gemieden, wenn sie nicht darin stehen
 
 const r1 = (x) => Math.round(x * 10) / 10, r5 = (x) => Math.round(x * 1e5) / 1e5; // r5: Rechenwerte, erst die Anzeige rundet
 
@@ -23,53 +26,100 @@ function kandidaten(stationen, strecke, e) {
     if (!st) return;
     const richtung = fahrtrichtung(s, st, strecke);
     if (richtung === 'gegen' || richtung === 'fremd') return;
-    kand.push({ s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: rang(s), richtung, unklar: richtung === 'unklar' });
+    const r = rang(s), platz = e.anbieterRang.indexOf(anbieter(s)), einzeln = nurEinmalGruen(s);
+    const meiden = e.anbieterRang.length > 0 && platz < 0 && NUR_AUF_WUNSCH.includes(anbieter(s));
+    kand.push({
+      s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: r, richtung, unklar: richtung === 'unklar',
+      note: Math.min(r, RANG_UNBEWERTET + 1),      // Bewertung ohne die Reihenfolge ERSATZ
+      platz: platz < 0 ? OHNE_PLATZ : platz,       // Platz in der Rangliste, 0 = wichtigster Anbieter
+      einzeln, weicht: einzeln && platz < 0 && !meiden, // Durchfahrt nur einmal gemeldet; weicht bevorzugten Anbietern
+      meiden,                                      // nur, wenn es sonst einen Stopp mehr, eine Lücke oder Abkoppeln gäbe
+    });
   });
   return kand.sort((a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1)).map((k, i) => Object.assign(k, { i }));
 }
 
+/**
+ * Ein bevorzugter Anbieter geht vor eine nur einmal gemeldete Durchfahrt, wenn es bei ihm nach den Bewertungen ohne Abkoppeln geht
+ * und nicht nur bei ihm die Fahrtrichtung unklar ist.
+ */
+const verdraengt = (p, k, platz = p.platz) => platz < OHNE_PLATZ && k.weicht && p.rang < RANG_ABKOPPELN && p.unklar <= k.unklar;
+
+/**
+ * Ist die Lösung a höchstens so aufwendig und mindestens so gut wie b? Kein Stopp mehr, keine Lücke, die Bewertungen der Reihe
+ * nach (schlechteste zuerst) nirgends schlechter, nicht öfter abkoppeln oder „Fahrtrichtung prüfen“. Eine nur einmal gemeldete
+ * Durchfahrt zählt dabei wie „wenig los“, gemiedene Anbieter am schlechtesten, damit andere sie ersetzen können.
+ */
+function nichtSchlechter(a, b) {
+  if (!a.ok && (b.ok || a.bis < b.bis)) return false;
+  const noten = (l) => l.kette.map((k) => (k.meiden ? RANG_UNBEWERTET + 2 : k.weicht ? RANG_ABKOPPELN - 1 : k.note)).sort((x, y) => y - x);
+  const unklare = (l) => l.kette.filter((k) => k.unklar).length, abkoppeln = (l) => l.kette.filter((k) => k.rang === RANG_ABKOPPELN).length;
+  const nb = noten(b);
+  return a.kette.length <= b.kette.length && unklare(a) <= unklare(b) && abkoppeln(a) <= abkoppeln(b) && noten(a).every((n, i) => n <= nb[i]);
+}
+
 class Loeser {
-  /** standard: Ladestand in %, bis zu dem an jedem Stopp ohne eigene Vorgabe geladen wird */
-  constructor(kand, zielV, e, standard) {
-    Object.assign(this, { kand, zielV, e, standard, merke: new Map() });
+  /**
+   * standard: Ladestand in %, bis zu dem an jedem Stopp ohne eigene Vorgabe geladen wird. ohne: Löser ohne Rangliste der
+   * Anbieter. Ist er angegeben, gilt die Rangliste, aber an jeder Stelle nur, soweit die Lösung nicht schlechter wird als seine.
+   */
+  constructor(kand, zielV, e, standard, ohne = null) {
+    Object.assign(this, { kand, zielV, e, standard, ohne, merke: new Map() });
   }
   stufe(k) { return this.e.ladenBisStopp[k.s.key] || this.standard; }
   weite(soc) { return etappeKm(this.e.kapazitaetKwh, this.e.kwh100, soc, this.e.ankunftSoc); }
 
+  /** So weit kommt man, wenn man an k lädt */
+  bis(k) { return k.v - k.u + this.weite(this.stufe(k)); }
+  /** Vorrang nach Lage: bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor; kaum Gewinn zuletzt */
+  zone(ab, soc, k) {
+    const lohnt = this.bis(k) >= ab.v - ab.u + this.weite(soc) + MIN_GEWINN_KM || this.bis(k) >= this.zielV;
+    return (lohnt ? 0 : 4) + (this.imFenster(ab, soc, k) ? 0 : 2) + (k.rang >= RANG_UNBEWERTET ? 1 : 0);
+  }
+
   /** Liegt k im Suchfenster, also nicht zu früh in der Etappe? */
   imFenster(ab, soc, k) { return k.v - ab.v + ab.u + k.u >= FENSTER_AB * this.weite(soc); }
 
-  /** Erreichbare Stationen ab einer Stelle, beste zuerst. ab: { v, u, i } (i = Index der Station, -1 = Start) */
-  auswahl(ab, soc) {
-    const E = this.weite(soc), grenze = ab.v - ab.u + E;
-    const bis = (k) => k.v - k.u + this.weite(this.stufe(k));
-    return this.kand
-      .filter((k) => k.v > ab.v && k.v + k.u <= grenze && bis(k) > grenze)
-      .map((k) => {
-        const imFenster = this.imFenster(ab, soc, k);
-        // bewertet im Fenster → unbewertet im Fenster → bewertet davor → unbewertet davor.
-        // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor.
-        const lohnt = bis(k) >= grenze + MIN_GEWINN_KM || bis(k) >= this.zielV;
-        return { k, zone: (lohnt ? 0 : 4) + (imFenster ? 0 : 2) + (k.rang >= RANG_UNBEWERTET ? 1 : 0) };
-      })
-      .sort((a, b) => a.zone - b.zone || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1))
-      .map((x) => x.k);
+  /**
+   * Erreichbare Stationen ab einer Stelle, beste zuerst. ab: { v, u, i } (i = Index der Station, -1 = Start)
+   * platz: Platz einer Station in der Rangliste, nur mit Rangliste
+   */
+  auswahl(ab, soc, platz = (k) => k.platz) {
+    const grenze = ab.v - ab.u + this.weite(soc);
+    // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor, dann die Rangliste, dann die Reichweite.
+    const liste = this.kand
+      .filter((k) => k.v > ab.v && k.v + k.u <= grenze && this.bis(k) > grenze)
+      .map((k) => ({ k, zone: this.zone(ab, soc, k) }))
+      .sort((a, b) => (this.ohne && a.k.meiden - b.k.meiden) || a.zone - b.zone || (this.ohne && (a.k.note - b.k.note || a.k.unklar - b.k.unklar || platz(a.k) - platz(b.k))) || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1));
+    // Bevorzugte Anbieter im selben Teil der Etappe vor die erste nur einmal gemeldete Durchfahrt ziehen
+    const i = this.ohne ? liste.findIndex((x) => x.k.weicht) : -1;
+    if (i >= 0) {
+      const vor = liste.slice(i + 1).filter((x) => x.zone >> 1 === liste[i].zone >> 1 && verdraengt(x.k, liste[i].k, platz(x.k)));
+      return [...liste.slice(0, i), ...vor, ...liste.slice(i).filter((x) => !vor.includes(x))].map((x) => x.k);
+    }
+    return liste.map((x) => x.k);
   }
 
   /** Beste Kette von Stopps bis zum Ziel; ohne Lösung die am weitesten reichende */
   ab(ab, soc) {
     const grenze = ab.v - ab.u + this.weite(soc);
     if (this.zielV <= grenze) return { ok: true, kette: [], bis: this.zielV };
+    const sonst = this.ohne && this.ohne.ab(ab, soc);
     let weiteste = { ok: false, kette: [], bis: grenze };
     const liste = this.auswahl(ab, soc), direkt = new Set(liste);
     for (const k of liste) {
       const rest = this.abStation(k);
       // Ist der übernächste Stopp auch ohne k erreichbar, bringt k nur einen zusätzlichen Halt: weglassen
       const kette = direkt.has(rest.kette[0]) ? rest.kette : [k, ...rest.kette];
+      if (sonst) {
+        const mit = { ok: rest.ok, kette, bis: rest.bis };
+        if (nichtSchlechter(mit, sonst)) return mit;
+        continue;
+      }
       if (rest.ok) return { ok: true, kette, bis: rest.bis };
       if (rest.bis > weiteste.bis) weiteste = { ok: false, kette, bis: rest.bis };
     }
-    return weiteste;
+    return sonst || weiteste;
   }
   abStation(k) {
     if (!this.merke.has(k.i)) this.merke.set(k.i, this.ab(k, this.stufe(k)));
@@ -78,6 +128,25 @@ class Loeser {
 }
 
 const START = { v: 0, u: 0, i: -1 };
+
+/**
+ * Kleine Anbieter mit günstigem Preis ohne Vertrag nach vorn: Bei gleicher Bewertung und Fahrtrichtung rückt der günstigste vor
+ * alle, die mit den Tarifen des Nutzers teurer sind oder deren Preis unbekannt ist. Nur einer je Gruppe, damit daneben Platz für
+ * die Rangliste bleibt. darf(a): kostet keinen zusätzlichen Stopp.
+ */
+function guenstigeVor(liste, gruppe, tarife, darf) {
+  const aus = [...liste], bester = new Map();
+  liste.forEach((a) => {
+    const p = adhocKleiner(a.s), g = gruppe(a);
+    if (p != null && (!bester.has(g) || p < bester.get(g).p) && darf(a)) bester.set(g, { a, p });
+  });
+  bester.forEach(({ a, p }, g) => {
+    const von = aus.indexOf(a);
+    const nach = aus.findIndex((x) => { const q = bestPrice(x.s, tarife); return gruppe(x) === g && (q == null || q > p + 1e-9); });
+    if (nach >= 0 && nach < von) { aus.splice(von, 1); aus.splice(nach, 0, a); }
+  });
+  return aus;
+}
 
 /**
  * Alternativen zum Stopp aus andere (beste zuerst). Höchstens MAX_JE_ANBIETER vom selben Anbieter, den Stopp mitgezählt;
@@ -98,13 +167,16 @@ function alternativen(stopp, andere, gutLiegend) {
   return wahl;
 }
 
+/** Besser bewertet? Unter unbewerteten zählt die Reihenfolge ERSATZ, aber nie gegen die Rangliste des Nutzers */
+const besser = (a, b) => !a.meiden && !verdraengt(b, a) && (a.note < b.note || (a.note === b.note && a.platz <= b.platz && a.rang < b.rang));
+
 /** Was bringt mehr Laden an diesem Stopp? Liste der Vorteile gegenüber der Kette ohne die Änderung */
 function vorteile(neu, alt) {
   const v = [];
   if (neu.ok && !alt.ok) v.push('schliesst-luecke');
   if (neu.ok && alt.ok) {
     if (neu.kette.length < alt.kette.length) v.push('spart-stopp');
-    if (neu.kette.length && neu.kette.length <= alt.kette.length && neu.kette[0].rang < alt.kette[0].rang) v.push('bessere-station');
+    if (neu.kette.length && neu.kette.length <= alt.kette.length && besser(neu.kette[0], alt.kette[0])) v.push('bessere-station');
   }
   return v;
 }
@@ -112,6 +184,7 @@ function vorteile(neu, alt) {
 function stationsHinweise(k) {
   const h = [], status = effStatus(k.s), quelle = statusQuelle(k.s);
   if (!status) h.push({ typ: 'unbewertet', text: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.' });
+  if (k.einzeln) h.push({ typ: 'einzeln', text: 'Durchfahrt bisher nur von einer Person gemeldet.' });
   if (status === 'eng') h.push({ typ: 'eng', text: 'Ohne Abkoppeln nur, wenn wenig los ist.' });
   if (status === 'nein') h.push({ typ: 'abkoppeln', text: 'Hier musst du den Anhänger abkoppeln.' });
   if (quelle === 'betreiber') h.push({ typ: 'laut-betreiber', text: 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.' });
@@ -146,7 +219,8 @@ export function plane({ eingaben: e, route, stationen, meta }) {
   const kand = kandidaten(stationen, strecke, e);
   const zielV = strecke.verbrauchKm;
   const voll = etappeKm(e.kapazitaetKwh, e.kwh100, 100, 0);
-  const loeser = new Loeser(kand, zielV, e, e.ladenBis);
+  const macheLoeser = (standard) => new Loeser(kand, zielV, e, standard, e.anbieterRang.length ? new Loeser(kand, zielV, e, standard) : null);
+  const loeser = macheLoeser(e.ladenBis);
   const plan = loeser.ab(START, e.startSoc);
   const benutzt = new Set();
   const zeige = (k) => { benutzt.add(k.s); return stationsAusgabe(k, e); };
@@ -199,12 +273,14 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     const k = kette[j], schluessel = (ab === START ? '' : ab.s.key) + '|' + soc + '|' + k.s.key;
     if (auswege.has(schluessel)) return auswege.get(schluessel);
     // Alternativen: nächstbeste Stationen, mit denen es danach auch weitergeht (Auswahl siehe alternativen())
-    const andere = l.auswahl(ab, soc).filter((a) => a !== k && (!loesung.ok || l.abStation(a).ok));
+    // Rangliste und günstiger Preis ziehen eine Station nur vor, wenn sie keinen zusätzlichen Stopp kostet (bei einer Lücke:
+    // wenn man damit genauso weit kommt)
+    const ohneMehr = (a) => (loesung.ok ? l.abStation(a).ok && l.abStation(a).kette.length <= kette.length - j - 1 : l.abStation(a).bis >= loesung.bis);
+    let andere = l.auswahl(ab, soc, (a) => (a.platz < OHNE_PLATZ && ohneMehr(a) ? a.platz : OHNE_PLATZ)).filter((a) => a !== k && !a.meiden && (!loesung.ok || l.abStation(a).ok));
+    andere = guenstigeVor(andere, (a) => l.zone(ab, soc, a) + '|' + a.note + '|' + a.unklar, e.tarife, ohneMehr);
     // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
     if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);
-    // Gut liegend: im Suchfenster und ohne zusätzlichen Stopp (bei einer Lücke: man kommt damit genauso weit)
-    const gutLiegend = (a) => l.imFenster(ab, soc, a) &&
-      (loesung.ok ? l.abStation(a).kette.length <= kette.length - j - 1 : l.abStation(a).bis >= loesung.bis);
+    const gutLiegend = (a) => l.imFenster(ab, soc, a) && ohneMehr(a);
     // folge: So geht es weiter, wenn man sie übernimmt. Ohne Lösung mit der Lücke, die dann bleibt.
     const liste = alternativen(k, andere, gutLiegend).map((a) => {
       const rest = l.abStation(a), letzter = rest.kette[rest.kette.length - 1] || a;
@@ -248,7 +324,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     luecke = lueckeNach(letzter, soc);
     // Reicht mehr Laden an einem Stopp nicht, dann an mehreren, je Stopp nur so viel wie nötig
     for (const L of angebotSchliesst ? [] : STUFEN) {
-      const l = new Loeser(kand, zielV, e, L), p = l.ab(START, e.startSoc);
+      const l = macheLoeser(L), p = l.ab(START, e.startSoc);
       if (!p.ok) continue;
       const noetig = new Map(p.kette.map((k, n) => {
         const danach = p.kette[n + 1], bedarf = danach ? danach.v - k.v + k.u + danach.u : zielV - k.v + k.u;

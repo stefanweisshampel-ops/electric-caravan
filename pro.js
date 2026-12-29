@@ -26,8 +26,26 @@
     if (kapazitaetKwh == null) return { fehlt: 'akku' };
     if (wert == null) return { fehlt: 'verbrauch' };
     const punkt = (o) => ({ lat: o.lat, lon: o.lon });
-    return { anfrage: Object.assign({ start: punkt(f.start), ziel: punkt(f.ziel), startSoc, kapazitaetKwh, verbrauch: { wert, einheit: f.einheit }, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm }, filter) };
+    return { anfrage: Object.assign({ start: punkt(f.start), ziel: punkt(f.ziel), startSoc, kapazitaetKwh, verbrauch: { wert, einheit: f.einheit }, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm },
+      f.anbieterRang && f.anbieterRang.length ? { anbieterRang: f.anbieterRang } : {}, filter) };
   }
+  // Bevorzugte Anbieter: feste Kennungen wie MARKEN in regeln.js (Test: tests/planer/anbieter-rang.test.js), nach Namen sortiert
+  const ANBIETER = [['aldi', 'ALDI'], ['allego', 'Allego'], ['aral', 'Aral pulse / bp pulse'], ['circle-k', 'Circle K'], ['eon', 'E.ON'], ['electra', 'Electra'],
+    ['enbw', 'EnBW'], ['ewe-go', 'EWE Go'], ['fastned', 'Fastned'], ['greenway', 'GreenWay'], ['ionity', 'IONITY'], ['kaufland', 'Kaufland'], ['lidl', 'Lidl'],
+    ['mer', 'Mer'], ['shell', 'Shell'], ['tesla', 'Tesla'], ['totalenergies', 'TotalEnergies'], ['vattenfall', 'Vattenfall']];
+  const MAX_RANG = 5;
+  const anbieterName = (id) => (ANBIETER.find((a) => a[0] === id) || [id, id])[1];
+  /** Gespeicherte Liste bereinigen: nur bekannte Kennungen, keine doppelt, höchstens MAX_RANG */
+  const rangSauber = (liste) => (Array.isArray(liste) ? liste : []).filter((id, i, a) => ANBIETER.some((x) => x[0] === id) && a.indexOf(id) === i).slice(0, MAX_RANG);
+  /** Neue Liste, in der der Anbieter von Platz von auf Platz nach steht */
+  function rangVerschiebe(liste, von, nach) {
+    const neu = [...liste];
+    if (!(von in neu) || !(nach in neu)) return neu;
+    neu.splice(nach, 0, neu.splice(von, 1)[0]);
+    return neu;
+  }
+  /** Kurzfassung für den Knopf: die ersten drei Namen */
+  const rangText = (liste) => liste.slice(0, 3).map((id, i) => (i + 1) + '. ' + anbieterName(id)).join(' · ') + (liste.length > 3 ? ' +' + (liste.length - 3) : '');
   /** Was gerade gilt: der Plan selbst, ein angetipptes Angebot (wahl = { stopp, ladenBis }) oder „an mehreren Stopps mehr laden“ (wahl = 'mehr') */
   function ansicht(plan, wahl) {
     const a = gewaehlt(plan, wahl);
@@ -159,15 +177,15 @@
   }
   // Hinweise, die allein an der Bewertung hängen, Texte wie stationsHinweise in planen.js
   const STATUS_HINWEIS = {
-    unbewertet: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.', eng: 'Ohne Abkoppeln nur, wenn wenig los ist.',
+    unbewertet: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.', einzeln: 'Durchfahrt bisher nur von einer Person gemeldet.', eng: 'Ohne Abkoppeln nur, wenn wenig los ist.',
     abkoppeln: 'Hier musst du den Anhänger abkoppeln.', 'laut-betreiber': 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.',
     abgeleitet: 'Lkw-Ladepark mit Freigabe für Pkw, nicht von Nutzern bewertet.',
   };
-  /** Station aus einem gespeicherten Plan mit der Bewertung von jetzt ({ status, quelle }). jetzt = null: Stand des Plans. */
+  /** Station aus einem gespeicherten Plan mit der Bewertung von jetzt ({ status, quelle, einzeln }). jetzt = null: Stand des Plans. */
   function aktuell(station, jetzt) {
     if (!jetzt) return station;
-    const { status, quelle } = jetzt;
-    const typen = [status === 'unbewertet' && 'unbewertet', status === 'eng' && 'eng', status === 'nein' && 'abkoppeln',
+    const { status, quelle, einzeln } = jetzt;
+    const typen = [status === 'unbewertet' && 'unbewertet', einzeln && 'einzeln', status === 'eng' && 'eng', status === 'nein' && 'abkoppeln',
       quelle === 'betreiber' && 'laut-betreiber', quelle === 'abgeleitet' && 'abgeleitet'].filter(Boolean);
     return Object.assign({}, station, { status, statusQuelle: quelle,
       hinweise: typen.map((typ) => ({ typ, text: STATUS_HINWEIS[typ] })).concat((station.hinweise || []).filter((h) => !STATUS_HINWEIS[h.typ])) });
@@ -204,13 +222,14 @@
   // ---------- Zustand ----------
   const FORM = 'gl-pro-form', PLAN = 'gl-pro-plan', OFFLINE = 'gl-pro-offline';
   const f = Object.assign({ startSoc: '100', akku: '', verbrauch: '', einheit: 'kwh100', ankunftSoc: 10, maxAbstandKm: 3 }, store(FORM) || {}, { start: null, ziel: null });
+  f.anbieterRang = rangSauber(f.anbieterRang);
   const text = { start: '', ziel: '' };   // Text in den Ortsfeldern, auch wenn noch nichts gewählt ist
-  let letzter = store(PLAN);              // { zeit, start, ziel, startSoc, plan, vorschlag }, nur auf diesem Gerät; vorschlag = Plan vor dem ersten Tausch
+  let letzter = store(PLAN);              // { zeit, start, ziel, startSoc, anbieterRang, plan, vorschlag }, nur auf diesem Gerät; vorschlag = Plan vor dem ersten Tausch
   if (!letzter || !letzter.plan || !Array.isArray(letzter.plan.stopps) || !letzter.plan.route) letzter = null;
-  let seite = null;                       // null (zu) | 'form' | 'plan'
+  let seite = null;                       // null (zu) | 'form' | 'rang' (Bevorzugte Anbieter) | 'plan'
   let wahl = (letzter && letzter.wahl) || null, karteFehlt = false, laeuft = null, fehler = null, loginNoetig = false, marken = [], scroll = 0;
   // Orte nicht merken: Start und Ziel stehen nur im letzten Plan, den man löschen kann
-  const merkeForm = () => store(FORM, { startSoc: f.startSoc, akku: f.akku, verbrauch: f.verbrauch, einheit: f.einheit, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm });
+  const merkeForm = () => store(FORM, { startSoc: f.startSoc, akku: f.akku, verbrauch: f.verbrauch, einheit: f.einheit, ankunftSoc: f.ankunftSoc, maxAbstandKm: f.maxAbstandKm, anbieterRang: f.anbieterRang });
 
   // ---------- Texte ----------
   const VORTEIL = {
@@ -220,7 +239,7 @@
   };
   // Der Server antwortet auf Deutsch; auf Englisch nach Art des Hinweises übersetzen
   const HINWEIS_EN = {
-    unbewertet: 'Not rated: nobody has reported yet whether this works with a trailer.', eng: 'Without unhitching only when it’s quiet.',
+    unbewertet: 'Not rated: nobody has reported yet whether this works with a trailer.', einzeln: 'Drive-through reported by only one person so far.', eng: 'Without unhitching only when it’s quiet.',
     abkoppeln: 'You have to unhitch the trailer here.', 'laut-betreiber': 'Drive-through according to the operator, not rated by users.',
     abgeleitet: 'Truck charging park open to cars, not rated by users.', fahrtrichtung: 'Check the direction: the station may be on the opposite carriageway.',
     faehre: 'The route includes a ferry or car train. These kilometres don’t count towards consumption.',
@@ -257,6 +276,10 @@
   const titel = (p) => p.start + ' → ' + p.ziel;
   const farbe = (st) => COLORS[st === 'unbewertet' ? 'open' : st] || COLORS.open;
 
+  // Drei nach unten schmaler werdende Streifen (Rangliste) und drei gleich lange (Griff zum Ziehen)
+  const streifen = (d) => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const RANG_BILD = streifen('M4 7h16M7 12h10M10 17h4'), GRIFF_BILD = streifen('M5 7h14M5 12h14M5 17h14');
+
   // ---------- Formular ----------
   const seg = (id, werte, wert) => '<div class="seg" id="' + id + '">' + werte.map(([v, t]) => '<button type="button" data-v="' + v + '"' + (String(v) === String(wert) ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + t + '</button>').join('') + '</div>';
   function filterText() {
@@ -280,6 +303,7 @@
       '<div class="fgroup"><div class="lbl">' + L('mit Anhänger, in', 'with trailer, in') + '</div>' + seg('peinheit', [['kwh100', 'kWh/100&nbsp;km'], ['mikwh', 'mi/kWh']], f.einheit) + '</div></div>' +
       '<div class="fgroup"><div class="lbl">' + L('Mindestens übrig an jedem Stopp und am Ziel', 'Minimum left at each stop and at the destination') + '</div>' + seg('pankunft', [[10, '10 %'], [15, '15 %'], [20, '20 %']], f.ankunftSoc) + '</div>' +
       '<div class="fgroup"><div class="lbl">' + L('Ladestation höchstens so weit neben der Route', 'Charging station at most this far off the route') + '</div>' + seg('pabstand', [[1, '1 km'], [3, '3 km'], [5, '5 km'], [10, '10 km']], f.maxAbstandKm) + '</div>' +
+      '<button type="button" class="pro-anbieter" id="panbieter">' + RANG_BILD + '<span><b>' + L('Bevorzugte Anbieter', 'Preferred providers') + '</b><span class="m">' + esc(f.anbieterRang.length ? rangText(f.anbieterRang) : L('Keine ausgewählt', 'None selected')) + '</span></span><span class="pfeil" aria-hidden="true">›</span></button>' +
       '<div class="pro-filter"><span><b>' + L('Aus deinen Kartenfiltern:', 'From your map filters:') + '</b> ' + esc(filterText()) + '</span><button type="button" class="btn link" id="pfilter">' + L('Ändern', 'Change') + '</button></div>' +
       (fehler ? '<div class="pro-fehler" role="alert">' + esc(fehler) + '</div>' : '') +
       (loginNoetig && !G.angemeldet() ? '<div class="pro-login"><b>' + L('Zum Planen bitte anmelden.', 'Please sign in to plan.') + '</b> ' + L('Ohne Passwort, du bekommst einen Code per E-Mail.', 'No password, you get a code by email.') + G.loginHtml('p', '') + '</div>' : '') +
@@ -287,6 +311,83 @@
       '<div class="note">' + L('Zum Planen gehen Start und Ziel als Koordinaten an unseren Server und an openrouteservice (HeiGIT, Heidelberg). Dein Plan wird nur auf diesem Gerät gespeichert.',
         'For planning, start and destination are sent as coordinates to our server and to openrouteservice (HeiGIT, Heidelberg). Your plan is only stored on this device.') + '</div>';
   }
+
+  // ---------- Bevorzugte Anbieter ----------
+  function rangHtml() {
+    const liste = f.anbieterRang, voll = liste.length >= MAX_RANG;
+    const knopf = (tue, i, name, bild, aus) => '<button type="button" class="pro-rknopf" data-tue="' + tue + '" data-i="' + i + '" aria-label="' + esc(name) + '"' + (aus ? ' disabled' : '') + '>' + bild + '</button>';
+    return (liste.length ? '<ol class="pro-rang">' + liste.map((id, i) => {
+      const n = anbieterName(id);
+      return '<li><span class="pro-griff" data-griff="' + i + '" aria-hidden="true">' + GRIFF_BILD + '</span><span class="pro-platz">' + (i + 1) + '</span><span class="t">' + esc(n) + '</span>' +
+        knopf('hoch', i, L(n + ' nach oben', 'Move ' + n + ' up'), '↑', !i) + knopf('runter', i, L(n + ' nach unten', 'Move ' + n + ' down'), '↓', i === liste.length - 1) +
+        knopf('weg', i, L(n + ' entfernen', 'Remove ' + n), '✕') + '</li>';
+    }).join('') + '</ol>' : '<div class="pro-leer">' + L('Noch kein Anbieter ausgewählt.', 'No provider selected yet.') + '</div>') +
+      '<div class="fgroup"><div class="lbl">' + (voll ? L('Alle ' + MAX_RANG + ' Plätze sind belegt', 'All ' + MAX_RANG + ' places are taken') : L('Hinzufügen', 'Add')) + '</div>' +
+      '<div class="pro-dazu">' + ANBIETER.filter(([id]) => !liste.includes(id)).map(([id, n]) => '<button type="button" data-tue="dazu" data-id="' + id + '" aria-label="' + esc(L(n + ' hinzufügen', 'Add ' + n)) + '"' + (voll ? ' disabled' : '') + '>+ ' + esc(n) + '</button>').join('') + '</div></div>';
+  }
+  function setzeRang(liste, meldung) {
+    f.anbieterRang = liste; merkeForm();
+    $('#prangliste').innerHTML = rangHtml();
+    $('#pransage').textContent = meldung();  // für Bedienungshilfen
+  }
+  const platzText = (id) => L(anbieterName(id) + ': Platz ' + (f.anbieterRang.indexOf(id) + 1), anbieterName(id) + ': place ' + (f.anbieterRang.indexOf(id) + 1));
+  function verschiebe(von, nach) {
+    const id = f.anbieterRang[von];
+    setzeRang(rangVerschiebe(f.anbieterRang, von, nach), () => platzText(id));
+  }
+  function bindeRang() {
+    const liste = $('#prangliste');
+    liste.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tue]');
+      if (!b) return;
+      const { tue, id } = b.dataset, i = +b.dataset.i, alt = f.anbieterRang;
+      if (tue === 'dazu' && alt.length < MAX_RANG && !alt.includes(id)) {
+        setzeRang(rangSauber(alt.concat(id)), () => platzText(id));
+        fokus('[data-tue="weg"][data-i="' + (f.anbieterRang.length - 1) + '"]');
+      } else if (tue === 'weg') {
+        setzeRang(alt.filter((_, j) => j !== i), () => L(anbieterName(alt[i]) + ' entfernt', anbieterName(alt[i]) + ' removed'));
+        fokus('[data-tue="weg"][data-i="' + Math.min(i, alt.length - 2) + '"]', '[data-tue="dazu"]');
+      } else if (tue === 'hoch' || tue === 'runter') {
+        const nach = i + (tue === 'hoch' ? -1 : 1);
+        verschiebe(i, nach);
+        // Der Fokus bleibt am verschobenen Anbieter; am Ende der Liste auf dem anderen Pfeil
+        fokus('[data-tue="' + tue + '"][data-i="' + nach + '"]:not(:disabled)', '[data-tue="' + (tue === 'hoch' ? 'runter' : 'hoch') + '"][data-i="' + nach + '"]');
+      }
+    });
+    liste.addEventListener('pointerdown', ziehe);
+    function fokus(...wahlen) { for (const w of wahlen) { const el = liste.querySelector(w); if (el) { el.focus({ preventScroll: true }); return; } } }
+  }
+  /** Ziehen, nur am Griff (touch-action:none, pro.css): Die Liste daneben scrollt weiter, der untere Bereich hat eigene Griffe */
+  function ziehe(e) {
+    const griff = e.target.closest('[data-griff]');
+    if (!griff || (e.pointerType === 'mouse' && e.button !== 0) || !e.isPrimary) return;
+    e.preventDefault(); e.stopPropagation();
+    const zeile = griff.closest('li'), zeilen = [...zeile.parentNode.children], von = +griff.dataset.griff, y0 = e.clientY;
+    const hoch = zeilen.length > 1 ? zeilen[1].offsetTop - zeilen[0].offsetTop : 1;
+    let nach = von;
+    zeile.classList.add('zieht');
+    const bewege = (x) => {
+      if (x.pointerId !== e.pointerId) return;
+      const dy = Math.max(-von * hoch, Math.min((zeilen.length - 1 - von) * hoch, x.clientY - y0));
+      nach = Math.round(von + dy / hoch);
+      zeile.style.transform = 'translateY(' + dy + 'px)';
+      zeilen.forEach((z, j) => { if (j !== von) z.style.transform = j > von && j <= nach ? 'translateY(' + -hoch + 'px)' : j < von && j >= nach ? 'translateY(' + hoch + 'px)' : ''; });
+    };
+    const ende = (x) => {
+      if (x.pointerId !== e.pointerId) return;
+      ['pointermove', 'pointerup', 'pointercancel'].forEach((art, j) => griff.removeEventListener(art, j ? ende : bewege));
+      if (!zeile.isConnected) return;  // inzwischen mit „Zurück“ geschlossen
+      zeile.classList.remove('zieht');
+      zeilen.forEach((z) => { z.style.transform = ''; });
+      if (x.type === 'pointerup' && nach !== von) verschiebe(von, nach);
+    };
+    ['pointermove', 'pointerup', 'pointercancel'].forEach((art, j) => griff.addEventListener(art, j ? ende : bewege));
+    try { griff.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+  }
+  let formScroll = 0;
+  function zeigeRang() { formScroll = $('#body').scrollTop; seite = 'rang'; G.setSheet('big'); zeichne(); $('#body').scrollTop = 0; }
+  function rangZu() { seite = 'form'; zeichne(); $('#body').scrollTop = formScroll; const b = $('#panbieter'); if (b) b.focus({ preventScroll: true }); }
+
   function waehleOrt(id, o) { f[id] = o; text[id] = o.name; }
   // Österreichische Stationen nicht anbieten: E-Control-Daten dürfen weder gespeichert noch weitergegeben werden
   function treffer(v) {
@@ -316,6 +417,7 @@
     const waehle = (id, k, um) => on(id, 'click', (e) => { const b = e.target.closest('button'); if (!b) return; f[k] = um(b.dataset.v); merkeForm(); zeichne(); });
     waehle('peinheit', 'einheit', String); waehle('pankunft', 'ankunftSoc', Number); waehle('pabstand', 'maxAbstandKm', Number);
     on('pfilter', 'click', G.filterOeffnen);
+    on('panbieter', 'click', zeigeRang);
     on('pletzter', 'click', () => zeigePlan());
     on('plos', 'click', plane);
     on('phier', 'click', () => {
@@ -336,7 +438,7 @@
     const { anfrage, fehlt } = alsAnfrage(f, G.filter());
     if (fehlt) { toast(FEHLT[fehlt], 4500); const el = $('#p' + fehlt); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } return; }
     const mein = laeuft = {};
-    const von = { start: f.start.name, ziel: f.ziel.name, startSoc: anfrage.startSoc };
+    const von = { start: f.start.name, ziel: f.ziel.name, startSoc: anfrage.startSoc, anbieterRang: anfrage.anbieterRang || [] };
     fehler = null; zeichne();
     let code = null, plan = null;
     try {
@@ -360,7 +462,10 @@
       letzter = Object.assign({ zeit: Date.now() }, von, { plan });
       wahl = null; merkePlan();
       G.bewertungenNeu();  // der Server rechnet mit neueren Bewertungen als eine schon länger offene App
-      if (seite === 'form' && $('.pro')) zeigePlan(); else toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
+      const imForm = seite === 'form' && sichtbar(), imPlan = seite === 'plan';
+      if (imForm || (imPlan && sichtbar())) zeigePlan();
+      else if (imPlan) { gezeigt = null; zeigeKarte(false); }  // verdeckt: zeige() zeichnet beim Zurückkommen den neuen Plan
+      if (!imForm) toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
       return;
     }
     if (code === 'anmelden' && G.angemeldet()) fehler = FEHLER.abgelaufen;  // App hält sich für angemeldet, der Server nicht
@@ -370,6 +475,19 @@
     const ziel = $('.pro-login') || $('.pro-fehler');
     if (ziel) ziel.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
+  /** Der Plan entstand mit einer anderen Rangliste als der jetzigen */
+  const rangGeaendert = () => rangSauber(letzter.anbieterRang).join() !== f.anbieterRang.join();
+  /** Auf Wunsch mit Start und Ziel des letzten Plans neu planen. Der alte bleibt, bis der neue da ist. */
+  function neuPlanen() {
+    if (laeuft) { toast(L('Es wird gerade schon geplant. Bitte einen Moment warten.', 'A plan is already being calculated. Please wait a moment.'), 4000); return; }
+    const linie = letzter.plan.route.linie || [], ort = (name, [lon, lat]) => ({ name, lat, lon });
+    zuEingaben();
+    if (linie.length < 2) return;
+    waehleOrt('start', ort(letzter.start, linie[0])); waehleOrt('ziel', ort(letzter.ziel, linie[linie.length - 1]));
+    zeichne();
+    plane();
+  }
+
   // ---------- Bewertungen von jetzt ----------
   // Der Plan behält den Stand vom Planen. Gezeigt wird die Bewertung von jetzt; solange Land oder Bewertungen nicht
   // geladen sind, die zuletzt gesehene (letzter.bewertet), damit nach einem Neustart nichts zurückspringt.
@@ -410,6 +528,8 @@
   const NEU_PLANEN = L('Bewertung geändert – neu planen?', 'Rating changed – plan again?');
   const status = (s) => (s.status === 'unbewertet' ? L('Noch nicht bewertet', 'Not rated yet') : STATUS_TXT[s.status] || s.statusText);
   const link = (b) => (/^https:\/\//.test(b.url || '') ? '<a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.text) + '</a>' : esc(b.text));
+  /** Kennzeichen für Anbieter aus der Rangliste, mit der dieser Plan gerechnet wurde */
+  const bevorzugt = (s) => (rangSauber(letzter.anbieterRang).includes(s.anbieter) ? ' <span class="pro-bevorzugt">' + L('Bevorzugt', 'Preferred') + '</span>' : '');
   const knopf = (s) => '<a class="btn" target="_blank" rel="noopener" href="' + esc(G.navUrl(s)) + '">' + L('Navigieren', 'Navigate') + '</a>';
   function stationHtml(plan, weg) {
     const s = heute(plan), daten = [s.kw + ' kW', s.ladepunkte + L(' Ladepunkte', ' charging points'), s.preisAb == null ? L('Preis unbekannt', 'price unknown') : L('ab ', 'from ') + fmtEur(s.preisAb), s.abstandRouteKm < 0.1 ? L('direkt an der Route', 'right on the route') : fmtKm(s.abstandRouteKm) + L(' neben der Route', ' off the route')];
@@ -424,7 +544,7 @@
     const alt = angebotene(letzter.plan, wahl, i, weg);
     const folgen = (p) => (p.luecke ? L('Danach bleibt eine Lücke.', 'A gap remains after this.') : p.stopps.length === n ? (p.stopps.some((x, j) => j > i && !jetzt.some((y) => y.station.key === x.station.key)) ? L('Damit ändert sich auch ein späterer Stopp.', 'This also changes a later stop.') : '') : L('Damit ' + p.stopps.length + ' statt ' + n + ' Ladestopps.', 'This makes ' + p.stopps.length + ' instead of ' + n + ' charging stops.'));
     return '<li class="pro-stopp"><span class="pro-nr" style="background:' + farbe(heute(st).status) + '">' + (i + 1) + '</span><div>' +
-      '<div class="t">' + esc(st.name) + '</div><div class="m">' + esc([st.name !== st.betreiber ? st.betreiber : '', st.ort].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="t">' + esc(st.name) + '</div><div class="m">' + esc([st.name !== st.betreiber ? st.betreiber : '', st.ort].filter(Boolean).join(' · ')) + bevorzugt(st) + '</div>' +
       '<div class="pro-laden"><b>km ' + Math.round(st.km) + '</b> · ' + L('Ankunft mit ', 'arrive with ') + pct(s.ankunftSoc) + ' · <b>' + L('laden bis ', 'charge to ') + s.ladenBis + ' %</b></div>' +
       (geaendert(st) && !weg.has(st.key) ? '<div class="pro-hinweis stark">' + NEU_PLANEN + '</div>' : '') +
       stationHtml(st, weg) +
@@ -432,7 +552,7 @@
       (s.gewaehlt ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('Hier bis ', 'Charging to ') + s.ladenBis + L(' % laden · zurück auf 80 %', ' % here · back to 80 %') + '</button>'
         : (s.angebote || []).map((a) => '<button type="button" class="pro-angebot" data-stopp="' + i + '" data-bis="' + a.ladenBis + '">' + L('Hier bis ', 'Charge to ') + a.ladenBis + L(' % laden: ', ' % here: ') + esc(a.vorteile.map((v) => VORTEIL[v] || v).join(', ')) + '</button>').join('')) +
       (alt.length ? '<details class="pro-alt"><summary>' + (alt.length === 1 ? L('1 Alternative', '1 alternative') : alt.length + L(' Alternativen', ' alternatives')) + '</summary>' +
-        alt.map(([a, p]) => '<div class="pro-altst"><div class="t">' + esc(a.name) + ' <span class="m">km ' + Math.round(a.km) + '</span></div>' + stationHtml(a, weg) + (p && folgen(p) ? '<div class="pro-hinweis">' + folgen(p) + '</div>' : '') +
+        alt.map(([a, p]) => '<div class="pro-altst"><div class="t">' + esc(a.name) + ' <span class="m">km ' + Math.round(a.km) + '</span>' + bevorzugt(a) + '</div>' + stationHtml(a, weg) + (p && folgen(p) ? '<div class="pro-hinweis">' + folgen(p) + '</div>' : '') +
           '<div class="act">' + (p ? '<button type="button" class="btn" data-tausch="' + i + '" data-key="' + esc(a.key) + '">' + L('Übernehmen', 'Use this one') + '</button>' : '') + '<button type="button" class="btn ghost" data-station="' + esc(a.key) + '">' + L('Station ansehen', 'View station') + '</button></div></div>').join('') + '</details>' : '') +
       '</div></li>';
   }
@@ -464,6 +584,7 @@
       (p.mehrLaden && wahl !== 'mehr' && a.luecke ? '<button type="button" class="pro-angebot" data-mehr>' + L('An mehreren Stopps mehr als 80 % laden: So geht es ohne Lücke', 'Charge to more than 80 % at several stops: this works without a gap') + '</button>' : '') +
       (wahl === 'mehr' ? '<button type="button" class="pro-angebot an" data-zurueck>✓ ' + L('An mehreren Stopps mehr laden · zurück auf 80 %', 'Charging more at several stops · back to 80 %') + '</button>' : '') +
       (letzter.vorschlag ? '<button type="button" class="pro-angebot an" data-vorschlag>✓ ' + L('Von dir geändert · zurück zum Vorschlag', 'Changed by you · back to the suggestion') + '</button>' : '') +
+      (rangGeaendert() ? '<button type="button" class="pro-angebot" data-neuplanen>' + L('Bevorzugte Anbieter geändert – neu planen', 'Preferred providers changed – plan again') + '</button>' : '') +
       routeHtml(p, a, weg) +
       keineDaten.map((h) => '<div class="pro-hinweis stark">' + esc(hinweisText(h)) + ' (' + h.abschnitte.map((x) => 'km ' + Math.round(x.vonKm) + '–' + Math.round(x.bisKm)).join(', ') + ')</div>').join('') +
       '<ol class="pro-liste"><li class="pro-ende"><span class="pro-nr rand">A</span><div><div class="t">' + esc(letzter.start) + '</div><div class="m">' + L('Abfahrt mit ', 'departure with ') + pct(letzter.startSoc) + '</div></div></li>' +
@@ -497,6 +618,7 @@
     alle('[data-vorschlag]', () => { letzter = Object.assign({}, letzter, { plan: letzter.vorschlag, vorschlag: null }); setze(null); });
     alle('[data-mehr]', () => setze('mehr'));
     alle('[data-zurueck]', () => setze(null));
+    alle('[data-neuplanen]', neuPlanen);
     alle('#ploesch', loeschePlan);
   }
   function zeigePlan() { seite = 'plan'; fehler = null; scroll = $('#body').scrollTop = 0; G.setSheet('mid'); zeichne(); zeigeKarte(true); }
@@ -538,6 +660,7 @@
   const stand = () => {
     if (seite === 'plan') return 'plan|' + ansicht(letzter.plan, wahl).stopps.map((s) => +G.geladen(s.station.key)).join('') + '|' +
       [...bekannte(letzter.plan).values()].map((s) => { const a = heute(s); return a.status + ' ' + a.statusQuelle; }).join();
+    if (seite === 'rang') return 'rang';
     return 'form|' + filterText() + '|' + (loginNoetig ? G.loginStand() : '');
   };
   function zeichne() {
@@ -551,6 +674,13 @@
       bindePlan();
       pruefeStopps();
       $('#pzurueck').addEventListener('click', zuEingaben);
+    } else if (seite === 'rang') {
+      head.innerHTML = '<button class="backbtn" id="prangzu">‹ ' + L('Eingaben', 'Edit') + '</button><h2 class="pro-titel">' + L('Bevorzugte Anbieter', 'Preferred providers') + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
+      body.innerHTML = '<div class="pro"><div class="note pro-rangtext">' + L('Zählt, wenn mehrere Stopps gleich gut geeignet sind.', 'Used when several stops are equally suitable.') + ' ' +
+        L('Steht Tesla nicht in deiner Liste, wird es nur eingeplant, wenn es sonst nicht gut geht.', 'If Tesla is not on your list, it is only planned when there is no good way without it.') + '</div>' +
+        '<div id="prangliste">' + rangHtml() + '</div><div class="pro-ansage" id="pransage" aria-live="polite"></div></div>';
+      bindeRang();
+      $('#prangzu').addEventListener('click', rangZu);
     } else {
       head.innerHTML = '<h2 class="pro-titel">' + L('Route planen', 'Plan a route') + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
       body.innerHTML = '<div class="pro">' + formHtml() + '</div>';
@@ -573,8 +703,8 @@
   G.anmelden({
     offen: () => !!seite,
     zu: schliesse,
-    /** „Zurück“ der App: vom Plan zu den Eingaben, von dort zu (oberste Ebene zuerst) */
-    ebenen: () => (seite === 'plan' ? [zuEingaben, zuMachen] : seite ? [zuMachen] : []),
+    /** „Zurück“ der App: vom Plan oder den Anbietern zu den Eingaben, von dort zu (oberste Ebene zuerst) */
+    ebenen: () => (seite === 'plan' ? [zuEingaben, zuMachen] : seite === 'rang' ? [rangZu, zuMachen] : seite ? [zuMachen] : []),
     /** Statt der Liste zeigen. true = erledigt. Schon Gezeigtes bleibt stehen, damit beim Tippen nichts verloren geht. */
     zeige() {
       if (!seite) return false;
