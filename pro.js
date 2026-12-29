@@ -462,7 +462,10 @@
       letzter = Object.assign({ zeit: Date.now() }, von, { plan });
       wahl = null; merkePlan();
       G.bewertungenNeu();  // der Server rechnet mit neueren Bewertungen als eine schon länger offene App
-      if (seite === 'form' && $('.pro')) zeigePlan(); else toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
+      const imForm = seite === 'form' && sichtbar(), imPlan = seite === 'plan';
+      if (imForm || (imPlan && sichtbar())) zeigePlan();
+      else if (imPlan) { gezeigt = null; zeigeKarte(false); }  // verdeckt: zeige() zeichnet beim Zurückkommen den neuen Plan
+      if (!imForm) toast(L('Deine Route ist fertig geplant.', 'Your route plan is ready.'), 4000);
       return;
     }
     if (code === 'anmelden' && G.angemeldet()) fehler = FEHLER.abgelaufen;  // App hält sich für angemeldet, der Server nicht

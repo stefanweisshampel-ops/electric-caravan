@@ -243,7 +243,7 @@ function oberflaeche(speicher, jetzt) {
     const horcher = {};
     return {
       innerHTML: '', style: {}, dataset: {}, scrollTop: 0, horcher, addEventListener: (art, f) => { horcher[art] = f; },
-      querySelector: () => null, querySelectorAll: () => [], focus: () => {}, before: (el) => { knopf = el; }, setAttribute: () => {},
+      querySelector: () => null, querySelectorAll: (s) => (s === '[data-neuplanen]' ? [hole(s)] : []), focus: () => {}, before: (el) => { knopf = el; }, setAttribute: () => {},
       remove() { marken.splice(marken.indexOf(this), 1); },
     };
   };
@@ -257,6 +257,7 @@ function oberflaeche(speicher, jetzt) {
     navUrl: (s) => 'geo:' + s.lat, anmelden: (x) => { p = x; }, karte: () => ({ getSource: () => ({ setData: () => {} }) }),
     bewertung: (k) => jetzt[k] || null, geladen: () => true, laden: async () => {}, setSheet: () => {}, sheetSize: () => 'mid', fitBox: () => {},
     lazyPlaces: () => {}, autobahnZu: () => {}, renderList: () => p.zeige(), filter: () => FILTER, angemeldet: () => false, loginStand: () => 'aus',
+    CFG: { supabaseUrl: 'https://test' }, zugang: async () => 'token', bewertungenNeu: () => {},
   };
   const maplibregl = { Marker: function ({ element: el }) { return { setLngLat() { return this; }, addTo() { marken.push(el); return el; } }; } };
   new Function('window', 'document', 'localStorage', 'maplibregl', pro)({ GL_PRO: G }, { querySelector: $, createElement: element }, { removeItem: (k) => delete speicher[k] }, maplibregl);
@@ -264,6 +265,7 @@ function oberflaeche(speicher, jetzt) {
     bewertungen: () => p.bewertungen(), zeige: () => p.zeige(),
     oeffne() { knopf.horcher.click(); hole('#pletzter').horcher.click(); }, // Planer öffnen, letzten Plan antippen
     liste: () => hole('#body').innerHTML,
+    verdecke: () => { hole('#body').innerHTML = 'Station'; }, // Detailansicht der Karte darüber
     /** Knopf im Formular oder Plan antippen; tue: Knopf in der Liste der Anbieter (data-tue …) */
     klick: (id) => hole(id).horcher.click(),
     tue: (dataset) => hole('#prangliste').horcher.click({ target: { closest: () => ({ dataset }) } }),
@@ -360,4 +362,25 @@ test('Bevorzugte Anbieter geändert: Der Plan bleibt stehen, bietet „neu plane
   // Plan von früher ohne Liste
   assert.ok(!zeige([], {}).includes('data-neuplanen'));
   assert.equal(marken(zeige(['fastned'], {})), 0);
+});
+
+test('Wird eine Planung fertig, während der alte Plan offen oder verdeckt ist, steht danach der neue da', async () => {
+  const plan = (km) => JSON.parse(JSON.stringify(planen(gerade(290), [station(km, 'ja')]))), echt = globalThis.fetch;
+  try {
+    for (const verdeckt of [false, true]) {
+      const speicher = { 'gl-pro-form': JSON.stringify(FORM), 'gl-pro-plan': JSON.stringify({ zeit: 1, start: 'A', ziel: 'B', startSoc: 100, plan: plan(150) }) };
+      let fertig;
+      globalThis.fetch = () => new Promise((ja) => { fertig = () => ja({ ok: true, status: 200, json: async () => plan(160) }); });
+      const app = oberflaeche(speicher, {});
+      app.oeffne(); app.klick('[data-neuplanen]');
+      await new Promise(setImmediate);
+      app.klick('#pletzter');
+      assert.ok(app.liste().includes('km 150') && !app.liste().includes('km 160'));
+      if (verdeckt) app.verdecke();
+      fertig();
+      await new Promise(setImmediate);
+      if (verdeckt) app.zeige();
+      assert.ok(app.liste().includes('km 160') && !app.liste().includes('km 150'), 'verdeckt: ' + verdeckt);
+    }
+  } finally { globalThis.fetch = echt; }
 });
