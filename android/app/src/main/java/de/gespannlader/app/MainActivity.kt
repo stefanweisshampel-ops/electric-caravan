@@ -358,7 +358,8 @@ class MainActivity : ComponentActivity() {
         val fragment = url.toUri().encodedFragment
         when {
             sameDoc && fragment == null -> Unit   // z. B. Kurzbefehl „Karte“: Seite einfach so lassen
-            sameDoc -> web.evaluateJavascript(
+            // Seite lädt noch, z. B. nachdem Android die App im Hintergrund beendet hat: Der neue Teil nach # ginge verloren.
+            sameDoc && pageReady -> web.evaluateJavascript(
                 "history.replaceState(null,'',location.pathname+location.search);location.hash=${JSONObject.quote(fragment)};", null,
             )
             else -> web.loadUrl(url)
