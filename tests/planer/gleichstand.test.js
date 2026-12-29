@@ -21,13 +21,13 @@ function ausApp(name) {
   return m[0] + app.slice(m.index + m[0].length).split(/(?<=;)\s*(?:\/\/.*)?\n/, 1)[0];
 }
 const TEILE = ['norm', 'KX', 'dist', 'keyOf', 'cellOf', 'decodeCountry', 'applyPkwOk', 'isTruckOnly', 'goodKey', 'applyAfir', 'nearestSite', 'siteFor',
-  'nRatings', 'statusOf', 'opTrailer', 'truckPkw', 'applyOpInfo', 'effStatus', 'isGood', 'applyStats', 'bestPrice', 'passes'];
+  'nRatings', 'korrigiert', 'stimmen', 'applyKorrekturen', 'statusOf', 'opTrailer', 'truckPkw', 'applyOpInfo', 'effStatus', 'isGood', 'applyStats', 'bestPrice', 'passes'];
 const original = new Function(`
   let sites = [], places = [], placesIn = new Set(), axes = {}, STAND = {}, PSTAND = '', AFIR_STAND = '', RANG_OK = false, route = null;
   let ratedSites = new Set(), lastStats = null, F = {};
   const grid = new Map(), siteByKey = new Map(), AS = new Set(), hidden = () => new Set(['ungeeignet']), atPlaceholder = () => {}, refreshAll = () => {};
   ${TEILE.map(ausApp).join('\n')}
-  return { sites, decodeCountry, applyPkwOk, applyOpInfo, applyAfir, applyStats, effStatus, statusOf, bestPrice, passes, dist, stelle: (f, r) => { F = f; RANG_OK = r; } };
+  return { sites, decodeCountry, applyPkwOk, applyOpInfo, applyAfir, applyKorrekturen, applyStats, effStatus, statusOf, bestPrice, passes, dist, stelle: (f, r) => { F = f; RANG_OK = r; } };
 `)();
 
 const FARBEN = ['ja', 'rangieren', 'eng', 'nein', 'ungeeignet'];
@@ -35,12 +35,19 @@ const daten = {
   laender: { DE: json('data/DE/sites.json'), NL: json('data/NL/sites.json'), BE: json('data/BE/sites.json') },
   entfernt: json('data/DE/removed.json'), lkwAusnahmen: json('data/DE/lkw-ausnahmen.json'),
   betreiberAngaben: json('data/DE/betreiber-angaben.json'), zusatz: json('data/DE/zusatz.json'), afir: json('data/DE/afir.json'),
+  korrekturen: json('data/bewertungs-korrekturen.json'),
 };
 // Erfundene Bewertungen: jede 7. Station, alle Farben und Gleichstände, manche unter einem leicht verschobenen Schlüssel
 const bewertungen = daten.laender.DE.sites.filter((_, i) => i % 7 === 0).map((r, i) => {
   const lat = r[0] + (i % 5 === 0 ? 0.0004 : 0), z = { site_key: `DE-${lat.toFixed(4)}_${r[1].toFixed(4)}`, lat, lon: r[1] };
   FARBEN.forEach((f, k) => { z['n_' + f] = (i >> k) & 1; });
   return z;
+});
+// Korrigierte Standorte mit alten Bewertungen, jeder zweite auch mit einer neuen
+daten.korrekturen.sites.forEach((x, i) => {
+  const z = { site_key: x.key, lat: x.lat, lon: x.lon, n_ja: 2, n_rangieren: 0, n_eng: 0, n_nein: 0, n_ungeeignet: 0 };
+  if (i % 2) z.neu = { ja: 0, rangieren: 1, eng: 0, nein: 0, ungeeignet: 0 };
+  bewertungen.push(z);
 });
 const neu = baueStationen(daten, bewertungen);
 
@@ -54,6 +61,7 @@ original.sites.forEach((x) => { if (x.zusatz && x.zusatz.hinweis && !x.opInfo) x
 original.applyPkwOk(daten.lkwAusnahmen);
 original.applyOpInfo(daten.betreiberAngaben);
 original.applyAfir(daten.afir);
+original.applyKorrekturen(daten.korrekturen);
 original.applyStats(bewertungen);
 
 test('Gleiche Stationen, gleiche Farben wie app.js', () => {

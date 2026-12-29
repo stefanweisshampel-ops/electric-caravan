@@ -62,4 +62,6 @@ Für ein neues Land eine `data/XX/sites.json` im selben Format erzeugen (Felder 
 
 - Vorlagen gibt es doppelt: `faq.html` und `faq.en.html`, `ratgeber.html` und `ratgeber.en.html`, `app.html` und `app.en.html`.
   Änderungen an der deutschen Fassung bitte in der englischen nachziehen. `neu.html` gibt es nur auf Deutsch.
+- `data/bewertungs-korrekturen.json` korrigiert einzelne Bewertungen nach eigener Prüfung (Format: `_info` in der Datei). Karte, Seiten und
+  Routenplaner lesen sie; die Bewertungen in Supabase bleiben unverändert.
 - `en/index.html` nicht von Hand ändern, sondern `index.html` (englische Texte stehen dort in `data-en`).

@@ -13,6 +13,7 @@ const DATEIEN = {
   'data/DE/sites.json': { stand: '2026-12-08', ops: ['Test'], sites: [zeile(s), zeile(schwarz)] },
   'data/DE/removed.json': { sites: [] }, 'data/DE/lkw-ausnahmen.json': { sites: [] }, 'data/DE/betreiber-angaben.json': { sites: [] },
   'data/DE/zusatz.json': { ops: [], sites: [] }, 'data/DE/afir.json': { src: [], s: {} },
+  'data/bewertungs-korrekturen.json': { sites: [] },
 };
 const ORS = { features: [{ geometry: { coordinates: g.punkte }, properties: { summary: { distance: 270000 }, extras: { waycategory: { values: [[0, 270, 1]] }, waytype: { values: [[0, 270, 1]] }, countryinfo: { values: [[0, 270, 74]] } } } }] };
 const leer = { n_ja: 0, n_rangieren: 0, n_eng: 0, n_nein: 0, n_ungeeignet: 0 };
@@ -20,7 +21,7 @@ const STATS = [{ site_key: s.key, lat: s.lat, lon: s.lon, ...leer, n_ja: 2 }]
   .concat(Array.from({ length: 1200 }, (_, i) => ({ site_key: 'BE-1.0000_' + i + '.0000', lat: 1, lon: i, ...leer, n_ja: 1 })))
   .concat([{ site_key: schwarz.key, lat: schwarz.lat, lon: schwarz.lon, ...leer, n_ungeeignet: 1 }]); // erst auf der zweiten Seite
 
-function aufbau({ konto = 200, freigabe = 'ok', stats = STATS, zuViel = 0, zwischenSeiten = null, dateien = DATEIEN, seite = 1000 } = {}) {
+function aufbau({ konto = 200, freigabe = 'ok', stats = STATS, zuViel = 0, zwischenSeiten = null, einzeln = null, dateien = DATEIEN, seite = 1000 } = {}) {
   const rufe = [];
   const fetch = async (url, init = {}) => {
     rufe.push({ url, init });
@@ -31,6 +32,7 @@ function aufbau({ konto = 200, freigabe = 'ok', stats = STATS, zuViel = 0, zwisc
       const rest = [...stats].sort((a, b) => (a.site_key < b.site_key ? -1 : 1)).filter((x) => !nach || x.site_key > nach.replace('gt.', ''));
       return Response.json(rest.slice(0, seite), { headers: zuViel === null ? {} : { 'content-range': `0-x/${rest.length + zuViel}` } });
     }
+    if (url.includes('/rpc/site_ratings')) return einzeln ? Response.json(einzeln) : new Response('', { status: 500 });
     if (url.includes('/rpc/routen_freigabe')) return freigabe ? Response.json(freigabe) : new Response('', { status: 404 });
     if (url.startsWith('https://api.heigit.org/')) return Response.json(ORS);
     const d = dateien[url.replace('https://web.test/', '')];
@@ -54,6 +56,19 @@ test('Plan von Anfang bis Ende: ein Routenaufruf, Schwarz auch von der zweiten S
   assert.ok(!a.rufe.some((x) => x.url.includes('/FR/'))); // nur Länder entlang der Route
   assert.equal(r.headers.get('access-control-allow-origin'), 'https://gespann-lader.de');
   assert.ok(!JSON.stringify(p).includes('geheim'));
+});
+
+test('Korrektur schlägt ältere Bewertungen, neuere zählen wieder, ohne Einzelbewertungen kein Plan', async () => {
+  const x = { lat: s.lat, lon: s.lon, betreiber: 'test', status: 'eng', ab: '2026-12-29' };
+  const dateien = { ...DATEIEN, 'data/bewertungs-korrekturen.json': { sites: [x] } };
+  const mit = (last_at) => STATS.map((z) => (z.site_key === s.key ? { ...z, last_at } : z));
+  const alt = aufbau({ dateien, stats: mit('2026-11-22T10:00:00+00:00') }), a = (await (await alt.frage()).json()).stopps[0].station;
+  assert.deepEqual([a.status, a.statusQuelle, a.vonNutzernBewertet], ['eng', 'geprueft', false]);
+  assert.ok(!alt.rufe.some((r) => r.url.includes('site_ratings'))); // keine neueren Bewertungen: kein zusätzlicher Abruf
+  const einzeln = [{ status: 'ja', updated_at: '2026-12-30T08:00:00+00:00' }, { status: 'nein', updated_at: '2026-11-22T10:00:00+00:00' }];
+  const b = (await (await aufbau({ dateien, einzeln, stats: mit('2026-12-30T08:00:00+00:00') }).frage()).json()).stopps[0].station;
+  assert.deepEqual([b.status, b.statusQuelle, b.hinweise.some((h) => h.typ === 'einzeln')], ['ja', 'nutzer', true]);
+  assert.equal((await aufbau({ dateien, stats: mit('2026-12-30T08:00:00+00:00') }).frage()).status, 503);
 });
 
 test('Stationsdaten werden gemerkt, Bewertungen immer frisch geholt', async () => {

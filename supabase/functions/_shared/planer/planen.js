@@ -2,7 +2,7 @@
 import { etappeKm } from './einheiten.js';
 import { Strecke } from './strecke.js';
 import { fahrtrichtung } from './fahrtrichtung.js';
-import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, adhocKleiner, nurEinmalGruen, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
+import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, adhocKleiner, nurEinmalGruen, korrAktiv, inoffiziell, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
 import { belege, quellen } from './quellen.js';
 
 export const FENSTER_AB = 0.6;     // Suchfenster: 60–100 % der Etappe
@@ -185,6 +185,7 @@ function stationsHinweise(k) {
   const h = [], status = effStatus(k.s), quelle = statusQuelle(k.s);
   if (!status) h.push({ typ: 'unbewertet', text: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.' });
   if (k.einzeln) h.push({ typ: 'einzeln', text: 'Durchfahrt bisher nur von einer Person gemeldet.' });
+  if (inoffiziell(k.s)) h.push({ typ: 'inoffiziell', text: 'Durchfahrt nicht offiziell: von Nutzern gemeldet, vom Betreiber nicht bestätigt.' });
   if (status === 'eng') h.push({ typ: 'eng', text: 'Ohne Abkoppeln nur, wenn wenig los ist.' });
   if (status === 'nein') h.push({ typ: 'abkoppeln', text: 'Hier musst du den Anhänger abkoppeln.' });
   if (quelle === 'betreiber') h.push({ typ: 'laut-betreiber', text: 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.' });
@@ -200,7 +201,7 @@ function stationsAusgabe(k, e) {
     key: s.key, land: s.cc, lat: s.lat, lon: s.lon, name: s.name || s.op, betreiber: s.op, anbieter: anbieter(s), adresse: s.addr, ort: s.city,
     kw: s.kw, ladepunkte: s.n,
     status: status || 'unbewertet', statusText: status ? STATUS_TEXT[status] : 'Unbewertet',
-    statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s),
+    statusQuelle: statusQuelle(s), vonNutzernBewertet: !!statusOf(s) && !korrAktiv(s),
     preisAb: bestPrice(s, e.tarife),
     verbrauchKm: r5(k.v), zufahrtKm: r5(k.u), // zum Nachrechnen der Ladestände, wenn eine Alternative übernommen wird
     km: r1(k.km), abstandRouteKm: r1(k.abstand), abstandAutobahnKm: s.mw == null ? null : s.mw,

@@ -177,15 +177,16 @@
   }
   // Hinweise, die allein an der Bewertung hängen, Texte wie stationsHinweise in planen.js
   const STATUS_HINWEIS = {
-    unbewertet: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.', einzeln: 'Durchfahrt bisher nur von einer Person gemeldet.', eng: 'Ohne Abkoppeln nur, wenn wenig los ist.',
+    unbewertet: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.', einzeln: 'Durchfahrt bisher nur von einer Person gemeldet.',
+    inoffiziell: 'Durchfahrt nicht offiziell: von Nutzern gemeldet, vom Betreiber nicht bestätigt.', eng: 'Ohne Abkoppeln nur, wenn wenig los ist.',
     abkoppeln: 'Hier musst du den Anhänger abkoppeln.', 'laut-betreiber': 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.',
     abgeleitet: 'Lkw-Ladepark mit Freigabe für Pkw, nicht von Nutzern bewertet.',
   };
-  /** Station aus einem gespeicherten Plan mit der Bewertung von jetzt ({ status, quelle, einzeln }). jetzt = null: Stand des Plans. */
+  /** Station aus einem gespeicherten Plan mit der Bewertung von jetzt ({ status, quelle, einzeln, inoffiziell }). jetzt = null: Stand des Plans. */
   function aktuell(station, jetzt) {
     if (!jetzt) return station;
-    const { status, quelle, einzeln } = jetzt;
-    const typen = [status === 'unbewertet' && 'unbewertet', einzeln && 'einzeln', status === 'eng' && 'eng', status === 'nein' && 'abkoppeln',
+    const { status, quelle, einzeln, inoffiziell } = jetzt;
+    const typen = [status === 'unbewertet' && 'unbewertet', einzeln && 'einzeln', inoffiziell && 'inoffiziell', status === 'eng' && 'eng', status === 'nein' && 'abkoppeln',
       quelle === 'betreiber' && 'laut-betreiber', quelle === 'abgeleitet' && 'abgeleitet'].filter(Boolean);
     return Object.assign({}, station, { status, statusQuelle: quelle,
       hinweise: typen.map((typ) => ({ typ, text: STATUS_HINWEIS[typ] })).concat((station.hinweise || []).filter((h) => !STATUS_HINWEIS[h.typ])) });
@@ -239,7 +240,8 @@
   };
   // Der Server antwortet auf Deutsch; auf Englisch nach Art des Hinweises übersetzen
   const HINWEIS_EN = {
-    unbewertet: 'Not rated: nobody has reported yet whether this works with a trailer.', einzeln: 'Drive-through reported by only one person so far.', eng: 'Without unhitching only when it’s quiet.',
+    unbewertet: 'Not rated: nobody has reported yet whether this works with a trailer.', einzeln: 'Drive-through reported by only one person so far.',
+    inoffiziell: 'Drive-through not official: reported by users, not confirmed by the operator.', eng: 'Without unhitching only when it’s quiet.',
     abkoppeln: 'You have to unhitch the trailer here.', 'laut-betreiber': 'Drive-through according to the operator, not rated by users.',
     abgeleitet: 'Truck charging park open to cars, not rated by users.', fahrtrichtung: 'Check the direction: the station may be on the opposite carriageway.',
     faehre: 'The route includes a ferry or car train. These kilometres don’t count towards consumption.',

@@ -1,5 +1,5 @@
-// Stationsdaten (data/…) und Bewertungen zusammenführen, wie decodeCountry, applyPkwOk, applyOpInfo, applyAfir und
-// applyStats in app.js. Österreich kommt hier nie vor: Die E-Control-Daten dürfen nicht gespeichert werden.
+// Stationsdaten (data/…) und Bewertungen zusammenführen, wie decodeCountry, applyPkwOk, applyOpInfo, applyAfir,
+// applyKorrekturen und applyStats in app.js. Österreich kommt hier nie vor: Die E-Control-Daten dürfen nicht gespeichert werden.
 
 const KX = 111.32 * Math.cos((51 * Math.PI) / 180), KY = 110.57;
 const dist = (a, b, c, d) => Math.hypot((a - c) * KY, (b - d) * KX);
@@ -24,13 +24,27 @@ function dekodiere(cc, d, entfernt, sites) {
       padhoc: r[13] != null ? r[13] : null,
       src: r[14] || '',
       zusatz: r[14] === 'zusatz' ? (d.meta || [])[r[2]] || {} : null,
-      st: null, afir: null, opInfo: null, pkwOk: null,
+      st: null, stNeu: null, korr: null, afir: null, opInfo: null, pkwOk: null,
     });
   });
 }
 
 /**
- * daten: { laender: { DE: sites.json, … }, entfernt, lkwAusnahmen, betreiberAngaben, zusatz, afir } (Dateien aus data/)
+ * site_stats nennt nur Summen. Liegt an einem korrigierten Standort die letzte Bewertung nicht vor dem Stichtag, kommen die
+ * einzelnen Bewertungen dazu: r.neu = Bewertungen ab dem Stichtag. hole(schluessel) liefert die Zeilen aus site_ratings.
+ */
+export async function neuereStimmen(bewertungen, korrekturen, hole) {
+  await Promise.all(((korrekturen && korrekturen.sites) || []).filter((x) => x.status).flatMap((x) => bewertungen
+    .filter((r) => r.last_at >= x.ab && dist(x.lat, x.lon, r.lat, r.lon) < 0.15)
+    .map(async (r) => {
+      const neu = { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0 };
+      (await hole(r.site_key)).forEach((z) => { if (z.updated_at >= x.ab) neu[z.status]++; });
+      r.neu = neu;
+    })));
+}
+
+/**
+ * daten: { laender: { DE: sites.json, … }, entfernt, lkwAusnahmen, betreiberAngaben, zusatz, afir, korrekturen } (Dateien aus data/)
  * bewertungen: Zeilen aus site_stats. Fehlen sie, wird abgebrochen, sonst erschienen schwarze Stationen als unbewertet.
  */
 export function baueStationen(daten, bewertungen) {
@@ -55,6 +69,15 @@ export function baueStationen(daten, bewertungen) {
   ((daten.betreiberAngaben && daten.betreiberAngaben.sites) || []).forEach((x) => sites.forEach((s) => {
     if (dist(x.lat, x.lon, s.lat, s.lon) < 0.15 && (s.op || '').toLowerCase().includes(x.betreiber)) s.opInfo = x;
   }));
+
+  ((daten.korrekturen && daten.korrekturen.sites) || []).forEach((x) => {
+    let best = null, bd = 0.15; // nur der nächste passende Standort
+    sites.forEach((s) => {
+      const d = dist(x.lat, x.lon, s.lat, s.lon);
+      if (d < bd && (s.op || '').toLowerCase().includes(x.betreiber)) { bd = d; best = s; }
+    });
+    if (best) best.korr = x;
+  });
 
   const nachKey = new Map(), grid = new Map();
   sites.forEach((s) => {
@@ -86,6 +109,10 @@ export function baueStationen(daten, bewertungen) {
     if (!s) return;
     const st = s.st || (s.st = { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0 });
     Object.keys(st).forEach((k) => { st[k] += r['n_' + k] | 0; });
+    if (r.neu) {
+      const n = s.stNeu || (s.stNeu = { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0 });
+      Object.keys(n).forEach((k) => { n[k] += r.neu[k]; });
+    }
   });
   return sites;
 }

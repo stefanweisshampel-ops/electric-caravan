@@ -148,7 +148,7 @@
         price: pi >= 0 ? prices[pi] : null, adac: pi >= 0 && adac[prices[pi].k] != null ? adac[prices[pi].k] : null,
         motion: pi >= 0 && motion[prices[pi].k] != null ? motion[prices[pi].k] : null,
         enbwm: pi >= 0 && enbwm[prices[pi].k] != null ? enbwm[prices[pi].k] : null,
-        st: null, statKeys: null, mine: null,
+        st: null, stNeu: null, korr: null, statKeys: null, mine: null,
         padhoc: r[13] != null ? r[13] : null,  // NL: Ad-hoc-Preis €/kWh laut NDW
         osm: r[14] === 'osm',
         eipa: r[14] === 'eipa',  // Polen: amtliches Register EIPA
@@ -212,9 +212,38 @@
 
   // ---------- ratings ----------
   const nRatings = (st) => st.ja + st.rangieren + st.eng + st.nein + st.ungeeignet;
+  // Geprüfte Korrekturen (data/bewertungs-korrekturen.json): Die Farbe dort schlägt alle Bewertungen vor dem Stichtag „ab“.
+  // Gibt es Bewertungen ab diesem Tag (s.stNeu), zählen nur noch diese. Gleiche Regel: regeln.js (Planer) und build_pages.py.
+  const korrigiert = (s) => !!(s.korr && s.korr.status);
+  const stimmen = (s) => (korrigiert(s) ? s.stNeu : s.st);  // Bewertungen, nach denen sich die Farbe richtet
+  const korrAktiv = (s) => korrigiert(s) && !(s.stNeu && nRatings(s.stNeu));
+  function applyKorrekturen(list) {
+    ((list && list.sites) || []).forEach((x) => {
+      let best = null, bd = 0.15;  // nur der nächste passende: In Leonberg liegen zwei Tesla-Standorte keine 150 m auseinander
+      sites.forEach((s) => {
+        const d = dist(x.lat, x.lon, s.lat, s.lon);
+        if (d < bd && (s.op || '').toLowerCase().includes(x.betreiber)) { bd = d; best = s; }
+      });
+      if (best) best.korr = x;
+    });
+  }
+  // site_stats nennt nur Summen. Liegt die letzte Bewertung nicht vor dem Stichtag, kommen die einzelnen Bewertungen dazu:
+  // r.neu = Bewertungen ab dem Stichtag. Schlägt das fehl, bleibt es bei der Korrektur.
+  async function neuereStimmen(rows, list, hole) {
+    await Promise.all(((list && list.sites) || []).filter((x) => x.status).flatMap((x) => (rows || [])
+      .filter((r) => r.last_at >= x.ab && dist(x.lat, x.lon, r.lat, r.lon) < 0.15)
+      .map(async (r) => {
+        const { data } = await hole(r.site_key);
+        if (!data) return;
+        r.neu = { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0 };
+        data.forEach((z) => { if (z.updated_at >= x.ab) r.neu[z.status]++; });
+      })));
+  }
+  const inoffiziell = (s) => !!(s.korr && s.korr.inoffiziell) && statusOf(s) === 'ja';
+  const statusText = (s) => STATUS_TXT[statusOf(s)] + (inoffiziell(s) ? L(' (nicht offiziell)', ' (not official)') : '');
   function statusOf(s) {
-    const st = s.st;
-    if (!st || !nRatings(st)) return null;
+    const st = stimmen(s);
+    if (!st || !nRatings(st)) return korrigiert(s) ? s.korr.status : null;
     const m = Math.max(st.ja, st.rangieren, st.eng, st.nein, st.ungeeignet);
     if (st.ungeeignet === m) return 'ungeeignet';   // bei Gleichstand die vorsichtigere Einschätzung
     if (st.nein === m) return 'nein';
@@ -238,11 +267,12 @@
   }
   function effStatus(s) { return statusOf(s) || (opTrailer(s) ? 'ja' : truckPkw(s) ? 'rangieren' : null); }
   const isGood = (s) => goodKey(effStatus(s));
+  let KORR = null;  // data/bewertungs-korrekturen.json
   let lastStats = null, lastMine = null;  // für nachgeladene Standorte (Österreich) erneut anwenden
   function applyStats(rows) {
     lastStats = rows;
     (rows || []).forEach((r) => { if (/^AT-/.test(r.site_key) && !siteFor(r.site_key, r.lat, r.lon)) atPlaceholder(r); });
-    ratedSites.forEach((s) => { s.st = null; s.statKeys = null; });
+    ratedSites.forEach((s) => { s.st = null; s.stNeu = null; s.statKeys = null; });
     ratedSites = new Set();
     // Alle Schlüssel eines Standorts zusammenzählen: Nach einer Koordinatenkorrektur liegen ältere Stimmen noch unter dem
     // alten Schlüssel und zählen weiter (wie in build_pages.py). Eine Stimme je Konto: siehe saveRating und schema.sql.
@@ -251,6 +281,7 @@
       const st = s.st || { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0, last: null };
       st.ja += r.n_ja | 0; st.rangieren += r.n_rangieren | 0; st.eng += r.n_eng | 0; st.nein += r.n_nein | 0; st.ungeeignet += r.n_ungeeignet | 0;
       if (!st.last || (r.last_at && r.last_at > st.last)) st.last = r.last_at || null;
+      if (r.neu) { const n = s.stNeu || (s.stNeu = { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0 }); Object.keys(n).forEach((k) => { n[k] += r.neu[k]; }); }
       s.st = st; s.statKeys = (s.statKeys || []).concat(r.site_key); ratedSites.add(s);
     });
     refreshAll();
@@ -307,6 +338,7 @@
     ]);
     if (error) { toast(L('Bewertungen konnten nicht geladen werden.', 'Ratings could not be loaded.'), 4000); return; }
     names.forEach((r) => atNames.set(r.site_key, r.site_name));
+    await neuereStimmen(data, KORR, (k) => sb.rpc('site_ratings', { p_site_key: k }));
     applyStats(data);
   }
   async function loadMine() {
@@ -457,10 +489,12 @@
 
   // backend: demo (nur dieser Browser)
   function demoStore(v) { return v === undefined ? (store('gl-demo-ratings') || {}) : store('gl-demo-ratings', v); }
-  function loadDemo() {
+  async function loadDemo() {
     const all = demoStore();
     const rows = Object.keys(all).map((k) => Object.assign({ site_key: k }, all[k]));
-    applyStats(rows.map((r) => ({ site_key: r.site_key, lat: r.lat, lon: r.lon, n_ja: r.status === 'ja' ? 1 : 0, n_rangieren: r.status === 'rangieren' ? 1 : 0, n_eng: r.status === 'eng' ? 1 : 0, n_nein: r.status === 'nein' ? 1 : 0, n_ungeeignet: r.status === 'ungeeignet' ? 1 : 0, last_at: r.updated_at })));
+    const stats = rows.map((r) => ({ site_key: r.site_key, lat: r.lat, lon: r.lon, n_ja: r.status === 'ja' ? 1 : 0, n_rangieren: r.status === 'rangieren' ? 1 : 0, n_eng: r.status === 'eng' ? 1 : 0, n_nein: r.status === 'nein' ? 1 : 0, n_ungeeignet: r.status === 'ungeeignet' ? 1 : 0, last_at: r.updated_at }));
+    await neuereStimmen(stats, KORR, async (k) => ({ data: [all[k]] }));
+    applyStats(stats);
     applyMine(rows);
   }
 
@@ -714,7 +748,7 @@
     return (lazyPromise[c.code] = fetchJson(c.file + V, 60000).then((d) => {
       lazyState[c.code] = 'da';
       decodeCountry(c.code, Object.assign({}, d, { places: [] }), lazyExtra.removed || new Set());
-      applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList);
+      applyPkwOk(lazyExtra.pkwOkList); applyOpInfo(lazyExtra.opInfoList); applyKorrekturen(KORR);
       applyStats(lastStats); if (lastMine) applyMine(lastMine);
       redrawMarkers(); if (!detail && !route) renderList();
     }, () => { lazyState[c.code] = null; delete lazyPromise[c.code]; }));
@@ -1018,7 +1052,7 @@
     const st = statusOf(s);
     const sub = [];
     if (!route && s.mw != null && s.mw <= 3) sub.push(fmtKm(s.mw) + L(' zur Autobahn', ' to motorway'));
-    if (st) { const n = nRatings(s.st); sub.push(STATUS_TXT[st] + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); }
+    if (st) { const n = korrAktiv(s) ? 0 : nRatings(stimmen(s)); sub.push(statusText(s) + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); }
     else if (opTrailer(s)) sub.push(L('Durchfahrt laut Betreiber', 'Drive-through according to operator'));
     else if (truckPkw(s)) sub.push(L('Lange Stellplätze, wahrscheinlich ohne Abkoppeln – rangieren nötig', 'Long bays, probably no unhitching – manoeuvring needed'));
     if (s.truck) sub.push(s.pkwOk ? L('Lkw-Ladepark, auch für Pkw mit Anhänger', 'Truck charging park, also for cars with trailers') : L('Lkw-Ladepark', 'Truck charging park'));
@@ -1177,7 +1211,7 @@
   // Teilen ist für Menschen: Stationsname, Bewertung (falls vorhanden) und unser Link. Weitere Ortsangaben (Koordinaten, fremde Links) verwirren
   // Navi-Apps wie OsmAnd; zum Navigieren gibt es navUrl.
   const shareName = (s) => s.name || s.op + (s.city && !s.atPh ? ', ' + s.city : '');
-  const shareText = (s) => shareName(s) + (statusOf(s) ? '\n' + L('Laden mit Anhänger: ', 'Charging with a trailer: ') + STATUS_TXT[statusOf(s)] : '');
+  const shareText = (s) => shareName(s) + (statusOf(s) ? '\n' + L('Laden mit Anhänger: ', 'Charging with a trailer: ') + statusText(s) : '');
   const shareFull = (s) => shareText(s) + '\n' + shareUrl(s);
   // Navigieren ist für Apps: genau eine Ortsangabe, Dezimalgrad mit Punkt, 5 Nachkommastellen (nie Grad/Minuten/Sekunden)
   const navPos = (s) => s.lat.toFixed(5) + ',' + s.lon.toFixed(5);
@@ -1342,6 +1376,16 @@
       '<li>' + esc(r.note) + '<small>' + esc(STATUS_TXT[r.status] || '') + ' · ' + fmtDate(r.updated_at) + (r.is_mine ? L(' · deine Bewertung', ' · your rating') : '') + '</small></li>').join('') + '</ul>' : '') +
       (st.last ? '<div class="note" style="margin-top:6px">' + L('Zuletzt bewertet am ', 'Last rated on ') + fmtDate(st.last) + '.</div>' : '');
   }
+  // Hinweis zur geprüften Korrektur oder zu einer Durchfahrt, die der Betreiber nicht bestätigt
+  function korrHtml(s) {
+    const x = s.korr; if (!x) return '';
+    const grund = esc(L(x.grund, x.grund_en) || '') + L(' Quelle: ', ' Source: ') + srcLink(x) + L(', geprüft am ', ', checked on ') + fmtDate(x.geprueft) + '. ';
+    if (korrAktiv(s)) return '<div class="note korr ' + x.status + '"><b>' + L('Von Gespann-Lader geprüft: ', 'Checked by Gespann-Lader: ') + STATUS_TXT[x.status] + '.</b> ' + grund +
+      L('Für die Farbe zählen nur Bewertungen ab dem ', 'Only ratings from ') + fmtDate(x.ab) + L('. Warst du mit Gespann dort? Dann bewerte bitte unten.', ' onwards count for the colour. Have you been there with a trailer? Please add your rating below.') + '</div>';
+    if (korrigiert(s)) return '<div class="note">' + L('Für die Farbe zählen nur Bewertungen ab dem ', 'Only ratings from ') + fmtDate(x.ab) + L('.', ' onwards count for the colour.') + '</div>';
+    if (inoffiziell(s)) return '<div class="note korr"><b>' + L('Durchfahrt nicht offiziell.', 'Drive-through not official.') + '</b> ' + L('Sie wurde von Nutzern gemeldet, der Betreiber bestätigt sie nicht. ', 'It was reported by users and is not confirmed by the operator. ') + grund + '</div>';
+    return '';
+  }
   function rateFormHtml(s) {
     if (backend === 'supabase' && !user) {
       return loginHtml('l', L('Zum Bewerten kurz anmelden – ohne Passwort, du bekommst einen Link und einen Code per E-Mail.', 'To rate, sign in quickly – no password, you get a link and a code by email.'));
@@ -1423,7 +1467,7 @@
       '<div class="links">' + links + '</div>' +
       '<div class="sharebar">' + (navigator.share ? '<button type="button" class="sharebtn" id="share">' + ICON.share + L(' Station teilen', ' Share station') + '</button>'
         : '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(shareFull(s)) + '">' + ICON.share + L(' Per WhatsApp teilen', ' Share via WhatsApp') + '</a><button type="button" class="sharebtn alt" id="sharecopy">' + L('Link kopieren', 'Copy link') + '</button>') + '</div>' +
-      '<div class="sec"><h4>' + L('Mit Gespann – Bewertungen', 'With a trailer – ratings') + '</h4>' + communityHtml(s) +
+      '<div class="sec"><h4>' + L('Mit Gespann – Bewertungen', 'With a trailer – ratings') + '</h4>' + communityHtml(s) + korrHtml(s) +
       (s.opInfo ? '<div class="note opok"><b>' + L('Durchfahrt laut Betreiber.', 'Drive-through according to the operator.') + '</b> ' + esc(s.opInfo.hinweis || '') + L(' Quelle: ', ' Source: ') + srcLink(s.opInfo) + '. ' +
         (statusOf(s) ? L('Die Farbe richtet sich nach den Bewertungen.', 'The colour follows the ratings.') : L('Noch von niemandem aus der Community bestätigt.', 'Not yet confirmed by anyone from the community.')) + '</div>'
         : opTrailer(s) ? '<div class="note opok">' + L('Laut ' + esc(s.afir.src.label) + ' für Pkw mit Anhänger geeignet', 'Suitable for cars with trailers according to ' + esc(s.afir.src.label)) +
@@ -1669,7 +1713,7 @@
   // ---------- Routenplanung (Gespann-Lader Pro) ----------
   // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
   // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
-  const PRO_V = '?v=20261229b';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  const PRO_V = '?v=20261229c';  // bei jeder Änderung an pro.js oder pro.css erhöhen
   function startPro() {
     window.GL_PRO = {
       L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
@@ -1687,8 +1731,8 @@
       // regeln.js. null = Land oder Bewertungen noch nicht geladen.
       bewertung: (key) => {
         const s = siteByKey.get(key);
-        return s && lastStats ? { status: effStatus(s) || 'unbewertet', quelle: statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null,
-          einzeln: statusOf(s) === 'ja' && s.st.ja === 1 && !opTrailer(s) } : null;
+        return s && lastStats ? { status: effStatus(s) || 'unbewertet', quelle: korrAktiv(s) ? 'geprueft' : statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null,
+          einzeln: statusOf(s) === 'ja' && stimmen(s).ja === 1 && !opTrailer(s), inoffiziell: inoffiziell(s) } : null;
       },
       bewertungenNeu: loadStats,
       geladen: (key) => COUNTRIES.length > 0 && !LAZY.some((c) => c.code === key.slice(0, 2) && lazyState[c.code] !== 'da'),
@@ -1716,7 +1760,7 @@
       // „304 Not Modified“. Neue Daten der Workflows kommen so von selbst an, ein App-Update lädt keine Daten neu.
       V = '?f=' + DATA_FORMAT;
       const countries = await fetchJson('data/countries.json' + V);
-      const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz] = await Promise.all([
+      const [datas, mw, afir, removedList, pkwOkList, opInfoList, zusatz, korrekturen] = await Promise.all([
         Promise.all(countries.filter((c) => !c.lazy).map((c) => fetchJson(c.file + V, 60000).then((d) => [c.code, d]))),
         fetchJson('data/mw.json' + V).catch(() => []),
         fetchJson('data/DE/afir.json' + V).catch(() => null),
@@ -1724,6 +1768,7 @@
         fetchJson('data/DE/lkw-ausnahmen.json' + V).catch(() => null),
         fetchJson('data/DE/betreiber-angaben.json' + V).catch(() => null),
         fetchJson('data/DE/zusatz.json' + V).catch(() => null),
+        fetchJson('data/bewertungs-korrekturen.json' + V).catch(() => null),
       ]);
       const removed = new Set(((removedList && removedList.sites) || []).map((x) => x.key));
       datas.forEach(([cc, d]) => decodeCountry(cc, d, removed));
@@ -1737,6 +1782,7 @@
       }
       applyPkwOk(pkwOkList);
       applyOpInfo(opInfoList);
+      KORR = korrekturen; applyKorrekturen(KORR);
       COUNTRIES = countries; LAZY = countries.filter((c) => c.lazy && c.bbox); lazyExtra = { removed, pkwOkList, opInfoList };
       applyAfir(afir);
       MW = mw;

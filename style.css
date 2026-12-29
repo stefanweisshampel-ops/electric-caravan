@@ -177,6 +177,9 @@ textarea.n{width:100%;margin-top:10px;border:1.5px solid var(--line);border-radi
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .note.opok{background:#e8f5ec;border:1px solid #bfe3cb;color:#1d5a35;border-radius:8px;padding:8px 10px;margin-top:10px}
 .note.rgok{background:#e3f5f7;border:1px solid #b5e1e6;color:#0b5f68;border-radius:8px;padding:8px 10px;margin-top:10px}
+.note.korr{background:#f3f4f6;border:1px solid #d5d9de;color:#1d2329;border-radius:8px;padding:8px 10px;margin-top:10px}
+.note.korr.eng{background:#fdf3e1;border-color:#f0d6a3;color:#6b4300}
+.note.korr a{color:inherit;text-decoration:underline}
 .note.pkwok{margin-top:12px;background:#eef4f8;color:#1d2329;font-style:normal;border-left:4px solid var(--open,#3a6ea5);padding:9px 12px;border-radius:8px;font-size:13.5px;line-height:1.4}
 .note.pkwok a,.extra a{color:inherit;text-decoration:underline}
 .loginhint{margin-top:8px;padding:7px 9px;background:#fff7e6;border:1px solid #f1d9a6;border-radius:8px;font-size:13px;line-height:1.4}

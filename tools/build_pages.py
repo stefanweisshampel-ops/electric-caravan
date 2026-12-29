@@ -39,6 +39,40 @@ def load_config():
     return (url.group(1) if url else ''), (key.group(1) if key else '')
 
 
+def fetch_korrekturen():
+    """Geprüfte Korrekturen, siehe _info in der Datei. Gleiche Regel wie statusOf in app.js."""
+    try:
+        return json.load(open(os.path.join(ROOT, 'data/bewertungs-korrekturen.json'), encoding='utf-8')).get('sites', [])
+    except (OSError, ValueError):
+        return []
+
+
+KORR = fetch_korrekturen()
+
+
+def abstand(x, r):
+    return math.hypot((x['lat'] - r['lat']) * 110.57, (x['lon'] - r['lon']) * 111.32 * math.cos(math.radians(51)))
+
+
+def neuere_stimmen(stats):
+    """r['neu'] = Bewertungen ab dem Stichtag der Korrektur; site_stats nennt nur Summen (wie neuereStimmen in app.js)."""
+    url, key = load_config()
+    for x in KORR:
+        for r in stats:
+            if not x.get('status') or (r.get('last_at') or '') < x['ab'] or r.get('lat') is None or abstand(x, r) >= 0.15:
+                continue
+            req = urllib.request.Request(url.rstrip('/') + '/rest/v1/rpc/site_ratings', data=json.dumps({'p_site_key': r['site_key']}).encode(), method='POST',
+                                         headers={'apikey': key, 'Content-Type': 'application/json'})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as f:
+                    neu = [z['status'] for z in json.load(f) if z['updated_at'] >= x['ab']]
+            except Exception as e:  # dann bleibt es bei der Korrektur
+                print('Hinweis: einzelne Bewertungen nicht abrufbar:', e, file=sys.stderr)
+                continue
+            r['neu'] = {k: neu.count(k) for k in ('ja', 'rangieren', 'eng', 'nein', 'ungeeignet')}
+    return stats
+
+
 def fetch_stats():
     url, key = load_config()
     if not url or not key:
@@ -54,7 +88,7 @@ def fetch_stats():
                 zeilen, uebrig = json.load(r), int(r.headers['Content-Range'].split('/')[1])
             alle += zeilen
             if len(zeilen) >= uebrig:
-                return alle
+                return neuere_stimmen(alle)
             if not zeilen:
                 break
         raise ValueError('Liste unvollständig')
@@ -133,7 +167,12 @@ def load_sites():
 def attach_stats(sites, stats):
     grid = {}
     for s in sites:
+        s['korr'] = s['neu'] = None
         grid.setdefault((round(s['lat'] / 0.01), round(s['lon'] / 0.01)), []).append(s)
+    for x in KORR:  # nur der nächste passende Standort, höchstens 150 m entfernt
+        best = min((s for s in sites if x['betreiber'] in s['op'].lower()), key=lambda s: abstand(x, s), default=None)
+        if best and abstand(x, best) < 0.15:
+            best['korr'] = x
     by_key = {s['key']: s for s in sites}
     kx = 111.32 * math.cos(math.radians(51))
     for r in stats:
@@ -155,12 +194,27 @@ def attach_stats(sites, stats):
         for k in st:
             st[k] += int(r.get('n_' + k) or 0)
         s['st'] = st
+        if r.get('neu'):
+            s['neu'] = {k: (s['neu'] or {}).get(k, 0) + n for k, n in r['neu'].items()}
+
+
+def korrigiert(s):
+    return bool(s.get('korr') and s['korr'].get('status'))
+
+
+def stimmen(s):
+    """Bewertungen, nach denen sich die Farbe richtet: bei korrigierten Standorten nur die ab dem Stichtag."""
+    return (s['neu'] if korrigiert(s) else s['st']) or {}
+
+
+def inoffiziell(s):
+    return bool(s.get('korr') and s['korr'].get('inoffiziell')) and status_of(s) == 'ja'
 
 
 def status_of(s):
-    st = s['st']
-    if not st or not sum(st.values()):
-        return None
+    st = stimmen(s)
+    if not sum(st.values()):
+        return s['korr']['status'] if korrigiert(s) else None
     m = max(st.values())
     for k in ('ungeeignet', 'nein', 'eng', 'rangieren', 'ja'):  # bei Gleichstand die vorsichtigere Einschätzung
         if st[k] == m:
@@ -309,7 +363,11 @@ def is_drive(s):
 
 def badge(s, lang):
     st = status_of(s)
-    n = sum(s['st'].values()) if s['st'] else 0
+    n = sum(stimmen(s).values())
+    if st and korrigiert(s) and not n:
+        return f'<span class="b {st}">{t(lang, STATUS, STATUS_EN)[st]}</span><small>{t(lang, "von uns geprüft", "checked by us")}</small>'
+    if inoffiziell(s):
+        return f'<span class="b ja">{t(lang, STATUS, STATUS_EN)[st]}</span><small>{t(lang, "nicht offiziell", "not official")}</small>'
     if st:
         return f'<span class="b {st}">{t(lang, STATUS, STATUS_EN)[st]}</span>' + (f'<small>{n} {t(lang, "Bewertungen", "ratings")}</small>' if n > 1 else '')
     if s.get('optrailer'):
@@ -346,8 +404,9 @@ def drive_box(lst, lang):
     if not good:
         return ''
     lb = t(lang, ', laut Betreiber', ', according to operator')
+    ino = t(lang, ', nicht offiziell', ', not official')
     return (f'<div class="box"><b>{t(lang, "Mit Durchfahrt", "Drive-through")}:</b> '
-            + ', '.join(f'{station_link(s, lang)} ({E(s["city"])}{"" if status_of(s) else lb})' for s in good) + '</div>')
+            + ', '.join(f'{station_link(s, lang)} ({E(s["city"])}{ino if inoffiziell(s) else "" if status_of(s) else lb})' for s in good) + '</div>')
 
 
 def item_list(name, lst, lang):
