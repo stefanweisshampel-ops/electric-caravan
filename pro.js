@@ -476,6 +476,7 @@
   const rangGeaendert = () => rangSauber(letzter.anbieterRang).join() !== f.anbieterRang.join();
   /** Auf Wunsch mit Start und Ziel des letzten Plans neu planen. Der alte bleibt, bis der neue da ist. */
   function neuPlanen() {
+    if (laeuft) { toast(L('Es wird gerade schon geplant. Bitte einen Moment warten.', 'A plan is already being calculated. Please wait a moment.'), 4000); return; }
     const linie = letzter.plan.route.linie || [], ort = (name, [lon, lat]) => ({ name, lat, lon });
     zuEingaben();
     if (linie.length < 2) return;
