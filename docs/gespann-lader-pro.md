@@ -143,6 +143,8 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 ## Stand auf dem Server
 - Seit 27.12.2026 sind Zähler, Secret `ORS_API_KEY` und Function `route-planen` (Version 1) in Supabase eingerichtet.
 - Änderungen an `_shared/planer/` oder `route-planen/` wirken erst, wenn die Function neu veröffentlicht wird. GitHub macht das nicht.
+- Die Function lädt auch `data/bewertungs-korrekturen.json` von der Website. Die Datei muss live sein, bevor diese Fassung
+  veröffentlicht wird, sonst schlägt jede Planung fehl.
 - Im Editor von Supabase liegen alle Dateien in einem Ordner. Dafür in `handler.js` `../_shared/planer/` durch `./` ersetzen
   (nur dort, nicht im Repo). „Verify JWT“ bleibt an.
 - Gemessen: 0,6 s Rechenzeit zusammen für vier Planungen, davon zwei über 1.300 km. Supabase erlaubt 2 s je Anfrage.

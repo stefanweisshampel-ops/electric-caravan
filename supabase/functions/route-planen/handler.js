@@ -2,7 +2,7 @@
 // Alle Zugriffe nach außen laufen über das übergebene fetch, damit sich der Ablauf ohne Netz testen lässt.
 import { pruefeEingaben, EingabeFehler } from '../_shared/planer/eingaben.js';
 import { openrouteservice, RoutenFehler } from '../_shared/planer/routendienst.js';
-import { baueStationen } from '../_shared/planer/stationen.js';
+import { baueStationen, neuereStimmen } from '../_shared/planer/stationen.js';
 import { plane } from '../_shared/planer/planen.js';
 
 const ERLAUBTE_HERKUNFT = ['https://gespann-lader.de', 'http://localhost:8000'];
@@ -72,6 +72,14 @@ export function macheHandler({ umgebung: u, fetch, jetzt = Date.now }) {
     throw NICHT_ERREICHBAR();
   }
 
+  // Einzelne Bewertungen eines Standorts, nur für korrigierte Standorte mit neueren Bewertungen
+  async function einzelne(schluessel) {
+    const r = await holeSicher(`${u.supabaseUrl}/rest/v1/rpc/site_ratings?p_site_key=${encodeURIComponent(schluessel)}`, { headers: { apikey: u.oeffentlicherSchluessel } });
+    const zeilen = r.ok ? await r.json() : null;
+    if (!Array.isArray(zeilen)) throw NICHT_ERREICHBAR();
+    return zeilen;
+  }
+
   // Ohne funktionierenden Zähler gibt es keine Abfrage beim Routendienst (supabase/routen-limit.sql)
   async function freigabe(kontoId) {
     const k = u.geheimerSchluessel;
@@ -98,7 +106,8 @@ export function macheHandler({ umgebung: u, fetch, jetzt = Date.now }) {
     // Limit zuerst: Wer es erreicht hat, löst keine großen Datenbankabfragen mehr aus. Der Routendienst kommt trotzdem
     // erst danach dran, wenn alles andere da ist: Sein Kontingent teilen sich alle.
     await freigabe(kontoId);
-    const [laender, stats] = await Promise.all([datei('data/countries.json'), bewertungen()]);
+    const [laender, stats, korrekturen] = await Promise.all([datei('data/countries.json'), bewertungen(), datei('data/bewertungs-korrekturen.json')]);
+    await neuereStimmen(stats, korrekturen, einzelne);
     const route = await dienst.route(eingaben.start, eingaben.ziel);
 
     const codes = new Set(route.laender.flatMap(([, , cc]) => cc));
@@ -110,7 +119,7 @@ export function macheHandler({ umgebung: u, fetch, jetzt = Date.now }) {
       nurDE('removed.json'), nurDE('lkw-ausnahmen.json'), nurDE('betreiber-angaben.json'), nurDE('zusatz.json'), nurDE('afir.json'),
     ]);
     const proLand = (wert) => Object.fromEntries(noetig.map((l, i) => [l.code, wert(l, sites[i])]));
-    const stationen = baueStationen({ laender: proLand((l, d) => d), entfernt, lkwAusnahmen, betreiberAngaben, zusatz, afir }, stats);
+    const stationen = baueStationen({ laender: proLand((l, d) => d), entfernt, lkwAusnahmen, betreiberAngaben, zusatz, afir, korrekturen }, stats);
     return plane({
       eingaben, route, stationen,
       meta: {

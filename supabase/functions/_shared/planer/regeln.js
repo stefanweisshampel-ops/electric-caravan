@@ -10,10 +10,18 @@ export const STATUS_TEXT = {
 
 const nRatings = (st) => st.ja + st.rangieren + st.eng + st.nein + st.ungeeignet;
 
-/** Farbe aus den Bewertungen, bei Gleichstand die vorsichtigere. null = keine Bewertung. */
+// Geprüfte Korrekturen (data/bewertungs-korrekturen.json) schlagen alle Bewertungen vor ihrem Stichtag. Gibt es Bewertungen
+// ab diesem Tag (s.stNeu), zählen nur noch diese.
+const korrigiert = (s) => !!(s.korr && s.korr.status);
+const stimmen = (s) => (korrigiert(s) ? s.stNeu : s.st);
+export const korrAktiv = (s) => korrigiert(s) && !(s.stNeu && nRatings(s.stNeu));
+/** Durchfahrt von Nutzern gemeldet, vom Betreiber nicht bestätigt */
+export const inoffiziell = (s) => !!(s.korr && s.korr.inoffiziell) && statusOf(s) === 'ja';
+
+/** Farbe aus Korrektur oder Bewertungen, bei Gleichstand die vorsichtigere. null = keine Bewertung. */
 export function statusOf(s) {
-  const st = s.st;
-  if (!st || !nRatings(st)) return null;
+  const st = stimmen(s);
+  if (!st || !nRatings(st)) return korrigiert(s) ? s.korr.status : null;
   const m = Math.max(st.ja, st.rangieren, st.eng, st.nein, st.ungeeignet);
   return ['ungeeignet', 'nein', 'eng', 'rangieren', 'ja'].find((k) => st[k] === m);
 }
@@ -22,11 +30,11 @@ export const truckPkw = (s) => !!(s.ccs && ((s.truck && s.pkwOk) || (s.zusatz &&
 export const isTruckOnly = (s) => s.truck && !s.pkwOk;
 export const effStatus = (s) => statusOf(s) || (opTrailer(s) ? 'ja' : truckPkw(s) ? 'rangieren' : null);
 
-/** Woher die Farbe kommt: Nutzer, Betreiberangabe oder eigene Ableitung (Lkw-Park mit Pkw-Freigabe). */
-export const statusQuelle = (s) => (statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null);
+/** Woher die Farbe kommt: geprüfte Korrektur, Nutzer, Betreiberangabe oder eigene Ableitung (Lkw-Park mit Pkw-Freigabe). */
+export const statusQuelle = (s) => (korrAktiv(s) ? 'geprueft' : statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null);
 
 /** Durchfahrt, die nur eine einzige Person gemeldet hat und kein Betreiber bestätigt */
-export const nurEinmalGruen = (s) => statusOf(s) === 'ja' && s.st.ja === 1 && !opTrailer(s);
+export const nurEinmalGruen = (s) => statusOf(s) === 'ja' && stimmen(s).ja === 1 && !opTrailer(s);
 
 export function bestPrice(s, tarife) {
   if (s.padhoc != null) return s.padhoc;
