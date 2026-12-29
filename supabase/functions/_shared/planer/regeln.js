@@ -81,14 +81,14 @@ export function adhocKleiner(s) {
 }
 
 /**
- * Reihenfolge bei der Auswahl, kleiner ist besser. Durchfahrt von nur einer Person steht hinter bestätigter, bei Tesla zählt sie
- * wie „Nur wenn wenig los“: Dort ist meist nur das Parken neben den Säulen gemeint. Unbewertete ab 4: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW,
+ * Reihenfolge bei der Auswahl, kleiner ist besser. Durchfahrt von nur einer Person steht hinter bestätigter,
+ * aber vor allen anderen. Unbewertete ab 4: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW,
  * Electra, Ionity, übrige. (Lkw-Parks mit CCS sind nach den Kartenregeln schon Türkis und stehen damit weiter vorn.)
  */
 export function rang(s) {
   const status = effStatus(s);
   if (status === 'ungeeignet') throw new Error('Schwarze Station in der Auswahl');
-  if (nurEinmalGruen(s)) return marke(s) === 'tesla' ? RANG.eng : RANG.ja + 0.5;
+  if (nurEinmalGruen(s)) return RANG.ja + 0.5;
   if (status) return RANG[status];
   if (lkwParkFuerPkw(s)) return RANG_UNBEWERTET;
   const i = ERSATZ.findIndex((re) => re.test(s.op || ''));

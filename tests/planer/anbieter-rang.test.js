@@ -177,15 +177,13 @@ test('Bevorzugter Anbieter geht vor eine Durchfahrt mit einer Stimme, außer man
   assert.deepEqual(stopps(325, [op(185, 'ja1', 'Shell'), op(120, 'eng', 'EnBW'), op(260, 'ja', 'Shell')], 'enbw'), ['km 185']); // kein Stopp mehr
 });
 
-test('Tesla: Durchfahrt mit einer Stimme zählt wie „Nur wenn wenig los“, mit zwei Stimmen voll', () => {
-  const st = (bew) => [op(170, 'eng', 'Lidl'), op(150, bew, 'Tesla')];
-  assert.deepEqual(stopps(270, st('ja1')), ['km 170']);
-  assert.deepEqual(stopps(270, st('ja')), ['km 150']);
-  assert.deepEqual(stopps(270, [op(170, 'nein', 'Lidl'), op(150, 'ja1', 'Tesla')]), ['km 150']);
-  const s = planen(gerade(270), [op(150, 'ja1', 'Tesla')]).stopps[0].station;
-  assert.equal(s.status, 'ja'); // Farbe bleibt
-  assert.ok(s.hinweise.some((h) => h.typ === 'einzeln'));
-  assert.ok(!planen(gerade(270), [op(150, 'ja', 'Tesla')]).stopps[0].station.hinweise.some((h) => h.typ === 'einzeln'));
+test('Tesla ohne Sonderregel: Ohne Liste bleibt Grün mit einer Stimme vorn, mit Liste weicht es, als bevorzugter Anbieter nicht', () => {
+  const st = [op(170, 'eng', 'Lidl'), op(150, 'ja1', 'Tesla'), op(145, null, 'EnBW')];
+  assert.deepEqual(stopps(270, st), ['km 150']);
+  assert.deepEqual(stopps(270, st, 'enbw'), ['km 145']);
+  assert.deepEqual(stopps(270, st, 'tesla', 'enbw'), ['km 150']);
+  const hinweis = (bew) => planen(gerade(270), [op(150, bew, 'Tesla')]).stopps[0].station.hinweise.some((h) => h.typ === 'einzeln');
+  assert.deepEqual([hinweis('ja1'), hinweis('ja')], [true, false]);
 });
 
 test('Zufällige Strecken mit einzelnen Stimmen: Liste kostet nie Stopps, Lücken oder zusätzliches Abkoppeln', () => {
