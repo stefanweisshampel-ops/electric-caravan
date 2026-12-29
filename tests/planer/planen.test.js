@@ -59,7 +59,7 @@ test('Schwarz kommt nirgends vor, auch nicht als Alternative oder statt einer LÃ
 
 test('Gleichstand der Bewertungen zÃ¤hlt vorsichtig: ja und ungeeignet ergibt Schwarz', () => {
   const s = station(150, 'ja');
-  s.st.ungeeignet = 1;
+  s.st.ungeeignet = 2;
   assert.equal(planen(gerade(270), [s]).status, 'luecke');
 });
 

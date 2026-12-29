@@ -159,3 +159,44 @@ test('Liste in der App: bereinigen, verschieben, kurz anzeigen, mitschicken', ()
   assert.deepEqual(app.alsAnfrage({ ...f, anbieterRang: ['enbw'] }, {}).anfrage.anbieterRang, ['enbw']);
   assert.ok(!('anbieterRang' in app.alsAnfrage({ ...f, anbieterRang: [] }, {}).anfrage));
 });
+
+test('Durchfahrt mit zwei Stimmen geht vor eine mit einer Stimme und vor die Rangliste', () => {
+  const st = [op(170, 'ja1', 'Shell'), op(150, 'ja', 'EnBW')];
+  assert.deepEqual(stopps(270, st), ['km 150']);
+  assert.deepEqual(stopps(270, st, 'shell'), ['km 150']);
+  assert.deepEqual(stopps(270, [op(170, 'eng', 'Shell'), op(150, 'ja1', 'EnBW')]), ['km 150']); // eine Stimme bleibt vor Gelb
+  assert.deepEqual(stopps(270, [op(170, 'ja1', 'Shell'), op(150, 'ja1', 'EnBW', { opInfo: { hinweis: '' } })]), ['km 150']); // Betreiber bestätigt
+});
+
+test('Bevorzugter Anbieter geht vor eine Durchfahrt mit einer Stimme, außer man muss dort abkoppeln oder die Richtung ist unklar', () => {
+  const st = (bew, mehr) => [op(170, 'ja1', 'Shell'), op(165, 'eng', 'Lidl'), op(150, bew, 'EnBW', mehr)];
+  ['ja1', 'rangieren', 'eng', null].forEach((bew) => assert.deepEqual(stopps(270, st(bew), 'enbw'), ['km 150'], String(bew)));
+  assert.deepEqual(stopps(270, st('nein'), 'enbw'), ['km 170']);
+  assert.deepEqual(stopps(270, st('eng', UNKLAR), 'enbw'), ['km 170']);
+  assert.deepEqual(stopps(270, st('eng')), ['km 170']); // ohne Liste
+  assert.deepEqual(stopps(325, [op(185, 'ja1', 'Shell'), op(120, 'eng', 'EnBW'), op(260, 'ja', 'Shell')], 'enbw'), ['km 185']); // kein Stopp mehr
+});
+
+test('Tesla: Durchfahrt mit einer Stimme zählt wie „Nur wenn wenig los“, mit zwei Stimmen voll', () => {
+  const st = (bew) => [op(170, 'eng', 'Lidl'), op(150, bew, 'Tesla')];
+  assert.deepEqual(stopps(270, st('ja1')), ['km 170']);
+  assert.deepEqual(stopps(270, st('ja')), ['km 150']);
+  assert.deepEqual(stopps(270, [op(170, 'nein', 'Lidl'), op(150, 'ja1', 'Tesla')]), ['km 150']);
+  const s = planen(gerade(270), [op(150, 'ja1', 'Tesla')]).stopps[0].station;
+  assert.equal(s.status, 'ja'); // Farbe bleibt
+  assert.ok(s.hinweise.some((h) => h.typ === 'einzeln'));
+  assert.ok(!planen(gerade(270), [op(150, 'ja', 'Tesla')]).stopps[0].station.hinweise.some((h) => h.typ === 'einzeln'));
+});
+
+test('Zufällige Strecken mit einzelnen Stimmen: Liste kostet nie Stopps, Lücken oder zusätzliches Abkoppeln', () => {
+  let x = 11;
+  const z = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648, w = (l) => l[Math.floor(z() * l.length)];
+  for (let t = 0; t < 400; t++) {
+    const km = 200 + Math.floor(z() * 700), nach = new Map();
+    for (let i = 0; i < km / 15; i++) { const s = op(Math.round(z() * km), w(['ja', 'ja1', 'ja1', 'rangieren', 'eng', 'nein', null, null]), w(['Tesla', 'Fastned', 'EnBW', 'Lidl', 'Stadtwerke X'])); nach.set(s.key, s); }
+    const st = [...nach.values()], ohne = planen(gerade(km), st), mit = planen(gerade(km), st, { anbieterRang: w([['fastned'], ['lidl', 'enbw']]) });
+    const rot = (p) => p.stopps.filter((s) => s.station.status === 'nein').length;
+    assert.ok(mit.status === 'ok' || ohne.status !== 'ok', 'Lücke ' + t);
+    assert.ok(mit.stopps.length <= ohne.stopps.length && rot(mit) <= rot(ohne), 'Stopps ' + t);
+  }
+});

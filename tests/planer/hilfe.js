@@ -10,12 +10,12 @@ export function gerade(km, teile = {}) {
   const punkte = Array.from({ length: km + 1 }, (_, i) => [LON0, LAT0 + i / KY]);
   return { punkte, km, autobahn: [[0, km]], faehre: [], laender: [[0, km, ['DE']]], ...teile };
 }
-/** Station bei km, rechts (+) oder links (−) der Strecke. bew: Farbe aus Bewertungen oder null */
+/** Station bei km, rechts (+) oder links (−) der Strecke. bew: Farbe aus Bewertungen (zwei Stimmen), 'ja1' = Durchfahrt mit einer Stimme, oder null */
 export function station(km, bew, mehr = {}) {
   const { rechts = 0.5, ...rest } = mehr;
   const lat = LAT0 + km / KY, lon = LON0 + rechts / kx(lat);
   const st = { ja: 0, rangieren: 0, eng: 0, nein: 0, ungeeignet: 0 };
-  if (bew) st[bew] = 1;
+  if (bew === 'ja1') st.ja = 1; else if (bew) st[bew] = 2;
   return {
     key: `DE-${lat.toFixed(4)}_${lon.toFixed(4)}`, cc: 'DE', lat, lon, op: 'Testbetreiber', name: 'km ' + km, addr: 'Testweg 1, 12345 Ort', extra: '',
     kw: 300, n: 4, ccs: true, truck: false, rest: false, h24: true, hours: '', mw: 0.5, city: 'Ort', price: null, adac: null, motion: null,

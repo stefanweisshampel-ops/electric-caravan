@@ -25,6 +25,9 @@ export const effStatus = (s) => statusOf(s) || (opTrailer(s) ? 'ja' : truckPkw(s
 /** Woher die Farbe kommt: Nutzer, Betreiberangabe oder eigene Ableitung (Lkw-Park mit Pkw-Freigabe). */
 export const statusQuelle = (s) => (statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null);
 
+/** Durchfahrt, die nur eine einzige Person gemeldet hat und kein Betreiber bestätigt */
+export const nurEinmalGruen = (s) => statusOf(s) === 'ja' && s.st.ja === 1 && !opTrailer(s);
+
 export function bestPrice(s, tarife) {
   if (s.padhoc != null) return s.padhoc;
   const p = s.price, c = [];
@@ -78,12 +81,14 @@ export function adhocKleiner(s) {
 }
 
 /**
- * Reihenfolge bei der Auswahl, kleiner ist besser. Unbewertete ab 4: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW,
+ * Reihenfolge bei der Auswahl, kleiner ist besser. Durchfahrt von nur einer Person steht hinter bestätigter, bei Tesla zählt sie
+ * wie „Nur wenn wenig los“: Dort ist meist nur das Parken neben den Säulen gemeint. Unbewertete ab 4: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW,
  * Electra, Ionity, übrige. (Lkw-Parks mit CCS sind nach den Kartenregeln schon Türkis und stehen damit weiter vorn.)
  */
 export function rang(s) {
   const status = effStatus(s);
   if (status === 'ungeeignet') throw new Error('Schwarze Station in der Auswahl');
+  if (nurEinmalGruen(s)) return marke(s) === 'tesla' ? RANG.eng : RANG.ja + 0.5;
   if (status) return RANG[status];
   if (lkwParkFuerPkw(s)) return RANG_UNBEWERTET;
   const i = ERSATZ.findIndex((re) => re.test(s.op || ''));

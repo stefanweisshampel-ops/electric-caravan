@@ -2,7 +2,7 @@
 import { etappeKm } from './einheiten.js';
 import { Strecke } from './strecke.js';
 import { fahrtrichtung } from './fahrtrichtung.js';
-import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, adhocKleiner, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
+import { erlaubt, effStatus, statusOf, statusQuelle, bestPrice, rang, anbieter, adhocKleiner, nurEinmalGruen, RANG_UNBEWERTET, STATUS_TEXT } from './regeln.js';
 import { belege, quellen } from './quellen.js';
 
 export const FENSTER_AB = 0.6;     // Suchfenster: 60–100 % der Etappe
@@ -12,7 +12,7 @@ const STUFEN = [90, 100];
 const MAX_ALTERNATIVEN = 2;   // dazu eine unbewertete, wenn beide schon eine Farbe haben
 const MAX_JE_ANBIETER = 2;    // Stopp und Alternativen zusammen, solange andere Anbieter erreichbar sind
 
-const OHNE_PLATZ = 99;
+const OHNE_PLATZ = 99, RANG_ABKOPPELN = 3;
 
 const r1 = (x) => Math.round(x * 10) / 10, r5 = (x) => Math.round(x * 1e5) / 1e5; // r5: Rechenwerte, erst die Anzeige rundet
 
@@ -25,25 +25,34 @@ function kandidaten(stationen, strecke, e) {
     if (!st) return;
     const richtung = fahrtrichtung(s, st, strecke);
     if (richtung === 'gegen' || richtung === 'fremd') return;
-    const r = rang(s), platz = e.anbieterRang.indexOf(anbieter(s));
+    const r = rang(s), platz = e.anbieterRang.indexOf(anbieter(s)), einzeln = nurEinmalGruen(s);
     kand.push({
       s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: r, richtung, unklar: richtung === 'unklar',
       note: Math.min(r, RANG_UNBEWERTET + 1),      // Bewertung ohne die Reihenfolge ERSATZ
       platz: platz < 0 ? OHNE_PLATZ : platz,       // Platz in der Rangliste, 0 = wichtigster Anbieter
+      einzeln, weicht: einzeln && platz < 0,       // Durchfahrt nur einmal gemeldet; weicht bevorzugten Anbietern
     });
   });
   return kand.sort((a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1)).map((k, i) => Object.assign(k, { i }));
 }
 
 /**
+ * Ein bevorzugter Anbieter geht vor eine nur einmal gemeldete Durchfahrt, auch unbewertet. Nicht, wenn man dort abkoppeln muss
+ * oder nur bei ihm die Fahrtrichtung unklar ist.
+ */
+const verdraengt = (p, k, platz = p.platz) => platz < OHNE_PLATZ && k.weicht && p.rang !== RANG_ABKOPPELN && p.unklar <= k.unklar;
+
+/**
  * Ist die Lösung a höchstens so aufwendig und mindestens so gut wie b? Kein Stopp mehr, keine Lücke, die Bewertungen der Reihe
- * nach (schlechteste zuerst) nirgends schlechter, nicht öfter „Fahrtrichtung prüfen“.
+ * nach (schlechteste zuerst) nirgends schlechter, nicht öfter abkoppeln oder „Fahrtrichtung prüfen“. Eine nur einmal gemeldete
+ * Durchfahrt zählt dabei wie unbewertet, damit bevorzugte Anbieter sie ersetzen können.
  */
 function nichtSchlechter(a, b) {
   if (!a.ok && (b.ok || a.bis < b.bis)) return false;
-  const noten = (l) => l.kette.map((k) => k.note).sort((x, y) => y - x), unklare = (l) => l.kette.filter((k) => k.unklar).length;
+  const noten = (l) => l.kette.map((k) => (k.weicht ? RANG_UNBEWERTET + 1 : k.note)).sort((x, y) => y - x);
+  const unklare = (l) => l.kette.filter((k) => k.unklar).length, abkoppeln = (l) => l.kette.filter((k) => k.rang === RANG_ABKOPPELN).length;
   const nb = noten(b);
-  return a.kette.length <= b.kette.length && unklare(a) <= unklare(b) && noten(a).every((n, i) => n <= nb[i]);
+  return a.kette.length <= b.kette.length && unklare(a) <= unklare(b) && abkoppeln(a) <= abkoppeln(b) && noten(a).every((n, i) => n <= nb[i]);
 }
 
 class Loeser {
@@ -75,11 +84,17 @@ class Loeser {
   auswahl(ab, soc, platz = (k) => k.platz) {
     const grenze = ab.v - ab.u + this.weite(soc);
     // Bei gleicher Bewertung geht eine sichere Fahrtrichtung vor, dann die Rangliste, dann die Reichweite.
-    return this.kand
+    const liste = this.kand
       .filter((k) => k.v > ab.v && k.v + k.u <= grenze && this.bis(k) > grenze)
       .map((k) => ({ k, zone: this.zone(ab, soc, k) }))
-      .sort((a, b) => a.zone - b.zone || (this.ohne && (a.k.note - b.k.note || a.k.unklar - b.k.unklar || platz(a.k) - platz(b.k))) || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1))
-      .map((x) => x.k);
+      .sort((a, b) => a.zone - b.zone || (this.ohne && (a.k.note - b.k.note || a.k.unklar - b.k.unklar || platz(a.k) - platz(b.k))) || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1));
+    // Bevorzugte Anbieter im selben Teil der Etappe vor die erste nur einmal gemeldete Durchfahrt ziehen
+    const i = this.ohne ? liste.findIndex((x) => x.k.weicht) : -1;
+    if (i >= 0) {
+      const vor = liste.slice(i + 1).filter((x) => x.zone >> 1 === liste[i].zone >> 1 && verdraengt(x.k, liste[i].k, platz(x.k)));
+      return [...liste.slice(0, i), ...vor, ...liste.slice(i).filter((x) => !vor.includes(x))].map((x) => x.k);
+    }
+    return liste.map((x) => x.k);
   }
 
   /** Beste Kette von Stopps bis zum Ziel; ohne Lösung die am weitesten reichende */
@@ -150,7 +165,7 @@ function alternativen(stopp, andere, gutLiegend) {
 }
 
 /** Besser bewertet? Unter unbewerteten zählt die Reihenfolge ERSATZ, aber nie gegen die Rangliste des Nutzers */
-const besser = (a, b) => a.note < b.note || (a.note === b.note && a.platz <= b.platz && a.rang < b.rang);
+const besser = (a, b) => !verdraengt(b, a) && (a.note < b.note || (a.note === b.note && a.platz <= b.platz && a.rang < b.rang));
 
 /** Was bringt mehr Laden an diesem Stopp? Liste der Vorteile gegenüber der Kette ohne die Änderung */
 function vorteile(neu, alt) {
@@ -166,6 +181,7 @@ function vorteile(neu, alt) {
 function stationsHinweise(k) {
   const h = [], status = effStatus(k.s), quelle = statusQuelle(k.s);
   if (!status) h.push({ typ: 'unbewertet', text: 'Unbewertet: Noch niemand hat gemeldet, ob es hier mit Anhänger geht.' });
+  if (k.einzeln) h.push({ typ: 'einzeln', text: 'Durchfahrt bisher nur von einer Person gemeldet.' });
   if (status === 'eng') h.push({ typ: 'eng', text: 'Ohne Abkoppeln nur, wenn wenig los ist.' });
   if (status === 'nein') h.push({ typ: 'abkoppeln', text: 'Hier musst du den Anhänger abkoppeln.' });
   if (quelle === 'betreiber') h.push({ typ: 'laut-betreiber', text: 'Durchfahrt laut Betreiber, nicht von Nutzern bewertet.' });

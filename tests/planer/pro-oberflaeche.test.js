@@ -222,11 +222,11 @@ test('Ganze Route für Google Maps: Start, alle Stopps in Reihenfolge, Ziel – 
 
 test('Bewertung von jetzt: Status und Hinweise wie bei einem frisch gerechneten Plan, der gespeicherte bleibt', () => {
   const stationVon = (bew, mehr) => planen(gerade(290), [station(150, bew, mehr)]).stopps[0].station;
-  const faelle = [[null, {}], ['ja', {}], ['rangieren', {}], ['eng', {}], ['nein', {}],
+  const faelle = [[null, {}], ['ja1', {}], ['ja', {}], ['rangieren', {}], ['eng', {}], ['nein', {}],
     [null, { opInfo: { hinweis: '' } }], [null, { truck: true, pkwOk: {} }], [null, { h24: false, hours: 'Mo–Fr' }]];
   const alt = stationVon(null), kopie = JSON.stringify(alt);
   faelle.forEach(([bew, mehr]) => {
-    const soll = stationVon(bew, mehr), ist = aktuell(stationVon(null, { h24: mehr.h24 !== false, hours: mehr.hours || '' }), { status: soll.status, quelle: soll.statusQuelle });
+    const soll = stationVon(bew, mehr), ist = aktuell(stationVon(null, { h24: mehr.h24 !== false, hours: mehr.hours || '' }), { status: soll.status, quelle: soll.statusQuelle, einzeln: bew === 'ja1' });
     assert.equal(ist.status, soll.status);
     assert.deepEqual(ist.hinweise, soll.hinweise, bew + ' ' + JSON.stringify(mehr));
   });
