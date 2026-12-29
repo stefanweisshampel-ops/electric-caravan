@@ -243,7 +243,7 @@ function oberflaeche(speicher, jetzt) {
     const horcher = {};
     return {
       innerHTML: '', style: {}, dataset: {}, scrollTop: 0, horcher, addEventListener: (art, f) => { horcher[art] = f; },
-      querySelector: () => null, querySelectorAll: () => [], before: (el) => { knopf = el; }, setAttribute: () => {},
+      querySelector: () => null, querySelectorAll: () => [], focus: () => {}, before: (el) => { knopf = el; }, setAttribute: () => {},
       remove() { marken.splice(marken.indexOf(this), 1); },
     };
   };
@@ -264,6 +264,11 @@ function oberflaeche(speicher, jetzt) {
     bewertungen: () => p.bewertungen(), zeige: () => p.zeige(),
     oeffne() { knopf.horcher.click(); hole('#pletzter').horcher.click(); }, // Planer öffnen, letzten Plan antippen
     liste: () => hole('#body').innerHTML,
+    /** Knopf im Formular oder Plan antippen; tue: Knopf in der Liste der Anbieter (data-tue …) */
+    klick: (id) => hole(id).horcher.click(),
+    tue: (dataset) => hole('#prangliste').horcher.click({ target: { closest: () => ({ dataset }) } }),
+    oeffneForm: () => knopf.horcher.click(),
+    ebenen: () => p.ebenen(),
     marken: () => marken.filter((m) => /^\d+$/.test(m.textContent)).map((m) => m.style.background),
     offline: () => JSON.parse(speicher['gl-pro-offline']).stopps[0].text,
   };
@@ -316,4 +321,43 @@ test('Nach Speichern, Löschen und Neustart zeigen Liste, Alternative, Marker un
   assert.ok(spaeter.liste().includes('Inzwischen als ungeeignet') && !spaeter.liste().includes('>Navigieren<') && !spaeter.liste().includes('pro-route'));
   assert.ok(!spaeter.liste().includes(HINWEIS));
   assert.match(spaeter.offline(), /^Inzwischen als ungeeignet gemeldet/);
+});
+
+test('Bevorzugte Anbieter: hinzufügen, sortieren, entfernen, speichern; Zurück schließt zuerst die Liste', () => {
+  const speicher = {}, app = oberflaeche(speicher, {}), rang = () => JSON.parse(speicher['gl-pro-form']).anbieterRang;
+  app.oeffneForm();
+  assert.ok(app.liste().includes('Bevorzugte Anbieter') && app.liste().includes('Keine ausgewählt'));
+  app.klick('#panbieter');
+  assert.ok(app.liste().includes('Zählt, wenn mehrere Stopps gleich gut geeignet sind.'));
+  assert.equal(app.ebenen().length, 2);
+  ['fastned', 'enbw', 'tesla', 'lidl', 'aldi', 'shell', 'enbw'].forEach((id) => app.tue({ tue: 'dazu', id }));
+  assert.deepEqual(rang(), ['fastned', 'enbw', 'tesla', 'lidl', 'aldi']); // höchstens fünf, keiner doppelt
+  app.tue({ tue: 'hoch', i: '2' });
+  assert.deepEqual(rang(), ['fastned', 'tesla', 'enbw', 'lidl', 'aldi']);
+  app.tue({ tue: 'runter', i: '0' });
+  assert.deepEqual(rang(), ['tesla', 'fastned', 'enbw', 'lidl', 'aldi']);
+  app.tue({ tue: 'weg', i: '3' });
+  assert.deepEqual(rang(), ['tesla', 'fastned', 'enbw', 'aldi']);
+  app.ebenen()[0]();
+  assert.ok(app.liste().includes('1. Tesla · 2. Fastned · 3. EnBW +1'));
+  assert.equal(app.ebenen().length, 1);
+
+  const neu = oberflaeche(speicher, {}); // Neustart
+  neu.oeffneForm();
+  assert.ok(neu.liste().includes('1. Tesla · 2. Fastned · 3. EnBW +1'));
+});
+
+test('Bevorzugte Anbieter geändert: Der Plan bleibt stehen, bietet „neu planen“ an und kennzeichnet nach seiner eigenen Liste', () => {
+  const plan = planen(gerade(290), [station(150, 'ja', { op: 'Fastned' }), station(160, 'ja', { op: 'Tesla' })], { anbieterRang: ['fastned'] });
+  assert.equal(plan.stopps[0].station.anbieter, 'fastned');
+  const speichere = (jetzt, damals) => ({ 'gl-pro-form': JSON.stringify({ anbieterRang: jetzt }), 'gl-pro-plan': JSON.stringify({ zeit: 1, start: 'A', ziel: 'B', startSoc: 100, plan, ...damals }) });
+  const zeige = (...x) => { const app = oberflaeche(speichere(...x), {}); app.oeffne(); return app.liste(); };
+  const marken = (html) => html.split('pro-bevorzugt').length - 1;
+  const gleich = zeige(['fastned'], { anbieterRang: ['fastned'] }), anders = zeige(['tesla', 'fastned'], { anbieterRang: ['fastned'] });
+  assert.ok(!gleich.includes('data-neuplanen') && anders.includes('data-neuplanen'));
+  assert.deepEqual([marken(gleich), marken(anders)], [1, 1]);
+  assert.ok(anders.includes('km 150')); // derselbe Plan
+  // Plan von früher ohne Liste
+  assert.ok(!zeige([], {}).includes('data-neuplanen'));
+  assert.equal(marken(zeige(['fastned'], {})), 0);
 });

@@ -57,13 +57,24 @@ const lkwParkFuerPkw = (s) => !!((s.truck && s.pkwOk) || (s.zusatz && s.zusatz.l
 const ERSATZ = [/fastned/i, /enbw/i, /electra\b/i, /ionity/i];
 
 // Derselbe Anbieter unter mehreren Namen („Tesla“, „Tesla Germany GmbH“, „TESLA France“ …). Nur für den Planer.
-const MARKEN = [/\btesla\b/i, /ionity/i, /enbw/i, /^aral\b|^bp\b/i, /^shell\b/i, /\be\.?on\b/i, /fastned/i, /totalenergies/i,
-  /^electra\b/i, /^ewe go\b/i, /\blidl\b/i, /\bkaufland\b/i, /^aldi\b/i, /^mer\b/i, /vattenfall/i, /circle k\b/i, /^allego\b/i, /greenway/i];
-/** Kennung des Anbieters. Ohne Namen zählt jede Station für sich. */
-export function anbieter(s) {
-  const op = (s.op || '').trim();
-  const i = MARKEN.findIndex((re) => re.test(op));
-  return i >= 0 ? 'marke ' + i : op.toLowerCase() || s.key;
+// Die Kennungen sind fest: Sie stehen in den Anfragen (anbieterRang) und auf den Geräten. Anzeigenamen: ANBIETER in pro.js,
+// tests/planer/anbieter-rang.test.js vergleicht beide.
+const MARKEN = Object.entries({
+  tesla: /\btesla\b/i, ionity: /ionity/i, enbw: /enbw/i, aral: /^aral\b|^bp\b/i, shell: /^shell\b/i, eon: /\be\.?on\b/i, fastned: /fastned/i,
+  totalenergies: /totalenergies/i, electra: /^electra\b/i, 'ewe-go': /^ewe go\b/i, lidl: /\blidl\b/i, kaufland: /\bkaufland\b/i,
+  aldi: /^aldi\b/i, mer: /^mer\b/i, vattenfall: /vattenfall/i, 'circle-k': /circle k\b/i, allego: /^allego\b/i, greenway: /greenway/i,
+});
+export const ANBIETER_KENNUNGEN = MARKEN.map(([id]) => id);
+const marke = (s) => (MARKEN.find(([, re]) => re.test((s.op || '').trim())) || [null])[0];
+/** Kennung des Anbieters: Marke, sonst der Name. Ohne Namen zählt jede Station für sich. */
+export const anbieter = (s) => marke(s) || (s.op || '').trim().toLowerCase() || s.key;
+
+/** Preis ohne Vertrag bei Anbietern, die nicht zu den bekannten Marken gehören, sonst null (siehe guenstigeVor in planen.js) */
+export function adhocKleiner(s) {
+  if (marke(s)) return null;
+  if (s.padhoc != null) return s.padhoc;
+  if (s.afir && s.afir.tag != null) return s.afir.tag;
+  return s.price && s.price.adhoc ? s.price.adhoc[0] : null;
 }
 
 /**

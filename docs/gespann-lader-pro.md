@@ -33,6 +33,7 @@ kann, und wird kein Teaser.**
 | `ankunftSoc` | Ladestand bei Ankunft: 10, 15 oder 20 | 10 |
 | `ladenBisStopp` | `{Stationsschlüssel: 90 oder 100}`, sonst wird bis 80 % geladen | – |
 | `maxAbstandKm` | 1, 3, 5 oder 10 | 3 |
+| `anbieterRang` | bevorzugte Anbieter, wichtigster zuerst: höchstens 5 Kennungen aus `MARKEN` in `regeln.js`, keine doppelt | leer |
 | `rangierenOk`, `maxPreis`, `preisUnbekanntAus`, `minKw`, `tarife` | wie auf der Karte | aus, egal, aus, 100, nur ADAC |
 
 ## Regeln
@@ -41,6 +42,10 @@ kann, und wird kein Teaser.**
   hier nur auf den Preisfilter.
 - Unbewertet: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW, Electra, Ionity, übrige. Lkw-Parks mit Freigabe und CCS sind wie auf
   der Karte schon ohne Bewertung türkis (grün mit Betreiberangabe) und tragen den Hinweis „nicht von Nutzern bewertet“.
+- Rangliste (`anbieterRang`): entscheidet nur bei gleicher Lage im Suchfenster und gleicher Bewertung, nach der sicheren
+  Fahrtrichtung und vor der Reichweite. Unbewertet: Lkw-Parks, sichere Fahrtrichtung, Rangliste, Fastned/EnBW/Electra/Ionity, Reichweite.
+  Gerechnet wird mit und ohne sie: An jeder Stelle gilt sie nur, wenn der Rest der Fahrt keinen Stopp mehr, keine Lücke, keine
+  schlechtere Bewertung und nicht öfter „Fahrtrichtung prüfen“ bringt (`nichtSchlechter`). Ohne Liste bleiben die Stopps wie bisher.
 - **Schwarz wird nie ausgegeben.** Sind die Bewertungen nicht vollständig abrufbar, gibt es keinen Plan.
 - Suchfenster 60–100 % der Etappe. Reihenfolge: bewertet im Fenster, unbewertet im Fenster, bewertet davor, unbewertet davor.
   Bei gleichem Rang gewinnt die spätere Station. Ein Stopp, der keinen anderen erspart, entfällt.
@@ -49,6 +54,9 @@ kann, und wird kein Teaser.**
   Haben beide Alternativen eine Farbe, kommt eine dritte, unbewertete dazu, damit mehr Bewertungen entstehen: nur im
   Suchfenster, ohne zusätzlichen Stopp und auch sie nie als dritte desselben Anbieters. `folge` nennt die Stopps danach, falls man sie übernimmt, `weitere` die Stationen,
   die nur dort vorkommen, und `rechnung` die Werte zum Nachrechnen der Ladestände.
+- Reihenfolge der Alternativen: Bevorzugte Anbieter rücken innerhalb derselben Bewertung vor. Danach rückt je Bewertung der günstigste
+  kleine Anbieter (nicht in `MARKEN`) mit seinem Preis ohne Vertrag vor alle, die mit den Tarifen des Nutzers (ADAC, IONITY-, EnBW-Abo)
+  teurer sind oder keinen Preis nennen (`guenstigeVor`). Beides nur ohne zusätzlichen Stopp. Das gilt auch ohne Rangliste, die Stopps selbst ändert es nie.
 - `auswege` liefert die Alternativen für jeden Stopp, der erst später in den Plan kommt (90/100 %, `mehrLaden`, nach
   „Übernehmen“): Schlüssel „Stopp davor|Ladestand dort|Stopp“, Stationen nur als Schlüssel. Passt nach mehrmaligem Tauschen
   nichts oder nur derselbe Anbieter, nimmt `angebotene()` in `pro.js` Ersatz aus den übrigen Einträgen und rechnet ihn nach.
@@ -102,6 +110,9 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
 - Bei jeder Änderung an `pro.js` oder `pro.css`: `PRO_V` in `app.js` erhöhen, dazu wie immer `app.js?v=` in beiden `index.html`.
 - Start und Ziel: Ort, Ladestation oder eigener Standort. Keine Adresssuche, keine Stationen aus Österreich (E-Control).
 - Aus den Kartenfiltern gelten Leistung, Preis, Tarife und „Ich rangiere sicher“. Die übrigen Filter kennt der Planer nicht.
+- „Bevorzugte Anbieter“: eigene Ansicht mit 5 Plätzen, sortieren mit Griff oder Pfeilen. Namen in `ANBIETER` (`pro.js`), Kennungen wie
+  `MARKEN` in `regeln.js`; neue Marken zuerst in der Function veröffentlichen, sonst lehnt sie die Anfrage ab. Nach einer Änderung bleibt
+  der Plan stehen und bietet „neu planen“ an. „Bevorzugt“ am Stopp richtet sich nach der Liste, mit der geplant wurde.
 - 90/100 % antippen ändert nur die Anzeige, die Folgestopps stehen schon in der Antwort.
 - Alternative „Übernehmen“ ersetzt den Stopp im Plan, ohne neue Abfrage. Vom Rest bleibt so viel wie möglich, wo der
   Akku nicht reicht, kommen Stopps aus `folge`. `tausche()` in `pro.js` rechnet nur Ladestände nach und bietet nichts an, was nicht aufgeht. Zurück geht es immer.
@@ -109,7 +120,7 @@ Später genauer: Raststättenflächen aus OpenStreetMap.
   sonst mehrere Teile. Nur für fahrbare Pläne. Die App fängt den Link ab und zeigt eine Auswahl (`NavPicker.showRoute`):
   Google Maps und GPX-Apps bekommen alle Stopps. Apps mit nur einem Ziel (Waze & Co.) führt `RouteSteps.kt`
   per Benachrichtigung Stopp für Stopp. Nichts startet von selbst, kein eigener Knopf je App.
-- Auf dem Gerät: Fahrzeugwerte `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
+- Auf dem Gerät: Fahrzeugwerte und bevorzugte Anbieter `gl-pro-form`, letzter Plan `gl-pro-plan`, Kurzfassung für die Seite ohne Netz `gl-pro-offline` (`sw.js`).
 - Liste, Alternativen, Marker und Offline-Liste zeigen die Bewertung von jetzt (`G.bewertung`, gleiche Regel wie die Karte),
   nicht die aus dem Plan. Die Stopps bleiben; bei geänderter Farbe steht am Stopp „Bewertung geändert – neu planen?“.
 - Ist eine Station im gespeicherten Plan inzwischen schwarz, wird das groß gemeldet, „Navigieren“ entfällt.

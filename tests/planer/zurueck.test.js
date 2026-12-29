@@ -29,7 +29,7 @@ function seite(kennung = 'Chrome GespannLaderApp/3.0') {
   const el = { '#imodal': fenster(), '#fmodal': fenster(), '#sheethead': {} };
   const s = { detail: null, nearPick: null, route: null, planer: null };
   const zuEingaben = () => { s.planer = 'form'; }, zuMachen = () => { s.planer = null; };
-  const pro = { ebenen: () => (s.planer === 'plan' ? [zuEingaben, zuMachen] : s.planer ? [zuMachen] : []) };
+  const pro = { ebenen: () => (s.planer === 'plan' || s.planer === 'rang' ? [zuEingaben, zuMachen] : s.planer ? [zuMachen] : []) };
   const sugg = { style: { display: 'none' } };
   const umgebung = {
     window: { navigation, addEventListener: (art, f) => { horcher[art] = f; } }, navigator: { userAgent: kennung }, history, sugg, q: { blur: () => {} },
@@ -74,6 +74,17 @@ test('Planer: Station → Plan → Eingaben → Karte, ein Schritt je Druck', ()
   assert.equal(a.s.planer, null);
   assert.equal(a.zurueck(), false);
   assert.equal(a.angelegt.beimZurueck, 0); // solche Einträge überspringt die WebView, dann schlösse sich die App
+});
+
+test('Bevorzugte Anbieter: Zurück schließt zuerst die Liste, dann das Formular', () => {
+  const a = seite();
+  a.tue(() => { a.s.planer = 'form'; });
+  a.tue(() => { a.s.planer = 'rang'; });
+  a.zurueck();
+  assert.equal(a.s.planer, 'form');
+  a.zurueck();
+  assert.equal(a.s.planer, null);
+  assert.equal(a.zurueck(), false);
 });
 
 test('Fenster, Suchvorschläge, „Welcher Lader?“ und Autobahn: von oben nach unten', () => {
