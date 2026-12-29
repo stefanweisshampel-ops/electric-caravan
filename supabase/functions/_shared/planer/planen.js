@@ -13,6 +13,7 @@ const MAX_ALTERNATIVEN = 2;   // dazu eine unbewertete, wenn beide schon eine Fa
 const MAX_JE_ANBIETER = 2;    // Stopp und Alternativen zusammen, solange andere Anbieter erreichbar sind
 
 const OHNE_PLATZ = 99, RANG_ABKOPPELN = 3;
+const NUR_AUF_WUNSCH = ['tesla']; // mit Rangliste gemieden, wenn sie nicht darin stehen
 
 const r1 = (x) => Math.round(x * 10) / 10, r5 = (x) => Math.round(x * 1e5) / 1e5; // r5: Rechenwerte, erst die Anzeige rundet
 
@@ -26,30 +27,32 @@ function kandidaten(stationen, strecke, e) {
     const richtung = fahrtrichtung(s, st, strecke);
     if (richtung === 'gegen' || richtung === 'fremd') return;
     const r = rang(s), platz = e.anbieterRang.indexOf(anbieter(s)), einzeln = nurEinmalGruen(s);
+    const meiden = e.anbieterRang.length > 0 && platz < 0 && NUR_AUF_WUNSCH.includes(anbieter(s));
     kand.push({
       s, km: st.km, v: st.v, abstand: st.abstandKm, u: st.abstandKm * UMWEG_FAKTOR, rang: r, richtung, unklar: richtung === 'unklar',
       note: Math.min(r, RANG_UNBEWERTET + 1),      // Bewertung ohne die Reihenfolge ERSATZ
       platz: platz < 0 ? OHNE_PLATZ : platz,       // Platz in der Rangliste, 0 = wichtigster Anbieter
-      einzeln, weicht: einzeln && platz < 0,       // Durchfahrt nur einmal gemeldet; weicht bevorzugten Anbietern
+      einzeln, weicht: einzeln && platz < 0 && !meiden, // Durchfahrt nur einmal gemeldet; weicht bevorzugten Anbietern
+      meiden,                                      // nur, wenn es sonst einen Stopp mehr, eine Lücke oder Abkoppeln gäbe
     });
   });
   return kand.sort((a, b) => a.v - b.v || (a.s.key < b.s.key ? -1 : 1)).map((k, i) => Object.assign(k, { i }));
 }
 
 /**
- * Ein bevorzugter Anbieter geht vor eine nur einmal gemeldete Durchfahrt, auch unbewertet. Nicht, wenn man dort abkoppeln muss
- * oder nur bei ihm die Fahrtrichtung unklar ist.
+ * Ein bevorzugter Anbieter geht vor eine nur einmal gemeldete Durchfahrt, wenn es bei ihm nach den Bewertungen ohne Abkoppeln geht
+ * und nicht nur bei ihm die Fahrtrichtung unklar ist.
  */
-const verdraengt = (p, k, platz = p.platz) => platz < OHNE_PLATZ && k.weicht && p.rang !== RANG_ABKOPPELN && p.unklar <= k.unklar;
+const verdraengt = (p, k, platz = p.platz) => platz < OHNE_PLATZ && k.weicht && p.rang < RANG_ABKOPPELN && p.unklar <= k.unklar;
 
 /**
  * Ist die Lösung a höchstens so aufwendig und mindestens so gut wie b? Kein Stopp mehr, keine Lücke, die Bewertungen der Reihe
  * nach (schlechteste zuerst) nirgends schlechter, nicht öfter abkoppeln oder „Fahrtrichtung prüfen“. Eine nur einmal gemeldete
- * Durchfahrt zählt dabei wie unbewertet, damit bevorzugte Anbieter sie ersetzen können.
+ * Durchfahrt zählt dabei wie „wenig los“, gemiedene Anbieter am schlechtesten, damit andere sie ersetzen können.
  */
 function nichtSchlechter(a, b) {
   if (!a.ok && (b.ok || a.bis < b.bis)) return false;
-  const noten = (l) => l.kette.map((k) => (k.weicht ? RANG_UNBEWERTET + 1 : k.note)).sort((x, y) => y - x);
+  const noten = (l) => l.kette.map((k) => (k.meiden ? RANG_UNBEWERTET + 2 : k.weicht ? RANG_ABKOPPELN - 1 : k.note)).sort((x, y) => y - x);
   const unklare = (l) => l.kette.filter((k) => k.unklar).length, abkoppeln = (l) => l.kette.filter((k) => k.rang === RANG_ABKOPPELN).length;
   const nb = noten(b);
   return a.kette.length <= b.kette.length && unklare(a) <= unklare(b) && abkoppeln(a) <= abkoppeln(b) && noten(a).every((n, i) => n <= nb[i]);
@@ -87,7 +90,7 @@ class Loeser {
     const liste = this.kand
       .filter((k) => k.v > ab.v && k.v + k.u <= grenze && this.bis(k) > grenze)
       .map((k) => ({ k, zone: this.zone(ab, soc, k) }))
-      .sort((a, b) => a.zone - b.zone || (this.ohne && (a.k.note - b.k.note || a.k.unklar - b.k.unklar || platz(a.k) - platz(b.k))) || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1));
+      .sort((a, b) => (this.ohne && a.k.meiden - b.k.meiden) || a.zone - b.zone || (this.ohne && (a.k.note - b.k.note || a.k.unklar - b.k.unklar || platz(a.k) - platz(b.k))) || a.k.rang - b.k.rang || a.k.unklar - b.k.unklar || (b.k.v - 2 * b.k.u) - (a.k.v - 2 * a.k.u) || (a.k.s.key < b.k.s.key ? -1 : 1));
     // Bevorzugte Anbieter im selben Teil der Etappe vor die erste nur einmal gemeldete Durchfahrt ziehen
     const i = this.ohne ? liste.findIndex((x) => x.k.weicht) : -1;
     if (i >= 0) {
@@ -165,7 +168,7 @@ function alternativen(stopp, andere, gutLiegend) {
 }
 
 /** Besser bewertet? Unter unbewerteten zählt die Reihenfolge ERSATZ, aber nie gegen die Rangliste des Nutzers */
-const besser = (a, b) => !verdraengt(b, a) && (a.note < b.note || (a.note === b.note && a.platz <= b.platz && a.rang < b.rang));
+const besser = (a, b) => !a.meiden && !verdraengt(b, a) && (a.note < b.note || (a.note === b.note && a.platz <= b.platz && a.rang < b.rang));
 
 /** Was bringt mehr Laden an diesem Stopp? Liste der Vorteile gegenüber der Kette ohne die Änderung */
 function vorteile(neu, alt) {
@@ -273,7 +276,7 @@ export function plane({ eingaben: e, route, stationen, meta }) {
     // Rangliste und günstiger Preis ziehen eine Station nur vor, wenn sie keinen zusätzlichen Stopp kostet (bei einer Lücke:
     // wenn man damit genauso weit kommt)
     const ohneMehr = (a) => (loesung.ok ? l.abStation(a).ok && l.abStation(a).kette.length <= kette.length - j - 1 : l.abStation(a).bis >= loesung.bis);
-    let andere = l.auswahl(ab, soc, (a) => (a.platz < OHNE_PLATZ && ohneMehr(a) ? a.platz : OHNE_PLATZ)).filter((a) => a !== k && (!loesung.ok || l.abStation(a).ok));
+    let andere = l.auswahl(ab, soc, (a) => (a.platz < OHNE_PLATZ && ohneMehr(a) ? a.platz : OHNE_PLATZ)).filter((a) => a !== k && !a.meiden && (!loesung.ok || l.abStation(a).ok));
     andere = guenstigeVor(andere, (a) => l.zone(ab, soc, a) + '|' + a.note + '|' + a.unklar, e.tarife, ohneMehr);
     // Ist die Fahrtrichtung des Stopps unklar, zuerst eine Station nennen, die sicher erreichbar ist
     if (k.unklar) andere.sort((a, b) => a.unklar - b.unklar);

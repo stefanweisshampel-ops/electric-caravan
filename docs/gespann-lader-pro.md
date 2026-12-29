@@ -41,8 +41,10 @@ kann, und wird kein Teaser.**
 - Rang: Grün > Türkis > Gelb > Rot > unbewertet. Grün bleibt auch mit „Ich rangiere sicher“ vor Türkis; der Schalter wirkt
   hier nur auf den Preisfilter.
 - Durchfahrt von nur einer Person (`nurEinmalGruen`): steht hinter Durchfahrt mit zwei oder mehr Stimmen oder Betreiberangabe, aber vor
-  allen anderen Farben, und trägt einen Hinweis. Bevorzugte Anbieter gehen ihr vor, auch unbewertete, aber nicht, wenn man
-  dort abkoppeln muss. Zwei Stimmen gehen immer vor die Rangliste. Farben und Stimmen auf der Karte bleiben.
+  allen anderen Farben, und trägt einen Hinweis. Bevorzugte Anbieter gehen ihr vor, wenn sie
+  grün, türkis oder gelb bewertet sind. Zwei Stimmen gehen immer vor die Rangliste. Farben und Stimmen auf der Karte bleiben.
+- Tesla (`NUR_AUF_WUNSCH`): Gibt es eine Rangliste ohne Tesla, wird Tesla gemieden, auch mit zwei Stimmen und bei den Alternativen.
+  Ein Stopp dort bleibt nur, wenn es sonst einen Stopp mehr, eine Lücke, Abkoppeln oder eine unklare Fahrtrichtung mehr gäbe.
 - Unbewertet: Lkw-Parks mit Pkw-Freigabe, Fastned, EnBW, Electra, Ionity, übrige. Lkw-Parks mit Freigabe und CCS sind wie auf
   der Karte schon ohne Bewertung türkis (grün mit Betreiberangabe) und tragen den Hinweis „nicht von Nutzern bewertet“.
 - Rangliste (`anbieterRang`): entscheidet nur bei gleicher Lage im Suchfenster und gleicher Bewertung, nach der sicheren

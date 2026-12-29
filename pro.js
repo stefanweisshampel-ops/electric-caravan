@@ -673,7 +673,8 @@
       $('#pzurueck').addEventListener('click', zuEingaben);
     } else if (seite === 'rang') {
       head.innerHTML = '<button class="backbtn" id="prangzu">‹ ' + L('Eingaben', 'Edit') + '</button><h2 class="pro-titel">' + L('Bevorzugte Anbieter', 'Preferred providers') + '</h2><button class="backbtn" id="pzu" aria-label="' + L('Planung schließen', 'Close planning') + '">✕</button>';
-      body.innerHTML = '<div class="pro"><div class="note pro-rangtext">' + L('Zählt, wenn mehrere Stopps gleich gut geeignet sind.', 'Used when several stops are equally suitable.') + '</div>' +
+      body.innerHTML = '<div class="pro"><div class="note pro-rangtext">' + L('Zählt, wenn mehrere Stopps gleich gut geeignet sind.', 'Used when several stops are equally suitable.') + ' ' +
+        L('Steht Tesla nicht in deiner Liste, wird es nur eingeplant, wenn es sonst nicht gut geht.', 'If Tesla is not on your list, it is only planned when there is no good way without it.') + '</div>' +
         '<div id="prangliste">' + rangHtml() + '</div><div class="pro-ansage" id="pransage" aria-live="polite"></div></div>';
       bindeRang();
       $('#prangzu').addEventListener('click', rangZu);
