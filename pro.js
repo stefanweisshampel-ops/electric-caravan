@@ -151,7 +151,7 @@
     const ohneAngebot = (s) => Object.assign({}, s, { angebote: [], gewaehlt: false });
     const danach = jetzt.stopps.slice(i + 1), davor = jetzt.stopps.slice(0, i).map(ohneAngebot);
     const zurueck = Object.assign({}, alt.station, { ladenBis: alt.ladenBis, folge: danach.map(kurz), luecke: jetzt.luecke });
-    const eintrag = (bis) => ({ station, ladenBis: bis, angebote: [], alternativen: [zurueck].concat(alt.alternativen.filter((a) => a.key !== key)) });
+    const eintrag = (bis) => ({ station, ladenBis: bis, angebote: [], alternativen: [zurueck].concat((alt.alternativen || []).filter((a) => a.key !== key)) });
     const kenne = bekannte(plan);
     if (folge.some((x) => !kenne.has(x.key))) return null;
     const rest = folge.map((x) => {

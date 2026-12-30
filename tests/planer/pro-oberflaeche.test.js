@@ -149,6 +149,16 @@ test('Nach „90 % laden“ haben auch die neu gerechneten Stopps Alternativen, 
   assert.deepEqual(angeboten(alt, wahl, 1), []);
 });
 
+test('„An mehreren Stopps mehr laden“: Stopps ohne eigene Alternativen bringen die Anzeige nicht zum Absturz', () => {
+  const p = planen(gerade(620), [station(150, 'ja'), station(155, 'eng'), station(315, 'ja'), station(480, 'ja')]);
+  assert.ok(p.luecke && p.mehrLaden);
+  const stopps = ansicht(p, 'mehr').stopps;
+  assert.ok(stopps.some((s) => !s.alternativen), 'der Fall aus der App: ein Folgestopp ohne Liste');
+  stopps.forEach((s, i) => angebotene(p, 'mehr', i).forEach(([a, q]) => {
+    assert.ok(q.ziel && q.stopps.every((x) => x.ankunftSoc >= 9.9), s.station.name + ' → ' + a.name);
+  }));
+});
+
 test('Zufällig laden und tauschen: Jeder Stopp behält eine Alternative, bei Tesla auch eines anderen Anbieters', () => {
   let z = 11, stopps = 0, neue = 0;
   const wuerfel = () => (z = (z * 16807) % 2147483647) / 2147483647, farben = ['ja', 'rangieren', 'eng', 'nein', null];
