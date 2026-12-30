@@ -26,7 +26,7 @@ function seite(kennung = 'Chrome GespannLaderApp/3.0') {
   };
   const navigation = { get currentEntry() { return { index: stelle }; }, entries: () => eintraege.map(() => ({ sameDocument: true })) };
   const fenster = () => { const k = new Set(); return { classList: { contains: (x) => k.has(x), add: (x) => k.add(x), remove: (x) => k.delete(x) } }; };
-  const el = { '#imodal': fenster(), '#fmodal': fenster(), '#sheethead': {} };
+  const el = { '#dmodal': fenster(), '#imodal': fenster(), '#fmodal': fenster(), '#sheethead': {} };
   const s = { detail: null, nearPick: null, route: null, planer: null };
   const zuEingaben = () => { s.planer = 'form'; }, zuMachen = () => { s.planer = null; };
   const pro = { ebenen: () => (s.planer === 'plan' || s.planer === 'rang' ? [zuEingaben, zuMachen] : s.planer ? [zuMachen] : []) };
@@ -105,6 +105,16 @@ test('Fenster, Suchvorschläge, „Welcher Lader?“ und Autobahn: von oben nach
   a.zurueck();
   assert.equal(a.s.nearPick, null);
   assert.equal(a.zurueck(), false);
+});
+
+test('Rückfrage zur Durchfahrt: Zurück schließt nur das Fenster, die Station bleibt offen', () => {
+  const a = seite();
+  a.tue(() => { a.s.detail = {}; });
+  a.tue(() => a.el['#dmodal'].classList.add('open'));
+  a.zurueck();
+  assert.ok(!a.el['#dmodal'].classList.contains('open') && a.s.detail);
+  a.zurueck();
+  assert.equal(a.s.detail, null);
 });
 
 test('Mit dem Knopf auf der Seite geschlossen: kein leerer Druck auf Zurück', () => {

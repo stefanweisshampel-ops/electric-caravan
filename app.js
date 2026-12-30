@@ -240,6 +240,9 @@
       })));
   }
   const inoffiziell = (s) => !!(s.korr && s.korr.inoffiziell) && statusOf(s) === 'ja';
+  // Durchfahrt, die erst eine Person gemeldet hat und kein Betreiber bestätigt (wie nurEinmalGruen in regeln.js)
+  const einzeln = (s) => statusOf(s) === 'ja' && stimmen(s).ja === 1 && !opTrailer(s);
+  const EINZELN_TXT = L('erst 1 Meldung', 'only 1 report');
   const statusText = (s) => STATUS_TXT[statusOf(s)] + (inoffiziell(s) ? L(' (nicht offiziell)', ' (not official)') : '');
   function statusOf(s) {
     const st = stimmen(s);
@@ -506,12 +509,49 @@
     if (detail === s) renderDetail();
   }
 
-  async function saveRating() {
+  // ---------- Rückfrage bei „Durchfahrt möglich“ ----------
+  // Oft ist Parken neben den Ladeplätzen gemeint, vor allem bei Tesla. Darum fragt das Speichern, wie das Gespann stand, und
+  // die Antwort bestimmt die Bewertung. Der lange Text steht nur hier, überall sonst bleiben die kurzen Namen (STATUS_TXT).
+  // Das Fenster entsteht hier statt in index.html, damit eine noch zwischengespeicherte Startseite dazu passt.
+  // <rueckfrage>
+  /** Fragen, außer die eigene Durchfahrt gilt schon. Liegt sie vor dem Stichtag einer Korrektur, zählte sie erst jetzt wieder. */
+  const mussFragen = (s, status) => status === 'ja' && !(s.mine && s.mine.status === 'ja' && !(korrigiert(s) && s.mine.t < s.korr.ab));
+  // </rueckfrage>
+  const dmodal = document.createElement('div');
+  dmodal.className = 'modal'; dmodal.id = 'dmodal';
+  document.body.append(dmodal);
+  const dmodalZu = () => { dmodal.classList.remove('open'); toast(L('Nicht gespeichert.', 'Not saved.')); };
+  dmodal.addEventListener('click', (e) => { if (e.target === dmodal) dmodalZu(); });
+  dmodal.addEventListener('keydown', (e) => { if (e.key === 'Escape') dmodalZu(); });
+  function frageDurchfahrt(s) {
+    const antwort = (k, de, en) => '<button type="button" data-s="' + k + '">' + dotHtml(k) + '<span>' + L(de, en) + '<small>' + STATUS_TXT[k] + '</small></span></button>';
+    dmodal.innerHTML = '<div class="panel" role="dialog" aria-modal="true" aria-labelledby="dtitel" tabindex="-1">' +
+      '<h3 id="dtitel">' + L('Wie stand dein Gespann beim Laden?', 'How was your car and trailer parked while charging?') + '</h3>' +
+      (/tesla/i.test(s.op || '') ? '<p>' + L('An vielen Superchargern kann man neben den Ladeplätzen parken. Das ist keine Durchfahrt.', 'At many Superchargers you can park alongside the bays. That is not drive-through.') + '</p>' : '') +
+      '<div class="rbtns">' +
+      antwort('ja', 'Ich war mit Gespann dort: vorwärts rein, vorwärts raus, kein anderer Ladeplatz und keine Fahrgasse blockiert',
+        'I was there with a trailer: in forwards, out forwards, no other bay and no driving lane blocked') +
+      antwort('eng', 'Quer, neben den Säulen oder über mehrere Plätze', 'Across, alongside the chargers or over several bays') +
+      antwort('rangieren', 'In der Bucht, aber mit Rangieren oder Rückwärtsfahren', 'In the bay, but with manoeuvring or reversing') +
+      '<button type="button" data-s=""><span>' + L('Weiß ich nicht genau oder war nicht mit Gespann dort', 'Not sure, or I wasn’t there with a trailer') + '<small>' + L('Nicht speichern', 'Don’t save') + '</small></span></button></div></div>';
+    dmodal.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      if (!b.dataset.s || detail !== s) { dmodalZu(); return; }
+      dmodal.classList.remove('open');
+      pending = b.dataset.s;
+      renderDetail();  // zeigt die gewählte Stufe auch dann, wenn sich dadurch nichts ändert; die Notiz bleibt stehen
+      saveRating(true);
+    }));
+    dmodal.classList.add('open');
+    dmodal.firstChild.focus();
+  }
+
+  async function saveRating(beantwortet) {
     const s = detail; if (!s || saving) return;
     const note = ($('#note') ? $('#note').value : '').trim().slice(0, 300);
     if (!pending) { toast(L('Wähle zuerst eine Bewertung.', 'Choose a rating first.')); return; }
     const key = s.key, oldKey = s.mine && s.mine.key !== key ? s.mine.key : null;
     if (s.mine && s.mine.status === pending && s.mine.note === note) { toast(L('Keine Änderung.', 'No change.')); return; }
+    if (!beantwortet && mussFragen(s, pending)) { frageDurchfahrt(s); return; }
     saving = true; renderDetail();
     try {
       if (backend === 'supabase') {
@@ -1052,7 +1092,7 @@
     const st = statusOf(s);
     const sub = [];
     if (!route && s.mw != null && s.mw <= 3) sub.push(fmtKm(s.mw) + L(' zur Autobahn', ' to motorway'));
-    if (st) { const n = korrAktiv(s) ? 0 : nRatings(stimmen(s)); sub.push(statusText(s) + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); }
+    if (st) { const n = korrAktiv(s) ? 0 : nRatings(stimmen(s)); sub.push(statusText(s) + (n > 1 ? ' (' + n + L(' Bewertungen)', ' ratings)') : '')); if (einzeln(s)) sub.push(EINZELN_TXT); }
     else if (opTrailer(s)) sub.push(L('Durchfahrt laut Betreiber', 'Drive-through according to operator'));
     else if (truckPkw(s)) sub.push(L('Lange Stellplätze, wahrscheinlich ohne Abkoppeln – rangieren nötig', 'Long bays, probably no unhitching – manoeuvring needed'));
     if (s.truck) sub.push(s.pkwOk ? L('Lkw-Ladepark, auch für Pkw mit Anhänger', 'Truck charging park, also for cars with trailers') : L('Lkw-Ladepark', 'Truck charging park'));
@@ -1368,7 +1408,8 @@
       (st.rangieren ? '<span class="rangieren">' + st.rangieren + L('× ohne Abkoppeln, rangieren', '× no unhitching, manoeuvring') + '</span>' : '') +
       (st.eng ? '<span class="eng">' + st.eng + L('× nur wenn wenig los', '× only when quiet') + '</span>' : '') +
       (st.nein ? '<span class="nein">' + st.nein + L('× abkoppeln', '× unhitch') + '</span>' : '') +
-      (st.ungeeignet ? '<span class="ungeeignet">' + st.ungeeignet + L('× ungeeignet', '× unsuitable') + '</span>' : '') + '</div>';
+      (st.ungeeignet ? '<span class="ungeeignet">' + st.ungeeignet + L('× ungeeignet', '× unsuitable') + '</span>' : '') +
+      (einzeln(s) ? '<span class="einzeln">' + EINZELN_TXT + '</span>' : '') + '</div>';
     const notes = backend === 'demo'
       ? (s.mine && s.mine.note ? [{ status: s.mine.status, note: s.mine.note, updated_at: s.mine.t, is_mine: true }] : [])
       : (notesCache.get(s.key) || []).filter((r) => r.note);
@@ -1489,7 +1530,7 @@
       });
     });
     const on = (id, fn) => { const el = $('#' + id); if (el) el.addEventListener('click', fn); };
-    on('save', saveRating);
+    on('save', () => saveRating());
     on('del', deleteRating);
     bindLogin('l');
     on('rep', () => { $('#repbox').style.display = 'block'; });
@@ -1668,7 +1709,7 @@
   let stelle = 0, rueckwaerts = false, selbst = false;
   /** Was offen ist, von oben nach unten: je Ebene, wie sie geschlossen wird, genauso wie mit dem Knopf auf der Seite */
   function ebenen() {
-    const offen = [], fenster = [$('#imodal'), $('#fmodal')].find((m) => m.classList.contains('open'));
+    const offen = [], fenster = [$('#dmodal'), $('#imodal'), $('#fmodal')].find((m) => m.classList.contains('open'));
     if (fenster) offen.push(() => fenster.classList.remove('open'));
     if (sugg.style.display === 'block') offen.push(() => { sugg.style.display = 'none'; q.blur(); });
     if (detail) offen.push(closeDetail);
@@ -1706,7 +1747,7 @@
     // Jede Ansicht zeigt sich an der Kopfzeile der Liste, an einem Fenster oder an den Suchvorschlägen
     const beobachter = new MutationObserver(verlaufAbgleichen);
     beobachter.observe($('#sheethead'), { childList: true });
-    [$('#imodal'), $('#fmodal'), sugg].forEach((el) => beobachter.observe(el, { attributes: true }));
+    [$('#dmodal'), $('#imodal'), $('#fmodal'), sugg].forEach((el) => beobachter.observe(el, { attributes: true }));
   }
   // </zurueck>
 
@@ -1732,7 +1773,7 @@
       bewertung: (key) => {
         const s = siteByKey.get(key);
         return s && lastStats ? { status: effStatus(s) || 'unbewertet', quelle: korrAktiv(s) ? 'geprueft' : statusOf(s) ? 'nutzer' : opTrailer(s) ? 'betreiber' : truckPkw(s) ? 'abgeleitet' : null,
-          einzeln: statusOf(s) === 'ja' && stimmen(s).ja === 1 && !opTrailer(s), inoffiziell: inoffiziell(s) } : null;
+          einzeln: einzeln(s), inoffiziell: inoffiziell(s) } : null;
       },
       bewertungenNeu: loadStats,
       geladen: (key) => COUNTRIES.length > 0 && !LAZY.some((c) => c.code === key.slice(0, 2) && lazyState[c.code] !== 'da'),
