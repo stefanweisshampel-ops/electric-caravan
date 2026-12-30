@@ -40,7 +40,7 @@ FEATURES
 • In English and German
 
 PRIVACY
-No tracking, no ads, no analytics tools. The app uses your location only when you ask for it or start drive mode; it is not stored. To rate chargers, you sign in with your email address and a code, no password needed. The source code is open on GitHub.
+No tracking, no ads, no analytics tools. The app uses your location only when you ask for it, when you open the app with the widget on your home screen, or in drive mode. For the widget, only your last location is kept on your phone, rounded to about 100 m. To rate chargers, you sign in with your email address and a code, no password needed. The source code is open on GitHub.
 
 Free, no ads, made by people who tow for people who tow.
 ```
