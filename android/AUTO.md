@@ -13,9 +13,10 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 
 ## Bauschalter `AUTO`
 - Alles für das Auto liegt in `app/src/auto/` (Code, Manifest, Texte). Der Schalter steht in `app/build.gradle`.
-- Debug: immer an. Release: nur mit der Umgebungsvariable `AUTO=true`, Standard aus.
+- Debug: immer an. Release: nur mit der Umgebungsvariable `AUTO=true`, Standard aus. `AUTO` geht nur zusammen mit `PRO=true`, sonst bricht der Bau ab.
 - Bei „aus“ fehlen Code, Manifest-Einträge, Texte und die Bibliothek `androidx.car.app` ganz im Paket.
-  Darum darf Code außerhalb von `src/auto` nichts aus `src/auto` oder `androidx.car.app` benutzen, sonst baut Release nicht mehr.
+  Ausnahme sind Abruf und Speichern der Liste in `MainActivity` und `WidgetStore`: Sie hängen an `BuildConfig.AUTO`, R8 entfernt sie bei „aus“.
+  Code außerhalb von `src/auto` darf nichts aus `src/auto` oder `androidx.car.app` benutzen, sonst baut Release nicht mehr.
 - Der GitHub-Workflow setzt `AUTO` nicht. **Bis Schritt 4 dort nichts mit Auto bauen:** Jeder Handstart legt ein
   GitHub-Release an, mit Versionshinweisen geht die AAB außerdem in den Alpha-Test.
 
@@ -30,11 +31,24 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
   [Qualitätsregeln](https://developer.android.com/docs/quality-guidelines/car-app-quality),
   [Veröffentlichen](https://developer.android.com/training/cars/distribute)
 
+## Lader-Liste und Sortierung (Schritt 1)
+- Quelle ist `glNearby` der Website, wie beim Fahrt-Modus: grüne Lader, türkise nur mit „Ich rangiere sicher“, nie Österreich.
+  Die Telefon-App holt die Liste beim Laden der Karte, höchstens einmal am Tag und ohne Standort (`askWebForAuto` in `MainActivity`).
+- Gespeichert wird nur eine vollständige Liste. Die Prüfung läuft über `GL_PRO` der Website: Fehlen Bewertungen oder ein Land,
+  bleibt die alte Datei, der nächste Versuch folgt beim nächsten Laden der Karte.
+- Datei `no_backup/auto-lader.json`: `v` = Fassung (`WidgetStore.AUTO_VERSION`), `t` = wann die Seite geladen wurde, `list` wie in `fahrt.json`.
+- `AutoList` prüft beim Lesen noch einmal. Kaputt, andere Fassung, älter als 7 Tage oder Datum in der Zukunft = keine Daten.
+- `Track` bestimmt Position und Fahrtrichtung, `AutoSort` sortiert: zuerst in Fahrtrichtung (75° links und rechts), dann der Rest,
+  jeweils nach Luftlinie. Nie „erreichbar“ schreiben, die App kennt weder Akkustand noch Fahrstrecke.
+- Tests: `app/src/testDebug/` (nur dort sind die Klassen aus `src/auto` immer dabei), Aufruf `gradlew testDebugUnitTest`.
+- Für Schritt 2: Bleibt die App tagelang offen, ohne die Karte neu zu laden, altert die Liste. Der Hinweis im Auto muss dann
+  „App am Handy schließen und neu öffnen“ heißen. Ein Wechsel bei „Ich rangiere sicher“ wirkt erst beim nächsten Tagesabruf.
+
 ## Schritte
 | Schritt | Inhalt | Stand |
 |---|---|---|
 | 0 | Regeln und Gerüst, leerer Bildschirm | gebaut, in der Desktop Head Unit geprüft (31.12.2026), im Auto noch nicht |
-| 1 | Daten und Sortierlogik, mit Tests, ohne Oberfläche | offen |
+| 1 | Daten und Sortierlogik, mit Tests, ohne Oberfläche | gebaut, Tests und Pixel 9 geprüft (31.12.2026) |
 | 2 | Liste „In der Nähe“ | offen |
 | 3 | Stationsseite, Notiz, Navigieren | offen |
 | 4 | Workflow für den internen Test, Fahrt im MG | offen |

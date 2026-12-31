@@ -99,6 +99,10 @@ class MainActivity : ComponentActivity() {
     private var pageReady = false
     /** true, wenn für dieses „Aktualisieren“ die Kartenseite schon neu geladen wurde (nur ein Versuch). */
     private var widgetPageLoaded = false
+    /** Android Auto: Diese geladene Seite wurde schon nach der Liste gefragt / die Antwort steht noch aus. */
+    private var autoAsked = false
+    private var autoWaiting = false
+    private var autoPageTime = 0L
     private val handler = Handler(Looper.getMainLooper())
     /** Schon zum Startbildschirm zurückgeschickt (siehe goHome)? */
     private var sentHome = false
@@ -203,6 +207,7 @@ class MainActivity : ComponentActivity() {
                 // Seite lädt neu, bevor sie geantwortet hat: Die Antwort kommt nicht mehr, also danach noch einmal fragen.
                 widgetAsked?.let { if (widgetLocation == null) widgetLocation = it }
                 widgetAsked = null
+                if (BuildConfig.AUTO) { autoAsked = false; autoWaiting = false; autoPageTime = System.currentTimeMillis() }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -212,7 +217,7 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 offline.visibility = if (mainFrameFailed) View.VISIBLE else View.GONE
                 pageReady = !mainFrameFailed && url != null && isOwn(url.toUri())
-                if (pageReady) { syncWidgetLanguage(); askWebForWidget() }
+                if (pageReady) { syncWidgetLanguage(); askWebForWidget(); if (BuildConfig.AUTO) askWebForAuto() }
                 else if (mainFrameFailed) finishWidgetRefresh(false)
             }
 
@@ -265,7 +270,9 @@ class MainActivity : ComponentActivity() {
                 WebViewCompat.addWebMessageListener(web, "GLNative", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
                     if (!isMainFrame) return@addWebMessageListener
                     val data = message.data
-                    when (try { JSONObject(data ?: "").optString("type") } catch (e: Exception) { "" }) {
+                    val type = try { JSONObject(data ?: "").optString("type") } catch (e: Exception) { "" }
+                    if (BuildConfig.AUTO && type == "auto") { onAutoAnswer(data); return@addWebMessageListener }
+                    when (type) {
                         "clip" -> reply.postMessage(JSONObject().put("type", "clip").put("text", codeFromClipboard()).toString())
                         "nearby" -> onWidgetAnswer(data)
                         else -> shareFromWeb(data)
@@ -619,6 +626,32 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try { NearbyWidget.refreshAll(applicationContext) } catch (e: Exception) { /* Widget zeichnet sich beim nächsten Mal */ }
             if (widgetRefresh) finishWidgetRefresh(true)
+        }
+    }
+
+    // ---------- Android Auto (nur mit dem Bauschalter AUTO): Lader-Liste holen, siehe AUTO.md ----------
+
+    /** Einmal am Tag alle Lader holen, die auch der Fahrt-Modus bekommt. Ohne Standort: Die Website bekommt nur die Mitte Deutschlands. */
+    private fun askWebForAuto() {
+        if (autoAsked || webDestroyed || !WidgetStore.autoListDue(this)) return
+        autoAsked = true
+        autoWaiting = true
+        // Nur vollständig: Fehlen die Bewertungen oder ein Land (schlechtes Netz), kommt null. GL_PRO gibt es nur mit dem Bauschalter PRO.
+        val js = "(async function(){var P=window.GL_PRO,A='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');if(!window.glNearby||!P||!window.GLNative)return;" +
+            "var r=await glNearby(51,10,${WidgetStore.MAX_STATIONS},true);" +
+            "var ok=r.list.length>0&&!!P.bewertung(r.list[0].k)&&A.every(function(a){return A.every(function(b){return P.geladen(a+b);});});" +
+            "GLNative.postMessage(JSON.stringify({type:'auto',r:ok?r:null}));})()"
+        web.evaluateJavascript(js, null)   // keine Antwort (Unterseite, kein Netz): beim nächsten Laden der Karte wieder
+    }
+
+    private fun onAutoAnswer(json: String?) {
+        if (!autoWaiting) return   // nur Antworten auf eine eigene Frage annehmen
+        autoWaiting = false
+        val app = applicationContext
+        val time = autoPageTime
+        lifecycleScope.launch(Dispatchers.IO) {
+            val ok = try { WidgetStore.saveForAuto(app, JSONObject(json ?: "").getJSONObject("r"), time) } catch (e: Exception) { false }
+            if (BuildConfig.DEBUG) android.util.Log.d("GLAuto", if (ok) "Liste gespeichert" else "Liste nicht übernommen")
         }
     }
 
