@@ -37,7 +37,7 @@ class AutoRowsTest {
 
     @Test fun longNamesAreCut() {
         val name = row(title = "x".repeat(200)).name
-        assertEquals(60, name.length)
+        assertEquals(45, name.length)
         assertTrue(name.endsWith("…"))
     }
 

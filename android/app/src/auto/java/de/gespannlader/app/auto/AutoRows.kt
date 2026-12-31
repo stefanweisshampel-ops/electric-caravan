@@ -10,7 +10,7 @@ object AutoRows {
         val kw: (Int) -> String, val price: (Double) -> String, val noPrice: String,
     )
 
-    private const val MAX_NAME = 60
+    private const val MAX_NAME = 45
     private val LEGAL = Regex("""\s+(GmbH|AG|SE|KG|B\.?V\.?|S\.?A\.?S?\.?|A/S|ApS)(\s*(&|und)\s*Co\.?\s*KG)?\s*$""")
 
     fun build(hits: List<AutoSort.Hit>, l: Labels): List<AutoRow> = hits.map { h ->

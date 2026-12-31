@@ -54,7 +54,8 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 - **Keine eigene Karte:** `PlaceListMapTemplate` wurde ausprobiert. Android Auto zoomt damit auf Displays mit 160 dpi so nah heran, dass die Lader
   außerhalb liegen, und die Karte bleibt nach einem App-Wechsel stehen. Von der App aus nicht zu beheben.
 - Der nächste Lader überhaupt ist immer dabei, notfalls auf dem letzten Platz, auch wenn er hinter dem Auto liegt.
-- Bewertung als Wort und Zeichen: Pfeil geradeaus = „Durchfahrt“, Bogen = „Rangieren“. Farbe kommt nur dazu.
+- Bewertung als Wort und Zeichen: Haken = „Durchfahrt“, Bogen = „Rangieren“. Farbe kommt nur dazu.
+  Kein Pfeil nach oben: Der sähe im Auto wie eine Fahranweisung aus.
 - Gerechnete Fahrt für Tests (nur Debug): siehe `AutoTest.kt`. Protokoll ohne Positionen: `adb logcat -s GLAuto`.
 
 ## Schritte
