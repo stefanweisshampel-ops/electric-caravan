@@ -1,22 +1,48 @@
 # Google Play – offene Punkte
 
-Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alpha“ und seit 17.12.2026 bei Google in Prüfung.
+Stand: 31.12.2026. Im geschlossenen Test „Alpha“ ist 2.5.5 (62) live. 3.0.1 „Deichsel“ (78) wartet auf das Einreichen.
 
-## Jetzt: Prüfung abwarten
+## Jetzt: 3.0.1 einreichen (blockiert)
 
-- [ ] Ergebnis der Prüfung abwarten (laut Google meist bis zu 7 Tage, Nachricht per E-Mail und in der Play Console).
-- [ ] Falls abgelehnt: Grund lesen, beheben, erneut einreichen.
-- [ ] Falls Google den Videolink nicht akzeptiert (Erklärung „Berechtigungen für Dienste im Vordergrund“, derzeit ein Google-Fotos-Link): Video bei YouTube als „Nicht gelistet“ hochladen und den Link austauschen.
+- [ ] Einreichen scheitert mit HTTP 400 „Precondition check failed“, Ursache unbekannt. Antwort von Google auf das Support-Ticket abwarten
+      (bis etwa 07.01.2027). Kein zweites Ticket, nicht wiederholt klicken. Alle Versuche: `play-submit-log.md` (nur lokal).
+- [ ] Danach zusammen einreichen: 3.0.1 (78), Datensicherheit (genauer Standort ergänzt), englischer Store-Eintrag. Alle drei sind gespeichert.
+- [ ] Nach der Freigabe selbst auf „Veröffentlichen“ klicken (verwaltete Veröffentlichung ist an).
+- [ ] PR #48 (Versionsliste, „Was ist neu?“, nächste Version 3.0.2) erst mergen, wenn Tester 3.0.1 bei Google Play bekommen.
 
-## Nach der Freigabe: Testphase
+## Testphase
 
-- [ ] Mindestens 12 Tester finden. Ablauf für Tester:
+- [x] 2.4 freigegeben (18.12.2026), Erklärung „Dienste im Vordergrund“ mit Video angenommen.
+- [x] Mindestens 12 Tester gefunden (27.12.2026: 12 Tester seit 7 Tagen, 14 angemeldet). Ablauf für neue Tester:
   1. Der Gruppe beitreten: https://groups.google.com/g/gespann-lader-tester
   2. Test beitreten: https://play.google.com/apps/testing/de.gespannlader.app
   3. App aus Google Play installieren und 14 Tage installiert lassen.
-- [ ] Selbst prüfen, ob der Opt-in-Link funktioniert und die App aus Google Play installiert werden kann.
+- [x] Opt-in-Link und Installation aus Google Play selbst geprüft.
 - [ ] Feedback der Tester sammeln (geht an info@gespann-lader.de).
-- [ ] Nach 14 Tagen mit mindestens 12 Testern: Zugang zur Produktion beantragen (Play Console → Dashboard). Google fragt dabei nach dem Test, z. B. wie Tester gefunden wurden und was geändert wurde.
+- [ ] **Ab 04.01.2027:** Zugang zur Produktion beantragen (Play Console → Dashboard), vorher prüfen, ob 14 Tage mit mindestens 12 Testern
+      erreicht sind. Google fragt nach dem Test, z. B. wie Tester gefunden wurden und was geändert wurde.
+
+## Routenplanung (Pro)
+
+Am 30.12.2026 auf dem Pixel 9 mit der Test-App geprüft:
+
+- [x] Benachrichtigung Stopp für Stopp mit Waze: weiter, „Nochmal“, Ziel, „Beenden“, auch wenn Android die App beendet hat.
+- [x] Seite ohne Netz: zeigt den zuletzt geänderten Plan, „Navigieren“ öffnet die App-Auswahl. Geprüft über eine Unterseite, weil die Test-App
+      die Startseite selbst mitbringt.
+- [x] 90/100 % und „Übernehmen“: Hamburg–München, alle 36 Varianten nachgerechnet, in Ordnung.
+
+Gefunden:
+
+- [x] „An mehreren Stopps mehr laden“ stürzte ab, wenn ein Folgestopp keine Alternativen hatte (Oulu–Tromsø, 45 kWh). Behoben in `pro.js`
+      am 31.12.2026, mit Test. Kommt mit dem Mergen auf die Website, kein App-Update nötig.
+- [ ] Dieselbe Alternative steht doppelt da, wenn das Register eine Station zweimal führt (OKQ8 Övertorneå, Schweden).
+- [ ] „Navigieren mit“ zeigt auch Apps, die nicht navigieren (Threema, Bolt, Öffi), weil sie `geo:`-Links annehmen. Entscheiden, ob ausblenden.
+- [ ] Die Seite ohne Netz gibt es nur auf Deutsch (`sw.js`).
+
+Danach:
+
+- [ ] Vor dem Verkauf: Lizenzen klären (Routen CC BY-SA 4.0, Stationsdaten), Google Play Billing, „Kostenlos“ in beiden Store-Einträgen ändern.
+      Siehe `docs/gespann-lader-pro.md`.
 
 ## Produktion
 
@@ -25,7 +51,7 @@ Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alp
 - [ ] Website anpassen, sobald die App im Play Store ist:
   - `app/index.html`: Der Satz „Die App ist nicht im Play Store …“ stimmt dann nicht mehr. Play-Store-Link ergänzen; APK-Download und Obtainium als Alternative behalten.
   - Startseite / „Was ist neu?“ (`neu/index.html`): Hinweis auf den Play Store.
-- [ ] Englischen Store-Eintrag (en-US) ergänzen, da die App in ganz Europa angeboten wird.
+- [x] Englischer Store-Eintrag (en-US, „Gespann-Lader: EV Towing“) am 30.12.2026 gespeichert, Texte in `android/play/store-eintrag-en-US.md`.
 
 ## Prüfkonto (Anmeldung für Prüfer)
 
@@ -35,11 +61,12 @@ Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alp
 
 ## Store-Eintrag verbessern (optional)
 
-- [ ] Echte Handy-Screenshots statt der Website-Screenshots (derzeit 3 Stück mit 742 × 1320 px). Damit Google die App bewerben kann, braucht es mindestens 4 Screenshots mit mindestens 1080 px auf jeder Seite; erlaubt sind bis zu 8. Am besten auch einer vom Widget und vom Fahrt-Modus.
+- [ ] Echte Handy-Screenshots statt der Website-Screenshots (derzeit 3 Stück mit 742 × 1320 px). Damit Google die App bewerben kann, braucht es mindestens 4 Screenshots mit mindestens 1080 px auf jeder Seite; erlaubt sind bis zu 8. Am besten auch einer vom Widget und vom Fahrt-Modus. Dazu englische
+      Screenshots, der Eintrag en-US zeigt bisher die deutschen.
 
 ## Datenschutz und Erklärungen aktuell halten
 
-- [ ] Datenschutzerklärung prüfen: Dort steht, der Suchpunkt für E-Control (Österreich) werde auf etwa 1 km gerundet. `app.js` schickt aber 4 Nachkommastellen (etwa 11 m). Text oder Code angleichen.
+- [x] Suchpunkt für E-Control (Österreich): `app.js` rundet jetzt auf 2 Nachkommastellen (etwa 1 km), wie in der Datenschutzerklärung.
 - [ ] Bei jeder Änderung an Datenerhebung, Berechtigungen oder Fahrt-Modus die Erklärungen in der Play Console anpassen:
   - Datensicherheit (Standort, E-Mail, Nutzer-ID, Bewertungen)
   - Berechtigungen für Dienste im Vordergrund (Fahrt-Modus, Video zeigt den aktuellen Ablauf)
@@ -62,7 +89,7 @@ Stand: 18.12.2026. Version 2.4 (versionCode 28) ist im geschlossenen Test „Alp
 
 ## Neue Funktionen
 
-- [ ] Ansicht für Android Auto entwickeln. Die FAQ (`tools/faq.html`, Frage 24) kündigt sie als „in Arbeit“ an; im Code gibt es dazu noch nichts. Welche Lader sie zeigt, regelt `android/CLAUDE.md` (Bewertungsstufen und „bevorzugte“ Lader).
+- [ ] Ansicht für Android Auto entwickeln (nächster großer Schritt von Pro). Die FAQ (`tools/faq.html`, Frage 24) kündigt sie als „in Arbeit“ an; im Code gibt es dazu noch nichts. Welche Lader sie zeigt, regelt `android/CLAUDE.md` (Bewertungsstufen und „bevorzugte“ Lader).
 
 ## Technik (optional)
 
