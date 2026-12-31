@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auto_title">Gespann-Lader</string>
-    <string name="auto_near">Stand %1$s</string>
-    <string name="auto_near_austria">Stand %1$s ohne AT</string>
+    <string name="auto_near">In der Nähe · Stand %1$s</string>
+    <string name="auto_near_austria">Stand %1$s · Österreich nur am Handy</string>
     <string name="auto_green">Durchfahrt</string>
     <string name="auto_turquoise">Rangieren</string>
     <string name="auto_aside">Andere Richtung</string>
@@ -10,5 +10,5 @@
     <string name="auto_no_list">Keine aktuellen Lader gespeichert. Bitte die App am Handy schließen und neu öffnen.</string>
     <string name="auto_no_permission">Der Standort ist nicht erlaubt. Bitte in der App am Handy erlauben.</string>
     <string name="auto_gps_off">Der Standort ist ausgeschaltet. Bitte am Handy einschalten.</string>
-    <string name="auto_no_fix">Noch kein Standort. Die Liste erscheint, sobald er da ist.</string>
+    <string name="auto_no_fix">Gerade kein Standort. Die Liste erscheint, sobald er da ist.</string>
 </resources>

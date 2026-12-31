@@ -18,18 +18,16 @@ import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
-import androidx.car.app.model.CarLocation
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Distance
 import androidx.car.app.model.DistanceSpan
 import androidx.car.app.model.ItemList
+import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
-import androidx.car.app.model.Metadata
-import androidx.car.app.model.Place
-import androidx.car.app.model.PlaceListMapTemplate
-import androidx.car.app.model.PlaceMarker
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
@@ -48,11 +46,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Liste „In der Nähe“ neben der Karte. Sofort beim Öffnen, danach jede Minute und auf Knopfdruck neu gerechnet, ohne Internet.
+ * Liste „In der Nähe“. Sofort beim Öffnen, danach jede Minute und auf Knopfdruck neu gerechnet, ohne Internet.
  * Geortet wird nur, solange diese Ansicht im Auto offen ist. Die Positionen stehen nur im Arbeitsspeicher.
  *
+ * Ohne eigene Karte: Die Karte von Android Auto (PlaceListMapTemplate) zoomt auf vielen Displays zu nah heran und bleibt nach einem
+ * App-Wechsel stehen (geprüft 2026-12-31). Google Maps läuft auf breiten Displays daneben weiter.
+ *
  * Achtung, Grenze von Android Auto: Ändern sich Kopfzeile, Zeilenzahl oder ein Zeilentitel, zählt das als neuer Bildschirm, und nach
- * fünf davon schließt Android Auto die App. Darum steht im Titel nur die Entfernung (als DistanceSpan, das zählt nicht als Änderung); alles andere steht in den Zeilen darunter.
+ * fünf davon schließt Android Auto die App. Darum steht im Titel nur die
+ * Entfernung (als DistanceSpan, das zählt nicht als Änderung); alles andere steht in den Zeilen darunter.
  */
 class NearbyScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
 
@@ -71,6 +73,8 @@ class NearbyScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     private var listening = false
     private var clock: Job? = null
     private var openedAt = 0L
+    /** Hier wurde die Liste zuletzt gerechnet. */
+    private var listAt: DriveRules.Fix? = null
 
     private val listener = LocationListenerCompat { onLocation(it) }
 
@@ -126,31 +130,35 @@ class NearbyScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     )
 
     private fun onFix(fix: DriveRules.Fix) {
-        val first = track.estimate == null
         track.onFix(fix)
         log("Standort ±${fix.accuracy.toInt()} m")
-        if (first && track.estimate != null) lifecycleScope.launch { update() }
+        // Erste Position, oder das Auto ist plötzlich woanders (Autozug, Ansicht lange zu): nicht erst zur nächsten Minute rechnen.
+        val here = track.estimate ?: return
+        if (listAt?.let { DriveRules.meters(it, here) > JUMP_M } != false) { listAt = here; lifecycleScope.launch { update() } }
     }
 
-    /** Liste neu rechnen und anzeigen. Ohne neue Position bleibt die letzte Liste stehen. */
+    /** Liste neu rechnen und anzeigen. Fällt der Standort länger aus, kommt ein Hinweis statt alter Entfernungen. */
     private suspend fun update() {
         val now = SystemClock.elapsedRealtime()
+        listAt = track.estimate
         val here = track.estimate
         val heading = track.heading(now)
         // Manche Autos melden im Stand sehr hohe Grenzen. Mit Hunderten Zeilen hängt sich die Ansicht auf, darum nie mehr als 6.
-        val max = minOf(MAX_ROWS, carContext.getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST))
+        val max = minOf(MAX_ROWS, carContext.getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST))
         val labels = labels()
         val (list, found) = withContext(Dispatchers.Default) {
             val list = AutoList.parse(try { WidgetStore.autoFile(carContext).readText() } catch (e: Exception) { null }, System.currentTimeMillis())
             list to here?.let { h -> list?.let { AutoRows.build(AutoSort.nearest(it.stations, h.lat, h.lon, heading, max), labels) } }
         }
+        val off = locationManager()?.let { LocationManagerCompat.isLocationEnabled(it) } != true
+        val age = if (here == null) Long.MAX_VALUE else now - here.time
         problem = when {
             list == null -> Problem.NO_LIST
-            found != null -> null
-            !hasPermission() -> Problem.NO_PERMISSION
-            locationManager()?.let { LocationManagerCompat.isLocationEnabled(it) } != true -> Problem.GPS_OFF
-            now - openedAt >= FIRST_FIX_MS - 500 -> Problem.NO_FIX
-            else -> null   // noch kurz warten
+            !hasPermission() && age > OFF_MS -> Problem.NO_PERMISSION
+            off && age > OFF_MS -> Problem.GPS_OFF
+            found == null && now - openedAt < FIRST_FIX_MS - 500 -> null   // noch kurz warten
+            age > LOST_MS -> Problem.NO_FIX
+            else -> null
         }
         if (list == null) rows = null else if (found != null) { rows = found; listTime = list.time }
         if (here != null) austria = austria || (here.lat in 46.37..49.03 && here.lon in 9.53..17.17)   // AT_BOX aus app.js
@@ -160,7 +168,7 @@ class NearbyScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
 
     override fun onGetTemplate(): Template {
         val text = WidgetStore.localized(carContext)   // Sprache wie in der App und im Widget
-        return problem?.let { message(text, it) } ?: places(text)
+        return problem?.let { message(text, it) } ?: list(text)
     }
 
     private fun refresh() { lifecycleScope.launch { if (!listening) listen(); update() } }
@@ -173,37 +181,31 @@ class NearbyScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         .addAction(Action.Builder().setTitle(text.getString(R.string.auto_refresh)).setOnClickListener { refresh() }.build())
         .build()
 
-    private fun places(text: Context): Template {
-        val rows = rows
-        val title = if (rows == null) text.getString(R.string.auto_title) else {
-            val day = DateUtils.formatDateTime(text, listTime, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_NO_YEAR)
-            text.getString(if (austria) R.string.auto_near_austria else R.string.auto_near, day)
-        }
-        val template = PlaceListMapTemplate.Builder().setTitle(title).setHeaderAction(Action.APP_ICON)
-        // Die Library fragt dafür den Anbieter „fused“ ab, den es erst ab Android 12 sicher gibt.
-        if (hasPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && locationManager()?.allProviders?.contains("fused") == true) template.setCurrentLocationEnabled(true)
-        if (rows == null) return template.setLoading(true).build()
+    @Suppress("DEPRECATION")
+    private fun list(text: Context): Template {
+        val rows = rows ?: return ListTemplate.Builder().setTitle(text.getString(R.string.auto_title)).setHeaderAction(Action.APP_ICON).setLoading(true).build()
+        val day = DateUtils.formatDateTime(text, listTime, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NUMERIC_DATE or DateUtils.FORMAT_NO_YEAR)
         val items = ItemList.Builder()
         rows.forEach { items.addItem(row(it)) }
-        template.setItemList(items.build())
-        // Das Auto bleibt so immer mit im Kartenausschnitt, nicht nur die Lader.
-        track.estimate?.let { template.setAnchor(Place.Builder(CarLocation.create(it.lat, it.lon)).setMarker(PlaceMarker.Builder().build()).build()) }
-        // Aktualisieren-Knopf: ab Car API 5 von Android Auto selbst, sonst ein eigener
-        if (carContext.carAppApiLevel >= 5) template.setOnContentRefreshListener { refresh() }
-        else template.setActionStrip(ActionStrip.Builder().addAction(Action.Builder().setTitle(text.getString(R.string.auto_refresh)).setOnClickListener { refresh() }.build()).build())
-        return template.build()
+        val refresh = Action.Builder().setIcon(icon(R.drawable.auto_refresh, CarColor.DEFAULT)).setOnClickListener { refresh() }.build()
+        return ListTemplate.Builder()
+            .setTitle(text.getString(if (austria) R.string.auto_near_austria else R.string.auto_near, day))
+            .setHeaderAction(Action.APP_ICON)
+            .setActionStrip(ActionStrip.Builder().addAction(refresh).build())
+            .setSingleList(items.build())
+            .build()
     }
 
     private fun row(r: AutoRow): Row {
         // Das Leerzeichen ersetzt Android Auto durch die Entfernung (km oder Meilen kommen von dort). Der Titeltext selbst bleibt so immer gleich.
         val title = SpannableString(" ")
-        val distance = if (r.km < 10) Distance.create(r.km, Distance.UNIT_KILOMETERS_P1) else Distance.create(r.km, Distance.UNIT_KILOMETERS)
+        val distance = if (r.km < 9.95) Distance.create(r.km, Distance.UNIT_KILOMETERS_P1) else Distance.create(Math.round(r.km).toDouble(), Distance.UNIT_KILOMETERS)
         title.setSpan(DistanceSpan.create(distance), 0, 1, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        val color = if (r.station.rang) TURQUOISE else GREEN
-        val marker = PlaceMarker.Builder().setLabel(r.number).setColor(color).build()
-        val place = Place.Builder(CarLocation.create(r.station.lat, r.station.lon)).setMarker(marker).build()
-        return Row.Builder().setTitle(title).addText(r.name).addText(r.details).setMetadata(Metadata.Builder().setPlace(place).build()).build()
+        val sign = if (r.station.rang) icon(R.drawable.auto_rangieren, TURQUOISE) else icon(R.drawable.auto_durchfahrt, GREEN)
+        return Row.Builder().setTitle(title).addText(r.name).addText(r.details).setImage(sign, Row.IMAGE_TYPE_ICON).build()
     }
+
+    private fun icon(id: Int, color: CarColor) = CarIcon.Builder(IconCompat.createWithResource(carContext, id)).setTint(color).build()
 
     private fun labels(): AutoRows.Labels {
         val text = WidgetStore.localized(carContext)
@@ -219,6 +221,10 @@ class NearbyScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     companion object {
         const val UPDATE_MS = 60_000L
         private const val MAX_ROWS = 6
+        private const val JUMP_M = 5_000.0
+        private const val OFF_MS = 2 * 60_000L
+        /** Lang genug für Tunnel und für „ungefährer Standort“, der nur etwa alle 10 Minuten kommt. */
+        private const val LOST_MS = 15 * 60_000L
         private const val FIX_MS = 5_000L
         private const val FIRST_FIX_MS = 10_000L
         private const val LAST_KNOWN_MS = 2 * 60_000L

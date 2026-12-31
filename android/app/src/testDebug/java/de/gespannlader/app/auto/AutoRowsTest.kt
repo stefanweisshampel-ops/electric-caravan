@@ -31,6 +31,7 @@ class AutoRowsTest {
     @Test fun nameWithoutLegalForm() {
         assertEquals("Fastned Deutschland · Rheinberg", row(title = "Fastned Deutschland GmbH & Co. KG", op = "", city = "Rheinberg").name)
         assertEquals("Tesla Germany · Pfungstadt", row(title = "Tesla Germany GmbH", op = "", city = "Pfungstadt").name)
+        assertEquals("EnBW mobility+ · Braunschweig", row(title = "EnBW mobility+ AG und Co.KG", op = "", city = "Braunschweig").name)
         assertEquals("Agip Sesto", row(title = "Agip Sesto", op = "", city = "").name)
     }
 
@@ -40,9 +41,9 @@ class AutoRowsTest {
         assertTrue(name.endsWith("…"))
     }
 
-    @Test fun numbersCountUp() {
+    @Test fun oneRowPerStation() {
         val s = AutoStation("k", "a", "", "", 0, null, 50.0, 10.0, false)
-        assertEquals(listOf("1", "2", "3"), AutoRows.build(List(3) { AutoSort.Hit(s, 1.0, null) }, labels).map { it.number })
+        assertEquals(listOf(1.0, 2.0, 3.0), AutoRows.build(List(3) { AutoSort.Hit(s, it + 1.0, null) }, labels).map { it.km })
         assertEquals(emptyList<AutoRow>(), AutoRows.build(emptyList(), labels))
     }
 }

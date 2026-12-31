@@ -1,7 +1,7 @@
 package de.gespannlader.app.auto
 
-/** Eine Zeile der Liste. [number] steht links und auf dem Kartenpunkt. */
-data class AutoRow(val number: String, val km: Double, val name: String, val details: String, val station: AutoStation)
+/** Eine Zeile der Liste. */
+data class AutoRow(val km: Double, val name: String, val details: String, val station: AutoStation)
 
 /** Texte der Liste, ohne Android-Teile (getestet in AutoRowsTest). */
 object AutoRows {
@@ -11,10 +11,10 @@ object AutoRows {
     )
 
     private const val MAX_NAME = 60
-    private val LEGAL = Regex("""\s+(GmbH|AG|SE|KG|B\.?V\.?|S\.?A\.?S?\.?|A/S|ApS)(\s*&\s*Co\.?\s*KG)?\s*$""")
+    private val LEGAL = Regex("""\s+(GmbH|AG|SE|KG|B\.?V\.?|S\.?A\.?S?\.?|A/S|ApS)(\s*(&|und)\s*Co\.?\s*KG)?\s*$""")
 
-    fun build(hits: List<AutoSort.Hit>, l: Labels): List<AutoRow> = hits.mapIndexed { i, h ->
-        AutoRow((i + 1).toString(), h.km, name(h.station), details(h, l), h.station)
+    fun build(hits: List<AutoSort.Hit>, l: Labels): List<AutoRow> = hits.map { h ->
+        AutoRow(h.km, name(h.station), details(h, l), h.station)
     }
 
     /** Betreiber, Name und Ort, ohne Wiederholungen: „EnBW · Gera“, „Fastned · Ladepark Hermsdorfer Kreuz“. */

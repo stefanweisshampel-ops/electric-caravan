@@ -24,7 +24,7 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 - `androidx.car.app` 1.8.0 (Apache 2.0, braucht Android 6). Die Bibliothek bringt ihre R8-Regeln selbst mit.
 - Kategorie `androidx.car.app.category.POI`. `CHARGING` ist seit 1.3 veraltet.
 - Verbinden dürfen sich nur Googles Auto-Apps (`hosts_allowlist_sample`), auch in der Testversion.
-- Noch nicht eingetragen, weil noch nicht gebraucht: `androidx.car.app.MAP_TEMPLATES` (Vorlagen mit Karte).
+- Nicht eingetragen, weil nicht gebraucht: `androidx.car.app.MAP_TEMPLATES` (Vorlagen mit Karte, siehe Schritt 2).
 - Google: eine Aufgabe in höchstens fünf Bildschirmen. Interner Test ohne Auto-Prüfung, geschlossener Test mit Prüfung, die
   nicht blockiert. In offenem Test und Produktion blockiert ein Mangel im Auto-Teil das ganze Update.
 - Quellen: [Orte-Apps](https://developer.android.com/training/cars/apps/poi),
@@ -41,15 +41,28 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 - `Track` bestimmt Position und Fahrtrichtung, `AutoSort` sortiert: zuerst in Fahrtrichtung (75° links und rechts), dann der Rest,
   jeweils nach Luftlinie. Nie „erreichbar“ schreiben, die App kennt weder Akkustand noch Fahrstrecke.
 - Tests: `app/src/testDebug/` (nur dort sind die Klassen aus `src/auto` immer dabei), Aufruf `gradlew testDebugUnitTest`.
-- Für Schritt 2: Bleibt die App tagelang offen, ohne die Karte neu zu laden, altert die Liste. Der Hinweis im Auto muss dann
-  „App am Handy schließen und neu öffnen“ heißen. Ein Wechsel bei „Ich rangiere sicher“ wirkt erst beim nächsten Tagesabruf.
+- Bleibt die App tagelang offen, ohne die Karte neu zu laden, altert die Liste. Darum heißt der Hinweis im Auto
+  „App am Handy schließen und neu öffnen“. Ein Wechsel bei „Ich rangiere sicher“ wirkt erst beim nächsten Tagesabruf.
+
+## Liste „In der Nähe“ (Schritt 2)
+- `NearbyScreen` zeigt höchstens 6 Lader und rechnet beim Öffnen, jede Minute und auf Knopfdruck neu, ohne Internet.
+  Widget und Fahrt-Modus bleiben bei 5 Minuten oder 3 km.
+- Geortet wird nur, solange die Ansicht offen ist, auch bei gesperrtem Handy. Dafür braucht es kein Recht für Hintergrund-Ortung.
+- **Fünfer-Grenze:** Android Auto schließt die App nach fünf „neuen“ Bildschirmen. Als neu zählt eine andere Kopfzeile, Zeilenzahl oder
+  ein anderer Zeilentitel. Der Titel ist darum immer ein Leerzeichen mit `DistanceSpan` (Entfernung). Nichts Veränderliches in den Titel schreiben.
+- **Nie mehr als 6 Zeilen**, auch wenn das Auto mehr erlaubt: Mit 294 Zeilen reagierte die Ansicht nicht mehr.
+- **Keine eigene Karte:** `PlaceListMapTemplate` wurde ausprobiert. Android Auto zoomt damit auf Displays mit 160 dpi so nah heran, dass die Lader
+  außerhalb liegen, und die Karte bleibt nach einem App-Wechsel stehen. Von der App aus nicht zu beheben.
+- Der nächste Lader überhaupt ist immer dabei, notfalls auf dem letzten Platz, auch wenn er hinter dem Auto liegt.
+- Bewertung als Wort und Zeichen: Pfeil geradeaus = „Durchfahrt“, Bogen = „Rangieren“. Farbe kommt nur dazu.
+- Gerechnete Fahrt für Tests (nur Debug): siehe `AutoTest.kt`. Protokoll ohne Positionen: `adb logcat -s GLAuto`.
 
 ## Schritte
 | Schritt | Inhalt | Stand |
 |---|---|---|
 | 0 | Regeln und Gerüst, leerer Bildschirm | gebaut, in der Desktop Head Unit geprüft (31.12.2026), im Auto noch nicht |
 | 1 | Daten und Sortierlogik, mit Tests, ohne Oberfläche | gebaut, Tests und Pixel 9 geprüft (31.12.2026) |
-| 2 | Liste „In der Nähe“ | offen |
+| 2 | Liste „In der Nähe“ | gebaut, in der Desktop Head Unit und als Beifahrer auf der Autobahn geprüft (31.12.2026), im Autodisplay noch nicht |
 | 3 | Stationsseite, Notiz, Navigieren | offen |
 | 4 | Workflow für den internen Test, Fahrt im MG | offen |
 | 5 | Ansicht „Laderoute“ | offen |
