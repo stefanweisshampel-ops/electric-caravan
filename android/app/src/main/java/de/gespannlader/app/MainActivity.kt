@@ -639,7 +639,7 @@ class MainActivity : ComponentActivity() {
         // Nur vollständig: Fehlen die Bewertungen oder ein Land (schlechtes Netz), kommt null. GL_PRO gibt es nur mit dem Bauschalter PRO.
         val js = "(async function(){var P=window.GL_PRO,A='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');if(!window.glNearby||!P||!window.GLNative)return;" +
             "var r=await glNearby(51,10,${WidgetStore.MAX_STATIONS},true);" +
-            "var ok=r.list.length>0&&!!P.bewertung(r.list[0].k)&&A.every(function(a){return A.every(function(b){return P.geladen(a+b);});});" +
+            "var ok=r.list.length>0&&!!P.CFG.supabaseUrl&&!!window.supabase&&!!P.bewertung(r.list[0].k)&&A.every(function(a){return A.every(function(b){return P.geladen(a+b);});});" +
             "GLNative.postMessage(JSON.stringify({type:'auto',r:ok?r:null}));})()"
         web.evaluateJavascript(js, null)   // keine Antwort (Unterseite, kein Netz): beim nächsten Laden der Karte wieder
     }

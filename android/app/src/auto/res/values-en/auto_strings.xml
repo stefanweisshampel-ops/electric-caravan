@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auto_title">Gespann-Lader</string>
-    <string name="auto_empty">The Android Auto view is under construction. It does not show any stations yet.</string>
+    <string name="auto_near">Nearby · as of %1$s</string>
+    <string name="auto_near_austria">As of %1$s · Austria on phone only</string>
+    <string name="auto_green">Drive-through</string>
+    <string name="auto_turquoise">Manoeuvring</string>
+    <string name="auto_aside">Other direction</string>
+    <string name="auto_refresh">Refresh</string>
+    <string name="auto_no_list">No current stations stored. Please close and reopen the app on your phone.</string>
+    <string name="auto_no_permission">Location is not allowed. Please allow it in the app on your phone.</string>
+    <string name="auto_gps_off">Location is switched off. Please switch it on on your phone.</string>
+    <string name="auto_no_fix">No location right now. The list appears as soon as it is available.</string>
 </resources>

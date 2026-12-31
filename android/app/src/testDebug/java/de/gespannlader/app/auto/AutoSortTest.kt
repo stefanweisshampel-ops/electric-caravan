@@ -31,6 +31,14 @@ class AutoSortTest {
     @Test fun turquoiseCountsLikeGreen() =
         assertEquals(listOf("tuerkis+", "gruen+"), keys(0.0, list = listOf(s("gruen", 50.2, 10.0), s("tuerkis", 50.1, 10.0, rang = true))))
 
+    @Test fun closestIsAlwaysInTheList() {
+        val far = List(6) { s("weit$it", 51.0 + it * 0.1, 10.0) }   // alle voraus, ab 111 km
+        val near = s("nah", 49.97, 10.0)                            // 3 km hinter dem Auto
+        assertEquals(listOf("weit0+", "weit1+", "weit2+", "weit3+", "weit4+", "nah-"), keys(0.0, max = 6, list = far + near))
+        assertEquals(listOf("nah+", "weit0-", "weit1-"), keys(180.0, max = 3, list = far + near))
+        assertEquals(listOf("weit0+"), keys(0.0, max = 1, list = far + near))
+    }
+
     @Test fun respectsTheMaximum() {
         assertEquals(1, keys(0.0, max = 1).size)
         assertEquals(emptyList<String>(), keys(0.0, list = emptyList()))

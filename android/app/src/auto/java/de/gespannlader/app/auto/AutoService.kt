@@ -17,6 +17,6 @@ class AutoService : CarAppService() {
             .build()
 
     override fun onCreateSession(sessionInfo: SessionInfo): Session = object : Session() {
-        override fun onCreateScreen(intent: Intent): Screen = StartScreen(carContext)
+        override fun onCreateScreen(intent: Intent): Screen = NearbyScreen(carContext)
     }
 }
