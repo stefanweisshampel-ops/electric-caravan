@@ -68,6 +68,8 @@ und vor größeren Änderungen nachfragen.
 - Nur Debug-Version: `app.js`, `index.html` (Startseite), `style.css`, `pro.js` und `pro.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.
+- Android Auto (im Aufbau, Regeln und Stand: `android/AUTO.md`): alles in `app/src/auto/`, nur mit dem Bauschalter `AUTO` in der App
+  (Debug immer an, Release Standard aus). Code außerhalb davon darf nichts aus `src/auto` oder `androidx.car.app` benutzen.
 - Offline übernimmt der Service Worker der Website (`/sw.js`), nicht die App.
 
 ## Feste Regeln

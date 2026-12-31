@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur mit Android Auto (Bauschalter AUTO, siehe app/build.gradle und AUTO.md). Ohne den Schalter kommt nichts hiervon in die App. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Sagt Android Auto, dass die App eine Ansicht mit fertigen Vorlagen („template“) hat -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <!-- Exportiert, weil Android Auto den Dienst von außen startet. Wer das darf, prüft createHostValidator(). -->
+        <service
+            android:name=".auto.AutoService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

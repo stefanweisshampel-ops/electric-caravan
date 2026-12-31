@@ -73,11 +73,29 @@ def webTest = tasks.register('copyWebTestAppJs', Copy) {
 android.sourceSets.debug.assets.srcDir(layout.buildDirectory.dir('webtest').get().asFile)
 tasks.named('preBuild') { dependsOn(webTest) }
 
+// Ansicht für Android Auto (Regeln: AUTO.md). Alles dafür liegt in src/auto und kommt nur in die App, wenn der Schalter an ist:
+// in Debug immer, in Release nur mit AUTO=true beim Bauen. Standard aus: Dann fehlen Code, Manifest-Einträge und Bibliothek ganz.
+def autoInRelease = System.getenv('AUTO') == 'true'
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.buildType == 'debug' || autoInRelease) {
+            variant.sources.manifests.addStaticManifestFile('src/auto/AndroidManifest.xml')
+            variant.sources.kotlin.addStaticSourceDirectory('src/auto/java')
+            variant.sources.res.addStaticSourceDirectory('src/auto/res')
+        }
+    }
+}
+
 // Nur AndroidX (Apache 2.0). Kein Tracking, kein Firebase, keine Werbung.
 dependencies {
     implementation 'androidx.core:core-ktx:1.19.1'
     implementation 'androidx.activity:activity-ktx:1.13.0'
     implementation 'androidx.webkit:webkit:1.14.0'   // seit minSdk 24 wäre auch eine neuere Version möglich
     implementation 'androidx.glance:glance-appwidget:1.2.0'   // Startbildschirm-Widget „Durchfahrt in der Nähe“
+    // Android Auto: nur mit dem Schalter AUTO (siehe oben)
+    (autoInRelease ? ['debugImplementation', 'releaseImplementation'] : ['debugImplementation']).each {
+        add(it, 'androidx.car.app:app:1.8.0')
+        add(it, 'androidx.car.app:app-projected:1.8.0')
+    }
     testImplementation 'junit:junit:4.13.2'   // nur für Tests auf dem PC, nicht in der App
 }
