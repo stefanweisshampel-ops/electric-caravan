@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_title">Gespann-Lader</string>
+    <string name="auto_empty">Hier entsteht die Ansicht für Android Auto. Stationen zeigt sie noch nicht.</string>
+</resources>
