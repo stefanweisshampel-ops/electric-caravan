@@ -124,6 +124,30 @@ object WidgetStore {
         return true
     }
 
+    // ---------- Android Auto (nur mit dem Bauschalter AUTO, siehe AUTO.md): eigene Liste, bleibt auch ohne Fahrt liegen ----------
+
+    /** Bei jeder Änderung am Aufbau der Datei hochzählen, AutoList liest nur die eigene Fassung. */
+    const val AUTO_VERSION = 1
+    private const val DAY_MS = 24 * 60 * 60_000L
+
+    fun autoFile(context: Context) = File(context.noBackupFilesDir, "auto-lader.json")
+
+    /** Höchstens einmal am Tag neu holen (auch wenn die Datei fehlt oder ihr Datum in der Zukunft liegt). */
+    fun autoListDue(context: Context) = System.currentTimeMillis() - autoFile(context).lastModified() !in 0 until DAY_MS
+
+    /** Alle Lader der Website speichern. [time] = wann die Seite geladen wurde, so alt sind die Bewertungen. false = unbrauchbar. */
+    fun saveForAuto(context: Context, answer: JSONObject, time: Long): Boolean {
+        val list = clean(answer, MAX_STATIONS) ?: return false
+        if (list.length() == 0) return false
+        // Erst daneben schreiben, dann umbenennen: Das Auto liest nie eine halbe Datei.
+        val file = autoFile(context)
+        val part = File(file.path + ".neu")
+        return try {
+            part.writeText(JSONObject().put("v", AUTO_VERSION).put("t", time).put("list", list).toString())
+            part.renameTo(file)
+        } catch (e: IOException) { part.delete(); false }
+    }
+
     /** Die Koordinaten stecken im Stationsschlüssel, z. B. DE-50.9685_11.8550. */
     fun position(key: String): Pair<Double, Double>? {
         val (la, lo) = POSITION.find(key)?.destructured ?: return null

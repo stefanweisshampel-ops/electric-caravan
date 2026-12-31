@@ -22,6 +22,8 @@ android {
         // Routenplanung (Gespann-Lader Pro): Die App nennt der Website dann die Kennung „GespannLaderPro/1“. Nur im AAB für
         // den Play Store, im Workflow über das Häkchen „Pro“. Standard aus, die GitHub-APK hat sie nie.
         buildConfigField 'boolean', 'PRO', String.valueOf(System.getenv('PRO') == 'true')
+        // Ansicht für Android Auto: Die Telefon-App holt dafür einmal am Tag die Lader-Liste (AUTO.md). Standard aus.
+        buildConfigField 'boolean', 'AUTO', String.valueOf(System.getenv('AUTO') == 'true')
     }
 
     signingConfigs {
@@ -40,6 +42,7 @@ android {
             versionNameSuffix = '-debug'
             buildConfigField 'boolean', 'TEST_MENU', 'true'
             buildConfigField 'boolean', 'PRO', 'true'
+            buildConfigField 'boolean', 'AUTO', 'true'
         }
         release {
             // R8: verkleinert und verschleiert den Code (Google Play verlangt das, siehe GOOGLE-PLAY-TODO.md).
@@ -76,6 +79,8 @@ tasks.named('preBuild') { dependsOn(webTest) }
 // Ansicht für Android Auto (Regeln: AUTO.md). Alles dafür liegt in src/auto und kommt nur in die App, wenn der Schalter an ist:
 // in Debug immer, in Release nur mit AUTO=true beim Bauen. Standard aus: Dann fehlen Code, Manifest-Einträge und Bibliothek ganz.
 def autoInRelease = System.getenv('AUTO') == 'true'
+// Die Telefon-App prüft über die Pro-Schnittstelle der Website, ob die Lader-Liste vollständig ist. Ohne PRO bliebe das Auto leer.
+if (autoInRelease && System.getenv('PRO') != 'true') throw new GradleException('AUTO=true geht nur zusammen mit PRO=true (siehe AUTO.md)')
 androidComponents {
     onVariants(selector().all()) { variant ->
         if (variant.buildType == 'debug' || autoInRelease) {
@@ -98,4 +103,5 @@ dependencies {
         add(it, 'androidx.car.app:app-projected:1.8.0')
     }
     testImplementation 'junit:junit:4.13.2'   // nur für Tests auf dem PC, nicht in der App
+    testDebugImplementation 'org.json:json:20261213'   // nur für Tests auf dem PC (Public Domain); auf dem Handy bringt Android JSON mit
 }
