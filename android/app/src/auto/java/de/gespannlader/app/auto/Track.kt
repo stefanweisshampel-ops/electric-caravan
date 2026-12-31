@@ -26,6 +26,9 @@ class Track {
     private var pending: Fix? = null
     private val recent = ArrayDeque<Fix>()
 
+    /** Beste bekannte Position: Vor der ersten sicheren zählt auch eine ungenaue, damit die Liste nicht leer bleibt. */
+    val estimate: Fix? get() = position ?: pending
+
     /** Fahrtrichtung in Grad (0 = Norden, 90 = Osten), null = unbekannt oder zu lange gestanden. */
     fun heading(now: Long): Double? = heading?.takeIf { now - headingTime <= KEEP_MS }
 

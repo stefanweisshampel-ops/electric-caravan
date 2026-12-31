@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Nur mit Android Auto (Bauschalter AUTO, siehe app/build.gradle und AUTO.md). Ohne den Schalter kommt nichts hiervon in die App. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Karte mit Liste in Android Auto. Kein Recht, nach dem man gefragt wird. -->
+    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
+
     <application>
         <!-- Sagt Android Auto, dass die App eine Ansicht mit fertigen Vorlagen („template“) hat -->
         <meta-data
