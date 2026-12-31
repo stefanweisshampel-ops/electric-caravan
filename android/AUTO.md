@@ -33,7 +33,7 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 ## Schritte
 | Schritt | Inhalt | Stand |
 |---|---|---|
-| 0 | Regeln und Gerüst, leerer Bildschirm | gebaut, Test in der Desktop Head Unit offen |
+| 0 | Regeln und Gerüst, leerer Bildschirm | gebaut, in der Desktop Head Unit geprüft (31.12.2026), im Auto noch nicht |
 | 1 | Daten und Sortierlogik, mit Tests, ohne Oberfläche | offen |
 | 2 | Liste „In der Nähe“ | offen |
 | 3 | Stationsseite, Notiz, Navigieren | offen |
@@ -45,12 +45,14 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 ## Testen am PC (Desktop Head Unit = simuliertes Autodisplay)
 Einmal einrichten:
 1. Android Studio → Settings → Languages & Frameworks → Android SDK → SDK Tools → „Android Auto Desktop Head Unit Emulator“ installieren.
-2. Auf dem Handy die Android-Auto-Einstellungen öffnen und mehrmals auf „Version“ tippen, bis der Entwicklermodus an ist.
+2. Auf dem Handy die Android-Auto-Einstellungen öffnen, ganz unten auf „Version“ tippen, dann etwa zehnmal auf den Eintrag, der dort aufklappt.
+   Die Frage „Entwicklereinstellungen zulassen?“ mit OK bestätigen.
 3. Im Menü oben rechts → „Entwicklereinstellungen“ → „Unbekannte Quellen“ einschalten, sonst fehlt die Testversion in der Liste.
 
 Jedes Mal:
 1. Handy per USB verbinden, in Android Studio die Variante `debug` mit „Run“ installieren.
-2. In den Android-Auto-Einstellungen, Menü oben rechts: „Infotainmentsystem-Server starten“.
+2. In den Android-Auto-Einstellungen, Menü oben rechts: „Server für Infotainmentsystem starten“. Nach jedem Schließen des Displays dort stoppen und neu starten,
+   sonst bleibt das Fenster bei „Waiting for phone“ stehen oder schließt sich.
 3. In PowerShell: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" forward tcp:5277 tcp:5277`
 4. Danach: `& "$env:LOCALAPPDATA\Android\Sdk\extras\google\auto\desktop-head-unit.exe"`
 5. Im simulierten Display die App-Übersicht öffnen und „Gespann-Lader (Test)“ antippen.
