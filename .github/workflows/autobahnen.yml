@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [autobahnen-osm]
-    paths: ['.github/workflows/autobahnen.yml']
+    paths: ['tools/autobahn.py']
 
 permissions:
   contents: write

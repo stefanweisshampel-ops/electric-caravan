@@ -14,7 +14,7 @@ import os
 import re
 import sys
 
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, MultiLineString, Point
 from shapely.ops import linemerge, unary_union
 from shapely.strtree import STRtree
 
@@ -46,11 +46,13 @@ def importieren(osm):
     linien = []
     for a in sorted(wege, key=nr):
         fertig = []
-        m = linemerge(unary_union(wege[a]))
+        m = linemerge(MultiLineString(teile(unary_union(wege[a]))))
         for l in sorted(teile(m), key=lambda l: -l.length):
             if fertig:  # Gegenrichtung: alles weglassen, was höchstens rund 100 m neben einer vorhandenen Linie liegt
                 l = l.difference(unary_union(fertig).buffer(0.0013))
             fertig += [x for x in teile(l) if x.length > 0.003]
+        if sum(l.length for l in fertig) < 0.01:  # Stummel ausländischer Autobahnen an der Grenze (A77 bei Goch)
+            continue
         for l in fertig:
             linien.append([a, [[round(x, 5), round(y, 5)] for x, y in l.simplify(0.0002).coords]])
     alt = json.load(open(LINIEN, encoding='utf-8'))['linien'] if os.path.exists(LINIEN) else []
