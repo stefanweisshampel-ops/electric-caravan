@@ -15,7 +15,7 @@ import re
 import sys
 
 from shapely.geometry import LineString, MultiLineString, Point
-from shapely.ops import linemerge, unary_union
+from shapely.ops import linemerge, substring, unary_union
 from shapely.strtree import STRtree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -32,6 +32,10 @@ def teile(g):
     return [l for l in getattr(g, 'geoms', [g]) if l.geom_type == 'LineString' and l.length > 0]
 
 
+def verbinde(linien):
+    return teile(linemerge(MultiLineString(linien))) if linien else []
+
+
 def importieren(osm):
     """Beide Fahrtrichtungen zu einer Linie je Autobahn zusammenfassen und vereinfachen (etwa 20 m genau)."""
     wege = collections.defaultdict(list)
@@ -45,12 +49,20 @@ def importieren(osm):
                 wege['A' + m[1]].append(LineString(g))
     linien = []
     for a in sorted(wege, key=nr):
-        fertig = []
-        m = linemerge(MultiLineString(teile(unary_union(wege[a]))))
-        for l in sorted(teile(m), key=lambda l: -l.length):
-            if fertig:  # Gegenrichtung: alles weglassen, was höchstens rund 100 m neben einer vorhandenen Linie liegt
-                l = l.difference(unary_union(fertig).buffer(0.0013))
-            fertig += [x for x in teile(l) if x.length > 0.003]
+        # Stückweise (rund 5 km), weil beide Fahrtrichtungen am Autobahnende oft zu einer einzigen Linie verbunden sind.
+        # Gegenrichtung: alles weglassen, was höchstens rund 100 m neben einer vorhandenen Linie liegt.
+        fertig, belegt = [], None
+        for l in sorted(verbinde(teile(unary_union(wege[a]))), key=lambda l: -l.length):
+            n = math.ceil(l.length / 0.05)
+            for k in range(n):
+                neu = substring(l, k / n, (k + 1) / n, normalized=True)
+                if belegt is not None:
+                    neu = neu.difference(belegt)
+                neu = [x for x in teile(neu) if x.length > 0.003]
+                fertig += neu
+                puffer = [x.buffer(0.0013, cap_style='flat') for x in neu]
+                belegt = unary_union(puffer + ([belegt] if belegt is not None else []))
+        fertig = verbinde(fertig)
         if sum(l.length for l in fertig) < 0.01:  # Stummel ausländischer Autobahnen an der Grenze (A77 bei Goch)
             continue
         for l in fertig:
@@ -59,7 +71,7 @@ def importieren(osm):
     fehlt = {a for a, _ in alt} - {a for a, _ in linien}
     laenge = lambda ls: sum(LineString([(x * KX, y * KY) for x, y in l]).length for _, l in ls)
     print(f'{len({a for a, _ in linien})} Autobahnen, {len(linien)} Linien, {laenge(linien):.0f} km')
-    if alt and (len(fehlt) > 2 or not 0.95 < laenge(linien) / laenge(alt) < 1.1):
+    if alt and not os.environ.get('FORCE') and (len(fehlt) > 2 or not 0.95 < laenge(linien) / laenge(alt) < 1.1):
         sys.exit(f'Abgebrochen: weicht stark vom alten Stand ab (weggefallen: {sorted(fehlt, key=nr)}).')
     json.dump({'stand': datetime.date.today().isoformat(), 'quelle': '© OpenStreetMap-Mitwirkende (ODbL)', 'linien': linien},
               open(LINIEN, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
@@ -72,7 +84,7 @@ def zuordnen(punkte):
     je = collections.defaultdict(list)
     for a, g in linien:
         je[a].append(g)
-    achsen = {}
+    achsen, kette = {}, {}
     for a, gs in je.items():  # Hauptrichtung, zeigt nach Norden oder Osten
         pts = [g.interpolate(d) for g in gs for d in range(0, int(g.length) + 1)]  # gleichmäßig, sonst zählen Kurven mehr
         mx, my = sum(p.x for p in pts) / len(pts), sum(p.y for p in pts) / len(pts)
@@ -82,7 +94,14 @@ def zuordnen(punkte):
         ns = abs(uy) >= abs(ux)
         if (uy if ns else ux) < 0:
             ux, uy = -ux, -uy
-        achsen[a] = (mx, my, ux, uy, 'ns' if ns else 'ew')
+        achsen[a] = 'ns' if ns else 'ew'
+        # Kilometer entlang der Strecke: Abschnitte ausrichten und der Reihe nach am nächsten schon gesetzten anschließen
+        lage = lambda c: c[0] * ux + c[1] * uy
+        gs = [g if lage(g.coords[0]) <= lage(g.coords[-1]) else g.reverse() for g in gs]
+        kette[a] = []
+        for g in sorted(gs, key=lambda g: lage(g.coords[0])):
+            p = Point(g.coords[0])
+            kette[a].append((min(((h.distance(p), h.distance(p) + ab + h.project(p)) for ab, h in kette[a]), default=(0, 0))[1], g))
     out = []
     for lat, lon in punkte:
         x, y = lon * KX, lat * KY
@@ -93,11 +112,11 @@ def zuordnen(punkte):
             nah[a] = min(nah.get(a, 99), g.distance(p))
         A = []
         for a in sorted((a for a, d in nah.items() if d <= NEAR), key=nr):
-            mx, my, ux, uy, _ = achsen[a]
-            A.append([a, round((x - mx) * ux + (y - my) * uy, 1)])
+            ab, g = min(kette[a], key=lambda k: k[1].distance(p))
+            A.append([a, round(ab + g.project(p), 1)])
         d = min(nah.values(), default=99)
         out.append((round(d, 1) if d <= 10 else None, A))
-    return out, {a: achsen[a][4] for a in sorted(achsen, key=nr)}
+    return out, {a: achsen[a] for a in sorted(achsen, key=nr)}
 
 
 def schreibe_mw():

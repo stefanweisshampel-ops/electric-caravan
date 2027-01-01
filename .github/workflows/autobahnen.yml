@@ -29,7 +29,10 @@ jobs:
           python-version: '3.12'
       - run: pip install shapely
       - run: tools/overpass_autobahn.sh "$RUNNER_TEMP/autobahn.json"
-      - run: python3 tools/autobahn.py import "$RUNNER_TEMP/autobahn.json"
+      - name: Verläufe übernehmen
+        env:
+          FORCE: ${{ github.event_name != 'schedule' && '1' || '' }}   # Handstart übernimmt auch große Änderungen
+        run: python3 tools/autobahn.py import "$RUNNER_TEMP/autobahn.json"
       - run: python3 tools/autobahn.py zuordnen
       - name: Übernehmen
         env:
