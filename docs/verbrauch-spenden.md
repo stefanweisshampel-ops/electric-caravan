@@ -29,8 +29,10 @@ Auf dem Gerät (localStorage), nichts davon wird gesendet, außer man schickt da
 - `gl-spende-regeln`: Zahl der Absagen, Datum der zuletzt nachgefragten Planung.
 - `gl-spende-entwurf`: angefangenes Formular, falls Android die App beim Holen des Anmeldecodes beendet. Weg nach der Spende oder nach einem Tag
   (gelöscht wird beim nächsten Öffnen der App). Die Einwilligung steht nie darin.
+  Endet die Anmeldung, ist auch der Entwurf weg. Ein ohne Anmeldung begonnener Entwurf bleibt beim Anmelden erhalten (Code aus der Mail holen).
+  Kann die App die Anmeldung nur mangels Netz nicht erneuern, bleibt alles stehen.
 - `gl-spende-gespann`: Auto, Anhänger (ohne Gewicht), Verbrauch ohne Anhänger, Akkugröße und Einheit der letzten Spende, zum Vorausfüllen der nächsten.
-  Weg beim Abmelden und wenn die letzte eigene Spende gelöscht ist.
+  Weg, sobald niemand mehr angemeldet ist (auch ohne Abmeldeknopf), und wenn die letzte eigene Spende gelöscht ist.
 
 ## Einwilligung
 Jede Spende enthält die Fassung (`SPENDE_FASSUNG` und Sprache). Bei jeder Änderung am Text die Fassung erhöhen und den alten Text hier stehen lassen.
@@ -46,10 +48,15 @@ Jede Spende enthält die Fassung (`SPENDE_FASSUNG` und Sprache). Bei jeder Ände
 > Stored with your account so that you can delete your entries. We don’t ask for start, destination or route. Under “My donations” you can delete entries and thereby withdraw your consent. What is already part of analyses or with third parties cannot be taken back.
 
 ## Vor dem Einschalten
-1. Einwilligung prüfen lassen. Offen: Ein Häkchen deckt Auswertung **und** Weitergabe gegen Entgelt ab; möglicherweise braucht es zwei.
-   Bei den KI-Diensten klären, welche es sind und ob sie Angaben mit Kontobezug sehen (besser nicht).
-2. Datenschutzerklärung ergänzen (Entwurf unten).
-3. `SPENDE_AN = true`, Versionsnummer von `app.js` in `index.html` erhöhen.
+Eingeschaltet wird mit dem Go für Android Auto. Entschieden am 01.01.2027: **Ein Häkchen reicht** für Auswertung und Weitergabe.
+
+1. Den Branch `spende-datenschutz` erst dann mergen: Er enthält die Datenschutzerklärung (`datenschutz.html`, Abschnitte 2, 5, 6 und 8).
+2. Im selben Schritt `SPENDE_AN = true` (dazu die Prüfung in `tests/planer/spende.test.js`) und die Versionsnummer von `app.js` in `index.html` erhöhen.
+3. Am selben Tag die Mitteilung in den Foren.
+
+### Was die Datenschutzerklärung verspricht
+- KI-Dienste bekommen die Angaben ohne Nutzerkennung und E-Mail-Adresse und stehen **vor** dem ersten Einsatz mit Namen in der Datenschutzerklärung.
+- Weitergegeben werden nur Ergebnisse, die sich keiner Person mehr zuordnen lassen, nie einzelne Spenden.
 
 ### Google Play: „Datensicherheit“ (am 01.01.2027 geprüft, nichts zu ändern)
 Die Spende fällt unter „Andere von Nutzern erstellte Inhalte“. Dort steht wegen der Bewertungen schon: erhoben, nicht geteilt, dauerhaft gespeichert,
@@ -61,17 +68,6 @@ freiwillig, Zweck „Funktionen der App“. Das passt auch für die Spende, **so
 - KI-Dienste arbeiten nur im Auftrag von Gespann-Lader und nutzen die Daten nicht für eigene Zwecke.
 
 Ändert sich daran etwas, muss „Geteilt“ angekreuzt werden.
-
-### Entwurf für die Datenschutzerklärung (ungeprüft)
-Abschnitt 5, neuer Punkt:
-
-> **Verbrauch spenden (nur Android-App, freiwillig):** Wenn du uns deinen Verbrauch spendest, speichern wir die Angaben aus dem Formular (Auto, Anhänger, Verbrauch, Tempo, Gelände, Strecke in Kilometern und deine freiwilligen Angaben) mit deiner Nutzerkennung, dem Monat und der Fassung des Einwilligungstexts. Start, Ziel und Route fragen wir nicht ab. Wir werten die Angaben aus und erstellen daraus Empfehlungen und Übersichten, auch mit Hilfe von KI-Diensten [Anbieter nennen]. Zusammengefasste Ergebnisse ohne Bezug zu deinem Namen oder Konto können wir an Dritte weitergeben, auch gegen Entgelt. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie jederzeit widerrufen, indem du den Eintrag unter „Meine Spenden“ löschst; die bis dahin erfolgte Verarbeitung bleibt rechtmäßig. Die Spenden bleiben gespeichert, bis du sie oder dein Konto löschst. Um höchstens 10 Spenden am Tag zuzulassen, zählen wir außerdem Nutzerkennung, Tag und Anzahl; ältere Tage werden bei der nächsten Spende eines beliebigen Nutzers gelöscht.
-
-Abschnitt 6, Ergänzung:
-
-> Nach einer Routenplanung merkt sich die App auf deinem Gerät Datum, angenommenen Verbrauch und Akkugröße, um dich bei der nächsten Planung einmal nach deinem echten Verbrauch zu fragen. Die nächste Planung ersetzt diese Angaben, eine Spende löscht sie. Außerdem merkt sie sich, ob du schon gefragt wurdest und wie oft du abgelehnt hast. Ein angefangenes Spendenformular bleibt bis zum Absenden, höchstens einen Tag, auf deinem Gerät. Nach einer Spende bleiben die Angaben zu Auto und Anhänger dort gespeichert, um das nächste Formular vorauszufüllen, bis du dich abmeldest oder deine letzte Spende löschst.
-
-Auch der Satz „Ein Konto brauchst du nur zum Bewerten“ (Abschnitt 2) stimmt dann nicht mehr.
 
 ## Testen mit der Test-App (Debug)
 Die Test-App nimmt `app.js`, `pro.js` und `style.css` aus dem Repo. Handy per USB anschließen, App öffnen, in Chrome am PC `chrome://inspect`

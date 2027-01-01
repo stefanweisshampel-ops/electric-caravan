@@ -355,11 +355,16 @@
     const { data, error } = await sb.from('ratings').select('site_key,status,note,updated_at,lat,lon');
     if (!error) applyMine(data);
   }
+  /** Konto der gespeicherten Sitzung. Scheitert nur das Erneuern (kein Netz), meldet Supabase „niemand“, behält die Sitzung aber. Beim Abmelden ist sie weg. */
+  function gespeichertesKonto() {
+    try { return store('sb-' + new URL(CFG.supabaseUrl).hostname.split('.')[0] + '-auth-token').user.id || null; } catch (e) { return null; }
+  }
   let lastUserId = undefined;
   function setUser(u) {
     const id = u ? u.id : null;
     user = u;
     if (u) { loginSent = null; loginPw = false; }
+    if (spende) spende.wechsel(id || gespeichertesKonto());
     renderAcct();
     if (id === lastUserId) return;
     lastUserId = id;
@@ -493,7 +498,7 @@
     if (el('email')) el('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendLogin(el('email').value); } });
   }
   function rerenderLogin() { renderAcct(); if (detail) renderDetail(); updateResend(); }
-  async function logout() { if (sb) await sb.auth.signOut(); if (spende) spende.abgemeldet(); toast(L('Abgemeldet', 'Signed out')); }
+  async function logout() { if (sb) await sb.auth.signOut(); toast(L('Abgemeldet', 'Signed out')); }
 
   // backend: demo (nur dieser Browser)
   function demoStore(v) { return v === undefined ? (store('gl-demo-ratings') || {}) : store('gl-demo-ratings', v); }
@@ -1792,6 +1797,11 @@
     if (!spendeKoffer(g.klasse)) delete g.front;
     return g;
   }
+  /** Was beim Wechsel der Anmeldung weg muss. id = Konto oder null, zuletzt = Konto davor. Ein Entwurf ohne Anmeldung bleibt, den braucht man nach dem Holen des Codes. */
+  function spendeWeg(id, zuletzt, entwurf) {
+    const entwurfWeg = !!((zuletzt && zuletzt !== id) || (!id && entwurf && entwurf.konto));
+    return { entwurf: entwurfWeg, gespann: !id || entwurfWeg };
+  }
   // </spende-rein>
   const loginStand = () => (user ? 'an' : loginSent ? 'code' + loginSent.at : loginPw ? 'pw' : 'aus');
 
@@ -1840,6 +1850,8 @@
     let frage = false;           // Nachfrage steht gerade im Formular der Routenplanung
     let groesse = 'mid';           // Listenbereich vor dem Öffnen
     let umgerechnet = {};          // zuletzt umgerechnete Felder: { alt, neu }
+    let zuletzt = null;            // zuletzt angemeldetes Konto
+    let ladung = 0;                // zählt die Abfragen von „Meine Spenden“, nur die neueste gilt
     let liste = null, listeVon = null, frageLoeschen = null;  // „Meine Spenden“: null = lädt, false = Fehler
 
     // Aufräumen: Entwurf nach einem Tag
@@ -1849,12 +1861,13 @@
       umgerechnet = {};
       const e = store(ENTWURF);
       if (e && e.f && Date.now() - e.zeit < 864e5) return e.f;
-      const g = store(GESPANN) || {}, m = merker(), einheit = (g.einheit || (store('gl-pro-form') || {}).einheit) === 'mikwh' ? 'mikwh' : 'kwh100';
+      const g = (user && store(GESPANN)) || {}, m = merker(), einheit = (g.einheit || (store('gl-pro-form') || {}).einheit) === 'mikwh' ? 'mikwh' : 'kwh100';
       const schreibe = (x) => (x == null ? '' : DEC(x));
       return Object.assign({}, g, { id: crypto.randomUUID(), einheit, vorlage: !!g.auto, akku: schreibe(m && m.akku) || g.akku || '',
         geplant: schreibe(m && m.verbrauch ? (einheit === 'mikwh' ? Math.round(spendeUm(m.verbrauch) * 100) / 100 : m.verbrauch) : null) });
     }
-    const merkeEntwurf = () => store(ENTWURF, { zeit: Date.now(), f });
+    const merkeEntwurf = () => store(ENTWURF, { zeit: Date.now(), f, konto: !!user });
+    const merkerText = () => { try { return localStorage.getItem(MERKER); } catch (e) { return null; } };
 
     // ---------- Formular ----------
     const gruppe = (k, name, inhalt, hinweis) => '<div class="fgroup" data-feld="' + k + '"><label class="lbl" for="sp-' + k + '">' + name + '</label>' + inhalt + (hinweis ? '<small class="sp-hinweis">' + hinweis + '</small>' : '') + '</div>';
@@ -1947,7 +1960,7 @@
       if (!user) { loginNoetig = true; merkeEntwurf(); zeigeStand(); $('#sp-login').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
       loginNoetig = false; sendet = true; zeigeStand();
       let antwort = null;
-      const planung = localStorage.getItem(MERKER);
+      const planung = merkerText();
       try {
         const { data, error } = await sb.rpc('verbrauch_spenden', Object.assign({ p_einwilligung: SPENDE_FASSUNG + '-' + LANG }, daten));
         antwort = error ? null : data;
@@ -1955,8 +1968,8 @@
       sendet = false;
       if (antwort === 'ok') {
         vergiss(ENTWURF); if (f && user) store(GESPANN, spendeGespann(f));  // nicht, wenn inzwischen abgemeldet
-        if (localStorage.getItem(MERKER) === planung) vergiss(MERKER);  // nicht den einer neuen Planung während des Sendens
-        f = null; einwilligung = false; liste = null; frage = false;
+        if (merkerText() === planung) vergiss(MERKER);  // nicht den einer neuen Planung während des Sendens
+        f = null; einwilligung = false; liste = null; ladung++; frage = false;
         if (seite === 'form') { seite = 'danke'; if (!detail && !nearPick && !route) { $('#body').scrollTop = 0; zeichne(); } }
         else { toast(DANKE, 4000); if (seite === 'meine') ladeListe(); }
         return;
@@ -1994,18 +2007,19 @@
     }
     async function ladeListe() {
       if (!user) return;
-      const von = listeVon = user.id;
+      const von = listeVon = user.id, nr = ++ladung;
       liste = null;
       const { data, error } = await sb.from('verbrauchsspenden').select('*').order('monat', { ascending: false }).then((r) => r, (e) => ({ error: e }));
-      if (listeVon !== von) return;  // inzwischen ab- oder umgemeldet
+      if (listeVon !== von || nr !== ladung) return;  // inzwischen ab- oder umgemeldet, gespendet oder neu abgefragt
       liste = error ? false : data;
+      if (liste && !liste.length) vergiss(GESPANN);
       if (seite === 'meine' && $('#body .spende')) zeichne();
     }
     async function loesche(id) {
       const { data, error } = await sb.from('verbrauchsspenden').delete().eq('id', id).select('id').then((r) => r, (e) => ({ error: e }));
       frageLoeschen = null;
       if (error || !data.length) toast(L('Löschen hat nicht geklappt. Bitte versuch es später noch einmal.', 'Deleting didn’t work. Please try again later.'), 5000);
-      else { if (liste) { liste = liste.filter((s) => s.id !== id); if (!liste.length) vergiss(GESPANN); } toast(L('Spende gelöscht', 'Donation deleted')); }
+      else { if (liste) { liste = liste.filter((s) => s.id !== id); if (!liste.length) vergiss(GESPANN); } else { vergiss(GESPANN); ladeListe(); } toast(L('Spende gelöscht', 'Donation deleted')); }
       if (seite === 'meine' && $('#body .spende')) zeichne();
     }
 
@@ -2104,8 +2118,14 @@
         return '<div class="sp-frage"><button type="button" class="sp-x" data-sp="nein" aria-label="' + L('Schließen', 'Close') + '">✕</button><span>' + L('Unterwegs gewesen? Wie viel hat dein Gespann wirklich gebraucht?', 'Been on the road? How much did your rig really use?') + '</span>' +
           '<div><button type="button" class="btn" data-sp="eintragen">' + L('Eintragen', 'Enter') + '</button><button type="button" class="btn ghost" data-sp="nein">' + L('Nicht jetzt', 'Not now') + '</button></div></div>';
       },
-      /** Abgemeldet: Vorlage und Entwurf gehören zum bisherigen Konto */
-      abgemeldet() { vergiss(GESPANN); vergiss(ENTWURF); f = null; einwilligung = false; if (seite === 'form') zu(); },
+      /** An- oder Abmeldung steht fest (id = null: niemand), auch ohne Abmeldeknopf. Vorlage und Entwurf gehören zum bisherigen Konto. */
+      wechsel(id) {
+        const e = store(ENTWURF), weg = spendeWeg(id, zuletzt, e);
+        zuletzt = id;
+        if (weg.gespann) vergiss(GESPANN);
+        if (weg.entwurf) { vergiss(ENTWURF); f = null; einwilligung = false; if (seite === 'form') { if ($('#body .spende')) zu(); else seite = null; } }
+        else if (id && e && !e.konto) store(ENTWURF, Object.assign(e, { konto: true }));
+      },
       /** Routenplanung geschlossen: in dieser Sitzung nicht noch einmal fragen */
       frageZu() { frage = false; },
       /** Zeile unter dem fertigen Routenplan (pro.js) */
