@@ -42,8 +42,19 @@ Jede Spende enthält die Fassung (`SPENDE_FASSUNG` und Sprache). Bei jeder Ände
 ## Vor dem Einschalten
 1. Einwilligung prüfen lassen. Offen: Ein Häkchen deckt Auswertung **und** Weitergabe gegen Entgelt ab; möglicherweise braucht es zwei.
    Bei den KI-Diensten klären, welche es sind und ob sie Angaben mit Kontobezug sehen (besser nicht).
-2. Datenschutzerklärung ergänzen (Entwurf unten) und „Datensicherheit“ in der Play Console anpassen.
+2. Datenschutzerklärung ergänzen (Entwurf unten).
 3. `SPENDE_AN = true`, Versionsnummer von `app.js` in `index.html` erhöhen.
+
+### Google Play: „Datensicherheit“ (am 01.01.2027 geprüft, nichts zu ändern)
+Die Spende fällt unter „Andere von Nutzern erstellte Inhalte“. Dort steht wegen der Bewertungen schon: erhoben, nicht geteilt, dauerhaft gespeichert,
+freiwillig, Zweck „Funktionen der App“. Das passt auch für die Spende, **solange zwei Bedingungen gelten**:
+
+- Weitergegeben werden nur Ergebnisse, die sich keiner Person mehr zuordnen lassen. Dann ist es nach Googles Regeln kein „Teilen“. Zusammenfassen allein
+  reicht dafür nicht: Bei einem seltenen Gespann kann auch ein Mittelwert auf eine Person zeigen. Also Mindestzahl je Gruppe, keine Kontokennung.
+  Personenbezogene Daten zu verkaufen verbietet Google Play ganz.
+- KI-Dienste arbeiten nur im Auftrag von Gespann-Lader und nutzen die Daten nicht für eigene Zwecke.
+
+Ändert sich daran etwas, muss „Geteilt“ angekreuzt werden.
 
 ### Entwurf für die Datenschutzerklärung (ungeprüft)
 Abschnitt 5, neuer Punkt:
