@@ -355,12 +355,16 @@
     const { data, error } = await sb.from('ratings').select('site_key,status,note,updated_at,lat,lon');
     if (!error) applyMine(data);
   }
+  /** Konto der gespeicherten Sitzung. Scheitert nur das Erneuern (kein Netz), meldet Supabase „niemand“, behält die Sitzung aber. Beim Abmelden ist sie weg. */
+  function gespeichertesKonto() {
+    try { return store('sb-' + new URL(CFG.supabaseUrl).hostname.split('.')[0] + '-auth-token').user.id || null; } catch (e) { return null; }
+  }
   let lastUserId = undefined;
   function setUser(u) {
     const id = u ? u.id : null;
     user = u;
     if (u) { loginSent = null; loginPw = false; }
-    if (spende) spende.wechsel(id);
+    if (spende) spende.wechsel(id || gespeichertesKonto());
     renderAcct();
     if (id === lastUserId) return;
     lastUserId = id;
@@ -2015,7 +2019,7 @@
       const { data, error } = await sb.from('verbrauchsspenden').delete().eq('id', id).select('id').then((r) => r, (e) => ({ error: e }));
       frageLoeschen = null;
       if (error || !data.length) toast(L('Löschen hat nicht geklappt. Bitte versuch es später noch einmal.', 'Deleting didn’t work. Please try again later.'), 5000);
-      else { if (liste) { liste = liste.filter((s) => s.id !== id); if (!liste.length) vergiss(GESPANN); } else ladeListe(); toast(L('Spende gelöscht', 'Donation deleted')); }
+      else { if (liste) { liste = liste.filter((s) => s.id !== id); if (!liste.length) vergiss(GESPANN); } else { vergiss(GESPANN); ladeListe(); } toast(L('Spende gelöscht', 'Donation deleted')); }
       if (seite === 'meine' && $('#body .spende')) zeichne();
     }
 

@@ -29,7 +29,8 @@ Auf dem Gerät (localStorage), nichts davon wird gesendet, außer man schickt da
 - `gl-spende-regeln`: Zahl der Absagen, Datum der zuletzt nachgefragten Planung.
 - `gl-spende-entwurf`: angefangenes Formular, falls Android die App beim Holen des Anmeldecodes beendet. Weg nach der Spende oder nach einem Tag
   (gelöscht wird beim nächsten Öffnen der App). Die Einwilligung steht nie darin.
-  Endet die Anmeldung, ist auch der Entwurf weg. Nur wer noch nie angemeldet war, behält ihn, um den Code aus der Mail zu holen.
+  Endet die Anmeldung, ist auch der Entwurf weg. Ein ohne Anmeldung begonnener Entwurf bleibt beim Anmelden erhalten (Code aus der Mail holen).
+  Kann die App die Anmeldung nur mangels Netz nicht erneuern, bleibt alles stehen.
 - `gl-spende-gespann`: Auto, Anhänger (ohne Gewicht), Verbrauch ohne Anhänger, Akkugröße und Einheit der letzten Spende, zum Vorausfüllen der nächsten.
   Weg, sobald niemand mehr angemeldet ist (auch ohne Abmeldeknopf), und wenn die letzte eigene Spende gelöscht ist.
 
