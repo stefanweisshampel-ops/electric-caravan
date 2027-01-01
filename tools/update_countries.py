@@ -11,7 +11,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 NAMES = {'PL': 'Polen', 'CZ': 'Tschechien', 'SK': 'Slowakei', 'HU': 'Ungarn', 'SI': 'Slowenien', 'HR': 'Kroatien',
          'BE': 'Belgien', 'LU': 'Luxemburg', 'IT': 'Italien', 'ES': 'Spanien', 'PT': 'Portugal', 'SE': 'Schweden',
          'NO': 'Norwegen', 'FI': 'Finnland', 'IE': 'Irland', 'GB': 'Großbritannien', 'CH': 'Schweiz', 'FR': 'Frankreich',
-         'RO': 'Rumänien', 'BG': 'Bulgarien', 'GR': 'Griechenland', 'EE': 'Estland', 'LV': 'Lettland', 'LT': 'Litauen'}
+         'RO': 'Rumänien', 'BG': 'Bulgarien', 'GR': 'Griechenland', 'EE': 'Estland', 'LV': 'Lettland', 'LT': 'Litauen',
+         'RS': 'Serbien', 'BA': 'Bosnien und Herzegowina', 'ME': 'Montenegro', 'MK': 'Nordmazedonien', 'AL': 'Albanien'}
 p = os.path.join(ROOT, 'data', 'countries.json')
 cs = json.load(open(p, encoding='utf-8'))
 by = {c['code']: c for c in cs}
