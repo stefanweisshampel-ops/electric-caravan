@@ -75,7 +75,8 @@ def main(old_p, new_p, rep_p):
         return 1
     n_old, n_new = len(old['sites']), len(new['sites'])
     rep.append(f"Registerstand {text(old.get('stand'))} → {text(new.get('stand'))}, Standorte {n_old} → {n_new}.")
-    if n_new < 0.9 * n_old or n_new > MAX_UP * n_old:
+    # kleine Länder (Albanien: 7 Standorte): einzelne Standorte mehr oder weniger sind dort kein Warnzeichen
+    if not n_new or (n_new < 0.9 * n_old and n_old - n_new > 3) or (n_new > MAX_UP * n_old and n_new - n_old > 15):
         rep.append('**Abgebrochen:** Die Zahl der Standorte ändert sich ungewöhnlich stark. '
                    'Bitte prüfen, ob die Quelle (ratopi/ladesaeule) vollständig ist.')
         open(rep_p, 'w', encoding='utf-8').write('\n\n'.join(rep) + '\n')

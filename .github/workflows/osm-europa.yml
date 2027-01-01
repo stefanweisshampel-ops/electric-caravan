@@ -27,7 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
-      LAENDER: "DK SK HU SI HR BE LU IT PT SE NO FI IE GB CH FR RO BG GR EE LV LT PL CZ ES RS BA ME MK AL"
+      LAENDER: "DK SK HU SI HR BE LU IT PT SE NO FI IE GB CH FR RO BG GR EE LV LT PL CZ ES RS BA ME MK AL XK"
+      OCM: "RO BG HR SI RS BA ME MK AL XK"   # dünne OSM-Daten: ergänzt aus Open Charge Map (tools/build_ocm.py)
+      OSM_LEER: "ME MK AL XK"                # hier darf OpenStreetMap auch (fast) keine DC-Lader haben
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -52,6 +54,7 @@ jobs:
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
           MAX_UP: '1.5'
+          GH_TOKEN: ${{ github.token }}   # nur für die Dateiliste von Open Charge Map (Abfragelimit)
           EINGABE: ${{ github.event.inputs.laender }}   # nur über env, nie direkt ins Skript einsetzen
         run: |
           # Eingabe prüfen, bevor irgendetwas geladen wird: nur Kürzel aus LAENDER, durch Leerzeichen getrennt
@@ -70,7 +73,8 @@ jobs:
             echo "::group::$CC"
             lc=$(echo "$CC" | tr A-Z a-z)
             ok=1; OUTN=sites.json; geprueft=0
-            tools/overpass_osm.sh "$CC" "$RUNNER_TEMP/osm_$lc.json" 5 || ok=0
+            MINDEST=5; case " $OSM_LEER " in *" $CC "*) MINDEST=0;; esac
+            tools/overpass_osm.sh "$CC" "$RUNNER_TEMP/osm_$lc.json" $MINDEST || ok=0
             if [ $ok = 1 ]; then
               curl -sSfL -A "$UA" --retry 3 -o "$RUNNER_TEMP/$CC.zip" "https://download.geonames.org/export/dump/$CC.zip" && unzip -o -q "$RUNNER_TEMP/$CC.zip" "$CC.txt" -d "$RUNNER_TEMP" || ok=0
             fi
@@ -81,6 +85,11 @@ jobs:
               OUTN=sites.json
               if [ -f "data/$CC/sites.json" ] && python3 -c "import json,sys;sys.exit(0 if json.load(open(sys.argv[1])).get('source') not in (None,'osm') else 1)" "data/$CC/sites.json"; then OUTN=osm.json; fi
               (cd tools && OUT_NAME=$OUTN OSM_FILE="$RUNNER_TEMP/osm_$lc.json" ORTE_FILE="$RUNNER_TEMP/$CC.txt" ADM1_FILE="$RUNNER_TEMP/admin1.txt" python3 build_osm.py "$CC" 2>&1 | python3 sauber.py) | tee "$RUNNER_TEMP/build_$CC.log" || ok=0
+            fi
+            if [ $ok = 1 ] && [ "$OUTN" = sites.json ]; then
+              case " $OCM " in *" $CC "*)
+                (cd tools && python3 build_ocm.py --fetch "$CC" "$RUNNER_TEMP/ocm_$CC" && python3 build_ocm.py "$CC" "$RUNNER_TEMP/ocm_$CC" 2>&1 | python3 sauber.py) | tee -a "$RUNNER_TEMP/build_$CC.log" || ok=0 ;;
+              esac
             fi
             if [ $ok = 1 ]; then
               set +e

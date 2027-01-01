@@ -21,6 +21,7 @@ const ORS_LAND = {
   75: ['DE', 'BE'], 78: ['GR'], 88: ['HU'], 94: ['IE'], 97: ['IT'], 110: ['LV'], 116: ['LT'], 117: ['LU'], 141: ['NL', 'BE'],
   148: ['NO'], 159: ['PL'], 160: ['PT'], 162: ['RO'], 179: ['SK'], 180: ['SI'], 187: ['ES'], 192: ['SE'], 193: ['CH'],
   200: ['NL'], 213: ['GB'],
+  2: ['AL'], 23: ['BA'], 106: ['XK'], 118: ['MK'], 132: ['ME'], 175: ['RS'],
 };
 
 /** Antwort von openrouteservice (GeoJSON) in die gemeinsame Form bringen */

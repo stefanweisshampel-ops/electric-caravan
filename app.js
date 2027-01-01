@@ -112,6 +112,9 @@
     nobil: { de: '<a href="https://nobil.no/" target="_blank" rel="noopener">NOBIL</a> – Ladestationsdatenbank für Norwegen und Schweden, gepflegt von Norsk elbilforening im Auftrag von Enova und von der schwedischen Energiebehörde Energimyndigheten (<a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>), ohne Preisangaben', en: '<a href="https://nobil.no/" target="_blank" rel="noopener">NOBIL</a> – charging station database for Norway and Sweden, maintained by the Norwegian EV Association on behalf of Enova and by the Swedish Energy Agency (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), no price data' },
     ecomovement: { de: 'Nationaler Zugangspunkt Belgien (transportdata.be), Daten ausgewählter Betreiber über Eco-Movement', en: 'Belgian National Access Point (transportdata.be), data of selected operators via Eco-Movement', price: true },
     fintraffic: { de: 'Nationaler Zugangspunkt Finnland (Fintraffic/Digitraffic, CC BY 4.0)', en: 'Finnish National Access Point (Fintraffic/Digitraffic, CC BY 4.0)', price: true },
+    myfah: { de: 'Register M.Y.F.A.H., griechisches Verkehrsministerium (<a href="https://data.gov.gr/dataset/dimosios-prosvasima-simeia-fortisis" target="_blank" rel="noopener">data.gov.gr</a>, CC BY 4.0)', en: 'official register M.Y.F.A.H., Greek Ministry of Transport (<a href="https://data.gov.gr/dataset/dimosios-prosvasima-simeia-fortisis" target="_blank" rel="noopener">data.gov.gr</a>, CC BY 4.0)', price: true },
+    // nur einzelne Standorte in Ländern mit dünnen OpenStreetMap-Daten (Balkan), siehe tools/build_ocm.py
+    ocm: { de: '<a href="https://openchargemap.org/" target="_blank" rel="noopener">Open Charge Map</a> (CC BY 4.0), von Freiwilligen gepflegt', en: '<a href="https://openchargemap.org/" target="_blank" rel="noopener">Open Charge Map</a> (CC BY 4.0), maintained by volunteers' },
     pcpr: { de: 'offene Daten der Betreiber nach den britischen Public Charge Point Regulations 2023 (u. a. BP Pulse, Osprey, ChargePlace Scotland, GeniePoint, Evolt; Open Government Licence v3.0)', en: 'operator open data under the UK Public Charge Point Regulations 2023 (including BP Pulse, Osprey, ChargePlace Scotland, GeniePoint, Evolt; Open Government Licence v3.0)', price: true },
   };
   const grid = new Map();
@@ -819,9 +822,15 @@
     if (STAND.DK) osm.unshift({ code: 'DK', name: 'Dänemark', stand: STAND.DK });
     if (osm.length) {
       const st = osm.map((c) => c.stand || '').sort().pop();
+      const namen = (liste) => liste.map((c) => esc(cname(c))).sort((a, b) => a.localeCompare(b, L('de', 'en'))).join(', ');
+      const nurOcm = (c) => c.ocm >= c.n; // noch kein Schnelllader in OpenStreetMap (Albanien, Montenegro, Kosovo)
+      const ocm = namen(osm.filter((c) => c.ocm && !nurOcm(c))), allein = namen(osm.filter(nurOcm));
       lines.push('<b>' + L('Aus OpenStreetMap', 'From OpenStreetMap') + '</b> (© OpenStreetMap-' + L('Mitwirkende', 'contributors') + ', ODbL): ' +
-        osm.map((c) => esc(cname(c))).sort((a, b) => a.localeCompare(b, L('de', 'en'))).join(', ') +
-        L('. Die Einträge stammen von Freiwilligen, Preise fehlen noch. Monatlich aktualisiert, zuletzt am ', '. Entries come from volunteers, prices are still missing. Updated monthly, last on ') + d(st) + '.');
+        namen(osm.filter((c) => !nurOcm(c))) +
+        L('. Die Einträge stammen von Freiwilligen, Preise fehlen noch. Monatlich aktualisiert, zuletzt am ', '. Entries come from volunteers, prices are still missing. Updated monthly, last on ') + d(st) + '.' +
+        (ocm ? L(' Ergänzt aus ', ' Supplemented from ') + '<a href="https://openchargemap.org/" target="_blank" rel="noopener">Open Charge Map</a> (CC BY 4.0): ' + ocm + '.' : ''));
+      if (allein) lines.push('<b>' + L('Aus Open Charge Map', 'From Open Charge Map') + '</b> (<a href="https://openchargemap.org/" target="_blank" rel="noopener">openchargemap.org</a>, CC BY 4.0): ' + allein +
+        L('. Auch diese Einträge stammen von Freiwilligen, ohne Preise.', '. These entries also come from volunteers, without prices.'));
     }
     $('#istand').innerHTML = lines.join('<br>');
   }
