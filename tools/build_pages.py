@@ -344,7 +344,15 @@ BETREIBER = [
     ('jolt', 'Jolt', 'jolt', 'Jolt mit Anhänger', 'Jolt', 'Jolt'),
     ('totalenergies', 'TotalEnergies', 'totalenergies', 'TotalEnergies mit Anhänger', 'TotalEnergies', 'TotalEnergies'),
     ('comfort-charge', 'Comfort Charge', 'comfort charge', 'Comfort Charge mit Anhänger', 'Comfort Charge', 'Comfort Charge'),
+    ('teag', 'TEAG Mobil', 'teag mobil', 'TEAG-Schnelllader mit Anhänger', 'TEAG-Ladesäulen', 'TEAG chargers'),
 ]
+# Dieselben Betreiber im Ausland: Muster für den Betreibernamen (klein), die Schreibweisen unterscheiden sich je Land.
+# Wer hier fehlt, ist (fast) nur in Deutschland vertreten.
+AUSLAND = {
+    'tesla': r'\btesla\b', 'ionity': r'\bionity\b', 'aral-pulse': r'\bbp\b', 'shell': r'\bshell\b', 'allego': r'\ballego\b',
+    'fastned': r'\bfastned\b', 'vattenfall': r'\bvattenfall\b', 'eon': r'\be\.on\b', 'mer': r'^mer\b', 'circle-k': r'\bcircle k\b',
+    'electra': r'\belectra\b', 'jolt': r'\bjolt\b', 'totalenergies': r'\btotal ?energies\b',
+}
 
 
 def t(lang, de, en):
@@ -422,7 +430,37 @@ def points(s, lang):
     return f'{s["n"]} ' + t(lang, 'Ladepunkt' + ('e' if s['n'] != 1 else ''), 'charging point' + ('s' if s['n'] != 1 else ''))
 
 
-def build_betreiber(car, stand, urls):
+def load_ausland(stats):
+    """Pkw-Schnelllader der Betreiber aus AUSLAND in allen Ländern außer Deutschland: {slug: [Standorte]}.
+    Österreich fehlt: Die Daten der E-Control werden nur live abgefragt und nicht gespeichert."""
+    out = {slug: [] for slug in AUSLAND}
+    for c in json.load(open(os.path.join(ROOT, 'data/countries.json'), encoding='utf-8')):
+        cc = c['code']
+        datei = os.path.join(ROOT, 'data', cc, 'sites.json')
+        if cc == 'DE' or not os.path.exists(datei):
+            continue
+        d = json.load(open(datei, encoding='utf-8'))
+        slugs = [next((k for k, rx in AUSLAND.items() if re.search(rx, (o or '').lower())), None) for o in d['ops']]
+        sites = [{'key': '%s-%.4f_%.4f' % (cc, r[0], r[1]), 'lat': r[0], 'lon': r[1], 'op': d['ops'][r[2]], 'st': None, 'slug': slugs[r[2]]}
+                 for r in d['sites'] if r[6] >= MIN_KW and not r[8] & 32]
+        # Mit allen Betreibern zuordnen, damit eine Bewertung nicht zum falschen Nachbarn wandert
+        attach_stats(sites, [r for r in stats if str(r.get('site_key')).startswith(cc + '-')])
+        sites = [s for s in sites if s['slug']]
+        for s in sites:
+            out[s['slug']].append(s)
+    return out
+
+
+def rund(n, lang):
+    """Auf Zehner gerundet: Die Auslandsdaten sind nicht vollständig, eine genaue Zahl täuschte das vor."""
+    return zahl((n + 5) // 10 * 10, lang)
+
+
+def zahl(n, lang):
+    return f'{n:,}'.replace(',', t(lang, '.', ','))
+
+
+def build_betreiber(car, stand, urls, ausland):
     ORDER = {'ja': 0, 'rangieren': 1, 'eng': 2, 'nein': 3, 'ungeeignet': 4, None: 5}
     overview = []
     for slug, name, needle, h1_de, label_de, label_en in BETREIBER:
@@ -432,7 +470,12 @@ def build_betreiber(car, stand, urls):
         cnt = {k: sum(1 for s in lst if status_of(s) == k) for k in STATUS}
         n_r = sum(cnt.values())
         n_good = sum(1 for s in lst if is_drive(s))
-        overview.append((slug, name, len(lst), n_good, n_r))
+        n_op = sum(1 for s in lst if is_drive(s) and not status_of(s))
+        fern = ausland.get(slug, [])
+        n_eu = len(lst) + len(fern) if fern else 0
+        overview.append((slug, name, len(lst), n_good, n_r, n_op, n_eu))
+        x_r = [s for s in fern if status_of(s)]
+        x_ja = sum(1 for s in x_r if is_drive(s))
         rated = sorted((s for s in lst if status_of(s)), key=lambda s: (ORDER[status_of(s)], s['city']))
         near = sorted((s for s in lst if not status_of(s) and s['mw'] is not None and s['mw'] <= 1),
                       key=lambda s: (sorted(s['A'])[0] if s['A'] else 'Z', s['city']))
@@ -458,6 +501,17 @@ def build_betreiber(car, stand, urls):
             intro += counts_text(cnt, n_r, lang) if n_r else t(
                 lang, 'Ob man dort mit Anhänger oder Wohnwagen ohne Abkoppeln laden kann, hat noch niemand bewertet.',
                 'Nobody has rated yet whether you can charge there with a trailer or caravan without unhitching.')
+            if n_eu:
+                n_l = len({s['key'][:2] for s in fern}) + 1
+                bp = slug == 'aral-pulse'
+                intro += ' ' + t(lang, f'In ganz Europa sind es {"mit der Schwestermarke bp pulse " if bp else ""}rund {rund(n_eu, lang)} in {n_l} Ländern',
+                                 f'Across Europe there are around {rund(n_eu, lang)} in {n_l} countries{", including the sister brand bp pulse" if bp else ""}')
+                if x_r:
+                    intro += t(lang, f'; im Ausland sind {len(x_r)} bewertet' if len(x_r) > 1 else '; im Ausland ist einer bewertet',
+                               f'; {len(x_r)} outside Germany {"have" if len(x_r) > 1 else "has"} been rated')
+                    if x_ja:
+                        intro += t(lang, f', {x_ja} davon mit Durchfahrt', f', {x_ja} of them drive-through')
+                intro += '.'
             btn = t(lang, f'Alle {len(lst)} Standorte von {name} auf der Karte', f'All {len(lst)} {name} sites on the map')
             price = ''
             if prices:
@@ -472,6 +526,8 @@ def build_betreiber(car, stand, urls):
                            f'Mehr zum Laden mit Gespann im <a href="{p["ratgeber"]}">Ratgeber</a>.',
                      f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}. Ratings are updated daily; the map always has the latest. '
                      f'More about charging with a trailer in the <a href="{p["ratgeber"]}">guide</a>.')
+            if n_eu:
+                hint += ' ' + auslands_hinweis(lang)
             body = f'''<p class="crumbs"><a href="{p['home']}">{p['start']}</a> › <a href="{p['betreiber']}">{p['betreiber_t']}</a> › {E(name)}</p>
 <h1>{E(h1)}</h1>
 <p class="lead">{E(intro)}</p>
@@ -501,8 +557,9 @@ def build_betreiber(car, stand, urls):
 <p class="lead">{t(lang, 'An welcher Ladesäule von Tesla, IONITY, EnBW, Aral pulse und anderen Betreibern kann das Gespann beim Laden angehängt bleiben? Hier stehen für jeden großen Betreiber alle bisherigen Bewertungen von Gespannfahrern.',
                          'Which chargers of Tesla, IONITY, EnBW, Aral pulse and other operators in Germany work with the trailer still attached? Here you find all ratings so far for each large operator.')}</p>
 {betreiber_links(overview, lang, True)}
-<p class="hint">{t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Gezählt sind Pkw-Schnelllader ab {MIN_KW} kW.',
-                   f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}. Counted are fast chargers for cars from {MIN_KW} kW.')}</p>'''
+<p class="hint">{t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Gezählt sind Pkw-Schnelllader ab {MIN_KW} kW in Deutschland.',
+                   f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}. Counted are fast chargers for cars from {MIN_KW} kW in Germany.')}</p>
+<p class="hint">{auslands_hinweis(lang)}</p>'''
         write(p['betreiber'], page(
             t(lang, 'Ladesäulen mit Anhänger nach Betreiber: Tesla, IONITY, EnBW', 'Charging with a trailer by operator: Tesla, IONITY, EnBW'),
             t(lang, 'E-Auto mit Anhänger oder Wohnwagen laden: Welche Ladestationen von Tesla, IONITY, EnBW und Aral pulse gehen mit Gespann, ohne abzukoppeln?',
@@ -512,12 +569,26 @@ def build_betreiber(car, stand, urls):
     return overview
 
 
-def betreiber_links(overview, lang, mit_durchfahrt=False):
+def auslands_hinweis(lang):
+    return t(lang, 'Europazahlen unvollständig und ohne Österreich. Daten: amtliche Register und © OpenStreetMap-Mitwirkende, <a href="/#info">alle Quellen</a>.',
+             'Figures for Europe are incomplete and exclude Austria. Data: national registers and © OpenStreetMap contributors, <a href="/en/#info">all sources</a>.')
+
+
+def betreiber_links(overview, lang, ausfuehrlich=False):
+    """ausfuehrlich: auf der Betreiberübersicht auch Durchfahrt und Europa, im Ratgeber nur die Kurzform."""
+    def zeile(n, g, r, n_op, n_eu):
+        x = f'{zahl(n, lang)} {t(lang, "Schnelllader", "fast-charging sites")}'
+        if r:
+            x += f' · {r} {t(lang, "bewertet", "rated")}'
+        if ausfuehrlich and g:
+            x += f' · {g} {t(lang, "mit Durchfahrt", "drive-through")}'
+            if n_op:
+                x += t(lang, f', davon {n_op} laut Betreiber', f', {n_op} of them according to the operator')
+        if ausfuehrlich and n_eu:
+            x += f'<br>{t(lang, "Europa: rund", "Europe: around")} {rund(n_eu, lang)}'
+        return x
     return '<ul class="alist">' + ''.join(
-        f'<li><a href="{P[lang]["betreiber"]}{slug}/"><b>{E(name)}</b></a><span>{n} {t(lang, "Schnelllader", "fast-charging sites")}'
-        + (f' · {r} {t(lang, "bewertet", "rated")}' if r else '')
-        + (f' · {g} {t(lang, "mit Durchfahrt", "drive-through")}' if g and mit_durchfahrt else '') + '</span></li>'
-        for slug, name, n, g, r in overview) + '</ul>'
+        f'<li><a href="{P[lang]["betreiber"]}{slug}/"><b>{E(name)}</b></a><span>{zeile(*z)}</span></li>' for slug, name, *z in overview) + '</ul>'
 
 
 def template(name, lang):
@@ -865,7 +936,7 @@ def build():
     urls = [('/', '/en/', '1.0')] + [(P['de'][k], P['en'][k], prio) for k, prio in
                                      (('autobahn', '0.8'), ('ratgeber', '0.8'), ('faq', '0.8'), ('app', '0.6'))] + [('/neu/', None, '0.5')]
     autobahnen, total_rated = build_autobahn(car, stand, d.get('priceStand', ''), d.get('axes', {}), urls)
-    betreiber = build_betreiber(car, stand, urls)
+    betreiber = build_betreiber(car, stand, urls, load_ausland(stats))
     build_ratgeber(car, stand, betreiber, autobahnen)
     build_route_dk(car, stats, urls)
     build_faq()
