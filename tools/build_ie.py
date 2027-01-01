@@ -7,7 +7,7 @@ Quelle:  Data Exchange Platform (DXP) von Transport Infrastructure Ireland (TII)
 Preise:  Energiepreis €/kWh inkl. MwSt. Ist der Steuersatz am Tarif angegeben, zählt er. Fehlt er, ist es je Betreiber
          verschieden, ob der Preis netto oder brutto gemeldet ist: siehe MWST (Abgleich mit den veröffentlichten Preisen).
          Betreiber ohne Eintrag dort bekommen keinen Preis. Ebenfalls ohne Preis: Tarife mit Startgebühr (ePower, EZO) und
-         solche, deren kWh-Preis von der Uhrzeit abhängt (Tesla). Standgebühren nach 45 Minuten oder später (ESB, IONITY,
+         solche, deren kWh-Preis nicht an allen Tagen rund um die Uhr gleich ist (Tesla). Standgebühren nach 45 Minuten oder später (ESB, IONITY,
          Weev) stehen nicht im Preis.
 Leistung: EZO und InstaVolt melden sie nicht. Dann Spannung × Stromstärke, höchstens OHNE_ANGABE_MAX kW.
 Orte:    data/IE/orte.json bleibt unverändert (GeoNames, aus dem OSM-Lauf).
@@ -35,6 +35,7 @@ INTERN = re.compile(r'\s*\bIE\d{4}\b')   # EZO: Kennung im Adressfeld
 STRASSE = re.compile(r'\b(road|rd|street|st|avenue|ave|lane|drive|quay|square|terrace|row|way|hill)\b\.?$', re.I)
 REST_RE = re.compile(r'\bservices? area\b|\bmotorway\b|\b(?:north|south|east|west)bound\b|\bM\d{1,2} (?:plaza|services)\b', re.I)
 TRUCK_RE = re.compile(r'(?<![a-z])trucks?\b|milence|\be-?hgv', re.I)
+TAGE = {'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'}
 PAY_CAPS = {'CREDIT_CARD_PAYABLE', 'DEBIT_CARD_PAYABLE', 'CONTACTLESS_CARD_SUPPORT', 'PED_TERMINAL'}
 
 
@@ -52,13 +53,22 @@ def num(x):
         return None
 
 
+def tage_ganz(el):
+    """Wochentage, an denen das Tarifelement rund um die Uhr gilt (ESB und andere schreiben 00:00–23:59 dazu)"""
+    e = {k: v for k, v in (el.get('restrictions') or {}).items() if v not in (None, '', [], 0)}
+    if set(e) - {'start_time', 'end_time', 'day_of_week', 'min_duration', 'max_duration'} or e.get('start_time', '00:00') != '00:00' \
+            or e.get('end_time', '23:59') not in ('23:59', '24:00', '00:00'):
+        return set()
+    return set(e.get('day_of_week') or TAGE)
+
+
 def energiepreis(t, cpo, heute):
     """Energiepreis inkl. MwSt. oder None, wenn er nicht eindeutig ist"""
     if t.get('currency') != 'EUR' or t.get('min_price'):
         return None
     if (t.get('start_date_time') or '')[:10] > heute or (t.get('end_date_time') or '9')[:10] < heute:
         return None
-    preise = set()
+    preise, tage = set(), set()
     for el in t.get('elements') or []:
         ab = num((el.get('restrictions') or {}).get('min_duration')) or 0
         for c in el.get('price_components') or []:
@@ -68,9 +78,10 @@ def energiepreis(t, cpo, heute):
                 if satz is None:
                     return None
                 preise.add(round(p * (1 + satz / 100), 2))
+                tage |= tage_ganz(el)
             elif p > 0 and (c.get('type') == 'FLAT' or ab < UEBERZIEHEN_AB):
                 return None
-    return preise.pop() if len(preise) == 1 and 0.20 <= min(preise) <= 2.0 else None
+    return preise.pop() if len(preise) == 1 and tage >= TAGE and 0.20 <= min(preise) <= 2.0 else None
 
 
 def leistung(c):
@@ -102,6 +113,15 @@ HEUTE = datetime.date.today().isoformat()
 cpos = load(sys.argv[1])
 tarife = {(c['idro_id'], t['id']): t for c in load(sys.argv[2]) for t in c.get('tariffs') or []}
 preis = {k: energiepreis(t, k[0], HEUTE) for k, t in tarife.items()}
+
+# Fehlen Tarife, verlören die Stationen still ihren Preis: dann lieber abbrechen und den alten Stand behalten
+genannt = {(c['idro_id'], i) for c in cpos for l in c.get('locations') or [] for e in l.get('evses') or []
+           for k in e.get('connectors') or [] for i in k.get('tariff_ids') or []}
+fehlt = {k for k in genannt if not any(c.get('type') == 'ENERGY' for el in (tarife.get(k) or {}).get('elements') or []
+                                       for c in el.get('price_components') or [])}
+leer = {k[0] for k in genannt} - {k[0] for k in genannt - fehlt}
+if not genannt or leer or len(fehlt) > 0.1 * len(genannt):
+    raise SystemExit('Tarife unvollständig: %d von %d fehlen, ganz ohne: %s' % (len(fehlt), len(genannt), sorted(leer) or '–'))
 
 cand, stat = [], collections.Counter()
 for cpo in cpos:
@@ -163,9 +183,22 @@ for cpo in cpos:
             'price': min(prices) if prices else None, 'since': '',
         })
 
+
+def marke(op):
+    o = op.lower()
+    return 'ezo' if 'easygo' in o else next((m for m in ('ezo', 'esb', 'applegreen', 'epower', 'tesla', 'ionity', 'circle k', 'lidl', 'weev',
+                                                         'instavolt', 'porsche') if m in o), o)
+
+
+def gleicher(osm_op, s):
+    """Ersetzt der Registerstandort den aus OSM? Andere Betreiber nur bis 80 m: dort wurde meist nur der Betreiber gewechselt."""
+    a, b = marke(osm_op), marke(s['op'])
+    return True if a == b or (a, b) == ('ezo', 'lidl') else 'near'   # EasyGo (heute EZO) betrieb die Säulen bei Lidl
+
+
 print('DXP Irland: Betreiber', len(cpos), '· Standorte', sum(len(c.get('locations') or []) for c in cpos), '· DC ab 50 kW:', len(cand), '· Stand', HEUTE)
 for k, v in sorted(stat.items(), key=str):
     print('  ', k if isinstance(k, str) else ' '.join(k), v)
 sites = cluster(cand)
 motorway(sites, 'IRL')
-write('IE', sites, HEUTE, 'tii', 'CC BY 4.0, Transport Infrastructure Ireland (TII), Data Exchange Platform')
+write('IE', sites, HEUTE, 'tii', 'CC BY 4.0, Transport Infrastructure Ireland (TII), Data Exchange Platform', match=gleicher)
