@@ -463,6 +463,7 @@
     if (plan) {
       letzter = Object.assign({ zeit: Date.now() }, von, { plan });
       wahl = null; merkePlan();
+      if (G.spende && !plan.luecke) G.spende.geplant(anfrage);
       G.bewertungenNeu();  // der Server rechnet mit neueren Bewertungen als eine schon länger offene App
       const imForm = seite === 'form' && sichtbar(), imPlan = seite === 'plan';
       if (imForm || (imPlan && sichtbar())) zeigePlan();
@@ -592,6 +593,7 @@
       '<ol class="pro-liste"><li class="pro-ende"><span class="pro-nr rand">A</span><div><div class="t">' + esc(letzter.start) + '</div><div class="m">' + L('Abfahrt mit ', 'departure with ') + pct(letzter.startSoc) + '</div></div></li>' +
       a.stopps.map((s, i) => stoppHtml(s, i, weg)).join('') +
       '<li class="pro-ende"><span class="pro-nr rand">B</span><div><div class="t">' + esc(letzter.ziel) + '</div><div class="m">' + (a.ziel ? 'km ' + Math.round(p.route.km) + L(' · Ankunft mit ', ' · arrive with ') + pct(a.ziel.ankunftSoc) : L('mit diesen Einstellungen nicht erreichbar', 'not reachable with these settings')) + '</div></div></li></ol>' +
+      (G.spende && !a.luecke ? G.spende.hinweis() : '') +
       sonst.map((h) => '<div class="note">' + esc(hinweisText(h)) + '</div>').join('') +
       '<div class="note"><b>' + L('Quellen: ', 'Sources: ') + '</b>' + p.quellen.map((q) => esc(quelleText(q))).join(' · ') + '</div>' +
       '<div class="act"><span class="m">' + L('Geplant: ', 'Planned: ') + esc(wann(letzter.zeit)) + '</span><button type="button" class="btn link" id="ploesch">' + L('Plan löschen', 'Delete plan') + '</button></div>';
@@ -622,6 +624,7 @@
     alle('[data-zurueck]', () => setze(null));
     alle('[data-neuplanen]', neuPlanen);
     alle('#ploesch', loeschePlan);
+    alle('[data-sp]', () => { scroll = body.scrollTop; });  // app.js öffnet „Verbrauch spenden“ über dem Plan
   }
   function zeigePlan() { seite = 'plan'; fehler = null; scroll = $('#body').scrollTop = 0; G.setSheet('mid'); zeichne(); zeigeKarte(true); }
 
@@ -695,7 +698,7 @@
   function pruefeStopps() {
     merkeOffline(ungeeignete());
     const fehlt = ansicht(letzter.plan, wahl).stopps.flatMap((s) => [s.station].concat(s.alternativen || [], ersatz(letzter.plan, s.station).slice(0, 6))).map((s) => s.key).filter((k) => !G.geladen(k));
-    if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && fehlt.every(G.geladen)) zeichne(); });
+    if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && sichtbar() && fehlt.every(G.geladen)) zeichne(); });
   }
   function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }
   const sichtbar = () => !!$('#body .pro');

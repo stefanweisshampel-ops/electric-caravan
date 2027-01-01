@@ -123,6 +123,7 @@
   const AS = new Set();
   let map = null, mapReady = false, hasGlyphs = true;
   let route = null, detail = null, pending = null, saving = false;
+  let spende = null;  // Verbrauch spenden, nur in der App und mit Schalter, siehe startSpende
   let pro = null;  // Routenplanung (pro.js), nur in der App mit eigener Kennung, siehe startPro
   // backend
   let backend = 'demo', sb = null, user = null;
@@ -1122,6 +1123,7 @@
   function renderList() {
     if (nearPick) return renderNearPick();
     if (route) return renderRoute();
+    if (spende && spende.zeige()) return;
     if (pro && pro.zeige()) return;
     const head = $('#sheethead'), body = $('#body');
     if (!mapReady) { head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2>'; body.innerHTML = '<div class="empty">' + L('Karte wird geladen …', 'Loading map …') + '</div>'; return; }
@@ -1129,7 +1131,7 @@
     const inView = sites.filter((s) => passes(s) && b.contains([s.lon, s.lat]));
     head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2><span class="sub">' + inView.length.toLocaleString(L('de-DE', 'en-GB')) + L(' im Ausschnitt', ' in view') + (backend === 'demo' ? ' · Demo' : '') + '</span>';
     if (z < 8 && inView.length > 150) {
-      body.innerHTML = hereBtn + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
+      body.innerHTML = (spende ? spende.frage() : '') + hereBtn + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
         'Tippe einen Standort an, prüfe ihn per Luftbild und bewerte ihn: <b>Durchfahrt</b>, <b>nur wenn wenig los</b>, <b>abkoppeln</b> oder <b>ungeeignet</b>. ' +
         'Bisher bewertet: <b>' + ratedSites.size.toLocaleString('de-DE') + '</b> Standort' + (ratedSites.size === 1 ? '' : 'e') + (mineSites.size ? ', davon <b>' + mineSites.size + '</b> von dir' : '') + '.',
         'Search above for a <b>place</b> or a <b>German motorway</b> (e.g. “A9”), use the location button or zoom into the map.<br><br>' +
@@ -1140,7 +1142,7 @@
     inView.forEach((s) => { s._d = dist(c.lat, c.lng, s.lat, s.lon); });
     inView.sort((a, b2) => a._d - b2._d);
     const shown = inView.slice(0, 120);
-    body.innerHTML = hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
+    body.innerHTML = (spende ? spende.frage() : '') + hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
       (inView.length > shown.length ? '<div class="empty">' + L('Die ' + shown.length + ' nächsten zur Kartenmitte. Zoome hinein für mehr.', 'The ' + shown.length + ' closest to the map centre. Zoom in for more.') + '</div>' : '')
       : '<div class="empty">' + L('Keine Schnelllader mit diesen Filtern im Ausschnitt.', 'No fast chargers with these filters in view.') + '</div>') + legalHtml;
     bindRows();
@@ -1214,6 +1216,7 @@
   }
   function startRoute(a) {
     if (pro) pro.zu();
+    if (spende) spende.schliesse();
     route = { a, dir: store('gl-dir-' + a) || 1 };
     detail = null;
     if (mapReady) {
@@ -1475,7 +1478,7 @@
     const head = $('#sheethead'), body = $('#body');
     const keepScroll = body.dataset.site === String(s.i) ? body.scrollTop : 0;
     const noteDraft = $('#note') && body.dataset.site === String(s.i) ? $('#note').value : null;
-    head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + L('-Liste', ' list') : pro && pro.offen() ? L('Route', 'Route') : L('Liste', 'List')) + '</button>';
+    head.innerHTML = '<button class="backbtn" id="back">‹ ' + (route ? esc(route.a) + L('-Liste', ' list') : spende && spende.offen() ? L('Spende', 'Donation') : pro && pro.offen() ? L('Route', 'Route') : L('Liste', 'List')) + '</button>';
     $('#back').addEventListener('click', closeDetail);
     setTimeout(() => {
       const b1 = $('#share'), b2 = $('#sharecopy');
@@ -1550,6 +1553,7 @@
   // ---------- account ----------
   function renderAcct() {
     if (pro) pro.konto();
+    if (spende) spende.konto();
     const el = $('#acct'); if (!el) return;
     $('#ibadge').style.display = (backend === 'supabase' && user) ? 'block' : 'none';
     if (backend === 'demo') {
@@ -1557,12 +1561,12 @@
       return;
     }
     if (!user) {
-      el.innerHTML = L('<b>Nicht angemeldet.</b> Zum Bewerten mit E-Mail anmelden – ohne Passwort, du bekommst einen Link und einen Code.', '<b>Not signed in.</b> Sign in with your email to rate – no password, you get a link and a code.') + loginHtml('a', '');
+      el.innerHTML = L('<b>Nicht angemeldet.</b> Zum Bewerten mit E-Mail anmelden – ohne Passwort, du bekommst einen Link und einen Code.', '<b>Not signed in.</b> Sign in with your email to rate – no password, you get a link and a code.') + loginHtml('a', '') + (spende ? spende.menue() : '');
       bindLogin('a');
       return;
     }
     el.innerHTML = L('Angemeldet als <b>', 'Signed in as <b>') + esc(user.email || '') + L('</b><br>Deine Bewertungen: <b>', '</b><br>Your ratings: <b>') + mineSites.size + '</b>' +
-      '<div class="act"><button class="btn ghost" id="alogout">' + L('Abmelden', 'Sign out') + '</button></div>';
+      '<div class="act"><button class="btn ghost" id="alogout">' + L('Abmelden', 'Sign out') + '</button></div>' + (spende ? spende.menue() : '');
     $('#alogout').addEventListener('click', logout);
   }
 
@@ -1709,6 +1713,418 @@
   $('#iclose').addEventListener('click', () => $('#imodal').classList.remove('open'));
   $('#imodal').addEventListener('click', (e) => { if (e.target.id === 'imodal') $('#imodal').classList.remove('open'); });
 
+  // ---------- Verbrauch spenden ----------
+  // Freiwillige Datenspende nach der Fahrt (docs/verbrauch-spenden.md). Nur in der App, gespeichert wird nur mit Konto über die
+  // Datenbankfunktion verbrauch_spenden (supabase/verbrauch-spenden.sql), die alles noch einmal prüft. Die Kennung ist kein Schutz.
+  // Der Schalter bleibt aus, bis Datenschutzerklärung und Einwilligung geprüft sind. Testen auf einem Gerät:
+  // localStorage.setItem('gl-spende-test', 'true') in den DevTools der Test-App, dann neu laden.
+  const SPENDE_AN = false;
+  const SPENDE_FASSUNG = '2027-01';  // bei jeder Änderung an Einwilligung oder Kleingedrucktem erhöhen, alte Fassung in docs/ behalten
+  // <spende-rein> Reine Funktionen ohne Seite und ohne Netz (Tests: tests/planer/spende.test.js)
+  const spendeSichtbar = (an, kennung, test) => (an || test === true) && /GespannLaderApp\//.test(kennung);
+  /** Kalendertag auf dem Gerät, „2027-01-31“ */
+  const spendeTag = (t) => { const d = new Date(t), zwei = (x) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + zwei(d.getMonth() + 1) + '-' + zwei(d.getDate()); };
+  const spendeAlter = (datum, heute) => Math.round((Date.parse(heute) - Date.parse(datum)) / 864e5);
+  /** merker = { datum, verbrauch, akku } der letzten Planung, regeln = { nein: Zahl der Absagen, gefragt: Datum der zuletzt nachgefragten Planung } */
+  function spendeFaellig(merker, regeln, heute) {
+    if (!merker || (regeln.nein || 0) >= 2 || regeln.gefragt === merker.datum) return false;
+    const tage = spendeAlter(merker.datum, heute);
+    return tage >= 1 && tage <= 30;
+  }
+  /** kWh/100 km ↔ mi/kWh, in beide Richtungen gleich (Faktor wie in supabase/functions/_shared/planer/einheiten.js) */
+  const spendeUm = (x) => 62.14 / x;
+  /** Zahl aus einem Eingabefeld, Komma oder Punkt; null = keine Zahl oder außerhalb der Grenzen */
+  function spendeZahl(text, min, max) {
+    const t = String(text == null ? '' : text).trim().replace(',', '.').replace(/^[−–]/, '-');
+    const x = /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+    return x >= min && x <= max ? x : null;
+  }
+  /** Verbrauch in kWh/100 km mit einer Nachkommastelle, null = außerhalb der Grenzen */
+  function spendeKwh(text, einheit, min, max) {
+    const x = spendeZahl(text, 0.1, 1000);
+    if (x == null) return null;
+    const k = Math.round((einheit === 'mikwh' ? spendeUm(x) : x) * 10) / 10;
+    return k >= min && k <= max ? k : null;
+  }
+  /** Einheit gewechselt: nur umrechnen, was in der alten Einheit sinnvoll war. Wer „1,8“ tippt und dann mi/kWh wählt, meint 1,8 mi/kWh. */
+  function spendeWechsel(text, von) {
+    const k = spendeKwh(text, von, 9, 200);
+    return k == null ? text : String(von === 'mikwh' ? k : Math.round(spendeUm(k) * 100) / 100);
+  }
+  const SPENDE_KLASSEN = ['offen', 'koffer-flach', 'koffer-hoch', 'pferd', 'boot-klein', 'boot-gross', 'falt', 'wohnwagen-klein', 'wohnwagen-gross', 'sonstiges'];
+  const spendeKoffer = (klasse) => klasse === 'koffer-flach' || klasse === 'koffer-hoch';
+  /** Formular prüfen: { daten } für die Datenbankfunktion oder { fehlt: Feldname }. Freiwillige Felder dürfen leer sein, aber nicht unsinnig. */
+  function spendePruefen(f) {
+    const kurz = (t) => String(t || '').trim().replace(/\s+/g, ' '), leer = (t) => !kurz(t);
+    const d = { p_id: f.id, p_auto: kurz(f.auto) };
+    if (d.p_auto.length < 2 || d.p_auto.length > 60) return { fehlt: 'auto' };
+    if (!SPENDE_KLASSEN.includes(f.klasse)) return { fehlt: 'klasse' };
+    d.p_klasse = f.klasse;
+    d.p_klasse_text = f.klasse === 'sonstiges' ? kurz(f.klasseText) : null;
+    if (d.p_klasse_text !== null && (d.p_klasse_text.length < 2 || d.p_klasse_text.length > 60)) return { fehlt: 'klasseText' };
+    d.p_front_schraeg = spendeKoffer(f.klasse) ? !!f.front : null;
+    d.p_verbrauch_mit = spendeKwh(f.mit, f.einheit, 10, 80);
+    if (d.p_verbrauch_mit == null) return { fehlt: 'mit' };
+    d.p_verbrauch_ohne = spendeKwh(f.ohne, f.einheit, 10, 80);
+    if (d.p_verbrauch_ohne == null) return { fehlt: 'ohne' };
+    d.p_tempo = Number(f.tempo);
+    if (![80, 90, 100].includes(d.p_tempo)) return { fehlt: 'tempo' };
+    if (!['flach', 'huegelig', 'bergig'].includes(f.gelaende)) return { fehlt: 'gelaende' };
+    d.p_gelaende = f.gelaende;
+    d.p_strecke_km = spendeZahl(f.strecke, 50, 5000);
+    if (d.p_strecke_km == null) return { fehlt: 'strecke' };
+    d.p_strecke_km = Math.round(d.p_strecke_km);
+    d.p_anhaenger = kurz(f.anhaenger).slice(0, 60) || null;
+    const zahlen = { geplant: ['p_verbrauch_geplant', () => spendeKwh(f.geplant, f.einheit, 9, 200)], akku: ['p_akku_kwh', () => spendeZahl(f.akku, 10, 300), 10],
+      gewicht: ['p_gewicht_kg', () => spendeZahl(f.gewicht, 50, 5000), 1], hoehe: ['p_hoehe_m', () => spendeZahl(f.hoehe, 0.3, 4), 100], temperatur: ['p_temperatur', () => spendeZahl(f.temperatur, -30, 50), 1] };
+    for (const k of Object.keys(zahlen)) {
+      const [name, lies, genau] = zahlen[k], x = leer(f[k]) ? null : lies();
+      if (x == null && !leer(f[k])) return { fehlt: k };
+      d[name] = x == null || !genau ? x : Math.round(x * genau) / genau;
+    }
+    d.p_wind = f.wind || null;
+    d.p_zielland = f.zielland || null;
+    return { daten: d };
+  }
+  // </spende-rein>
+  const loginStand = () => (user ? 'an' : loginSent ? 'code' + loginSent.at : loginPw ? 'pw' : 'aus');
+
+  function startSpende() {
+    const MERKER = 'gl-spende-merker', REGELN = 'gl-spende-regeln', ENTWURF = 'gl-spende-entwurf', OFFEN = 'gl-spende-offen';
+    const KLASSEN = {
+      offen: [L('Offen / flach beladen', 'Open / low load'), L('ohne Aufbau, Ladung unterhalb des Autodachs', 'no superstructure, load below the car’s roof')],
+      'koffer-flach': [L('Koffer flach', 'Box, low'), L('nicht höher als das Auto', 'not higher than the car')],
+      'koffer-hoch': [L('Koffer hoch', 'Box, high'), L('höher als das Auto, auch hohe Plane', 'higher than the car, including high tarpaulins')],
+      pferd: [L('Pferdeanhänger', 'Horse trailer'), ''],
+      'boot-klein': [L('Boot klein', 'Boat, small'), L('nicht breiter und nicht höher als das Auto', 'neither wider nor higher than the car')],
+      'boot-gross': [L('Boot groß', 'Boat, large'), L('breiter oder höher als das Auto', 'wider or higher than the car')],
+      falt: [L('Falt- oder Miniwohnwagen', 'Folding or mini caravan'), L('während der Fahrt flach oder sehr klein', 'low or very small while driving')],
+      'wohnwagen-klein': [L('Wohnwagen klein', 'Caravan, small'), L('bis 1.500 kg zulässige Gesamtmasse', 'up to 1,500 kg maximum permitted mass')],
+      'wohnwagen-gross': [L('Wohnwagen groß', 'Caravan, large'), L('über 1.500 kg', 'over 1,500 kg')],
+      sonstiges: [L('Sonstiges', 'Other'), L('kurz beschreiben', 'describe briefly')],
+    };
+    const GELAENDE = { flach: L('flach', 'flat'), huegelig: L('hügelig', 'hilly'), bergig: L('bergig', 'mountainous') };
+    const WIND = { wenig: L('wenig Wind', 'little wind'), gegenwind: L('Gegenwind', 'headwind'), rueckenwind: L('Rückenwind', 'tailwind'), seitenwind: L('Seitenwind', 'crosswind') };
+    const LAENDER = 'AL AT BA BE BG CH CZ DE DK EE ES FI FR GB GR HR HU IE IT LT LU LV ME MK NL NO PL PT RO RS SE SI SK XK'.split(' ');
+    let landName = (c) => c;
+    try { const n = new Intl.DisplayNames([LANG], { type: 'region' }); landName = (c) => (c ? n.of(c) : c); } catch (e) { /* dann das Kürzel */ }
+    const FEHLT = {
+      auto: L('Bitte das Automodell eingeben.', 'Please enter the car model.'),
+      klasse: L('Bitte die Anhängerklasse wählen.', 'Please choose the trailer class.'),
+      klasseText: L('Bitte den Anhänger kurz beschreiben.', 'Please describe the trailer briefly.'),
+      mit: L('Verbrauch mit Anhänger: bitte 10 bis 80 kWh/100 km (etwa 0,8 bis 6,2 mi/kWh).', 'Consumption with trailer: please enter 10 to 80 kWh/100 km (about 0.8 to 6.2 mi/kWh).'),
+      ohne: L('Verbrauch ohne Anhänger: bitte 10 bis 80 kWh/100 km (etwa 0,8 bis 6,2 mi/kWh).', 'Consumption without trailer: please enter 10 to 80 kWh/100 km (about 0.8 to 6.2 mi/kWh).'),
+      tempo: L('Bitte das Tempo wählen.', 'Please choose the speed.'),
+      gelaende: L('Bitte das Gelände wählen.', 'Please choose the terrain.'),
+      strecke: L('Gemessene Strecke: bitte mindestens 50 km.', 'Measured distance: please enter at least 50 km.'),
+      geplant: L('„Womit hattest du gerechnet?“ passt nicht. Bitte prüfen oder leer lassen.', '“What had you expected?” doesn’t look right. Please check it or leave it empty.'),
+      akku: L('Akkugröße: bitte 10 bis 300 kWh oder leer lassen.', 'Battery size: please enter 10 to 300 kWh or leave it empty.'),
+      gewicht: L('Gewicht: bitte 50 bis 5.000 kg oder leer lassen.', 'Weight: please enter 50 to 5,000 kg or leave it empty.'),
+      hoehe: L('Höhe: bitte 0,3 bis 4 Meter oder leer lassen.', 'Height: please enter 0.3 to 4 metres or leave it empty.'),
+      temperatur: L('Temperatur: bitte −30 bis 50 °C oder leer lassen.', 'Temperature: please enter −30 to 50 °C or leave it empty.'),
+    };
+    const FREIWILLIG = ['anhaenger', 'geplant', 'akku', 'gewicht', 'hoehe', 'wind', 'temperatur', 'zielland'];
+    const vergiss = (k) => { try { localStorage.removeItem(k); } catch (e) { /* egal */ } };
+    const regeln = () => store(REGELN) || {};
+    const heute = () => spendeTag(Date.now());
+    const merker = () => { const m = store(MERKER); return m && m.datum ? m : null; };
+
+    let seite = null;            // null (zu) | 'form' | 'danke' | 'meine'
+    let f = null, einwilligung = false, loginNoetig = false, sendet = false, fehler = '', gezeigterLogin = null;
+    let frage = null, uhr = null;  // Nachfrage in dieser Sitzung: null | Datum der Planung (wird gezeigt) | 'weg'
+    let groesse = 'mid';           // Listenbereich vor dem Öffnen
+    const umgerechnet = {};        // zuletzt umgerechnete Felder: { alt, neu }
+    let liste = null, listeVon = null, frageLoeschen = null;  // „Meine Spenden“: null = lädt, false = Fehler
+
+    // Aufräumen: Merker nach 30 Tagen, Entwurf nach einem Tag
+    { const m = store(MERKER), e = store(ENTWURF);
+      if (m && !(m.datum && spendeAlter(m.datum, heute()) <= 30)) vergiss(MERKER);
+      if (e && !(Date.now() - e.zeit < 864e5)) vergiss(ENTWURF); }
+
+    function neuesFormular() {
+      const e = store(ENTWURF);
+      if (e && e.f && Date.now() - e.zeit < 864e5) return e.f;
+      const m = merker(), einheit = (store('gl-pro-form') || {}).einheit === 'mikwh' ? 'mikwh' : 'kwh100';
+      const schreibe = (x) => (x == null ? '' : DEC(x));
+      return { id: crypto.randomUUID(), einheit, akku: schreibe(m && m.akku),
+        geplant: schreibe(m && m.verbrauch ? (einheit === 'mikwh' ? Math.round(spendeUm(m.verbrauch) * 100) / 100 : m.verbrauch) : null) };
+    }
+    const merkeEntwurf = () => store(ENTWURF, { zeit: Date.now(), f });
+
+    // ---------- Formular ----------
+    const gruppe = (k, name, inhalt, hinweis) => '<div class="fgroup" data-feld="' + k + '"><label class="lbl" for="sp-' + k + '">' + name + '</label>' + inhalt + (hinweis ? '<small class="sp-hinweis">' + hinweis + '</small>' : '') + '</div>';
+    const feld = (k, ph, mehr, einheit) => '<div class="sp-wert"><input class="txt" id="sp-' + k + '" data-f="' + k + '" autocomplete="off" ' + (mehr || 'maxlength="60"') + ' placeholder="' + esc(ph) + '" value="' + esc(f[k]) + '">' + (einheit ? '<span>' + einheit + '</span>' : '') + '</div>';
+    const zahlFeld = (k, ph, einheit) => feld(k, ph, 'inputmode="decimal" maxlength="7"', einheit);
+    const wahl = (k, name, werte) => '<div class="fgroup" data-feld="' + k + '"><div class="lbl" id="sp-' + k + '-l">' + name + '</div><div class="seg" role="group" aria-labelledby="sp-' + k + '-l">' +
+      werte.map(([v, t]) => '<button type="button" data-sp="wahl" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + (String(f[k]) === String(v)) + '"' + (String(f[k]) === String(v) ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div></div>';
+    const auswahl = (k, name, werte) => gruppe(k, name, '<select class="txt" id="sp-' + k + '" data-f="' + k + '"><option value="">' + L('keine Angabe', 'not specified') + '</option>' +
+      werte.map(([v, t]) => '<option value="' + v + '"' + (f[k] === v ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>');
+    function formHtml() {
+      const e = f.einheit === 'mikwh' ? 'mi/kWh' : 'kWh/100&nbsp;km', mph = (k, m) => k + ' km/h' + (LANG === 'en' ? '<br>(' + m + ' mph)' : '');
+      const bsp = (k, m) => (f.einheit === 'mikwh' ? m : k);
+      return '<div class="sp-titel">' + L('Magst du Gespann-Lader deine Verbrauchsdaten spenden?', 'Would you like to donate your consumption data to Gespann-Lader?') + '</div>' +
+        '<p>' + L('Im Moment hilft Gespann-Lader vor allem denen, die schon eine Weile mit E-Auto und Anhänger unterwegs sind. Du kannst sicher gut abschätzen, wie viel dein Gespann auf der nächsten Tour verbraucht. Bald kommen aber neue E-Gespann-Piloten dazu, für die der Sommerurlaub die erste Reise mit Anhänger ist.',
+          'At the moment, Gespann-Lader mainly helps people who have been towing with an electric car for a while. You can probably estimate well how much your rig will use on the next trip. But soon there will be new drivers for whom the summer holiday is their first journey with a trailer.') + '</p>' +
+        '<details class="sp-mehr"><summary>' + L('Warum?', 'Why?') + '</summary><p>' +
+        L('Wenn es Daten von echten Fahrten mit verschiedenen Anhängern gibt, kann die Routenplanung ihnen sagen, ob der angenommene Verbrauch realistisch ist. Aus den Fahrten mit meinem kleinen Tomplan TF 5SP kann ich niemandem raten, der mit einem Hobby Prestige 720 losfährt, gut 9 Meter lang.',
+          'With data from real trips with different trailers, the route planner can tell them whether the consumption they assume is realistic. My own trips with my small Tomplan TF 5SP don’t let me advise anyone setting off with a Hobby Prestige 720, a good 9 metres long.') + '</p><p>' +
+        L('Alles bleibt wie versprochen ohne Tracking. Deshalb setze ich auf Freiwilligkeit und darauf, dass ich E-Motoristen immer als hilfsbereit erlebt habe. Wenn du deine Erfahrung teilst, freue ich mich riesig. Wenn nicht, nehme ich es dir nicht übel.',
+          'As promised, everything stays free of tracking. That’s why I rely on people volunteering, and on my experience that EV drivers have always been helpful. If you share your experience, I’ll be delighted. If not, no hard feelings.') + '</p></details>' +
+        gruppe('auto', L('Automodell', 'Car model'), feld('auto', L('z. B. Tesla Model Y Long Range', 'e.g. Tesla Model Y Long Range'))) +
+        '<div class="fgroup" data-feld="klasse"><div class="lbl" id="sp-klasse-l">' + L('Anhängerklasse', 'Trailer class') + '</div><div class="sp-klassen" role="radiogroup" aria-labelledby="sp-klasse-l">' +
+        SPENDE_KLASSEN.map((k) => '<label><input type="radio" name="spklasse" data-f="klasse" value="' + k + '"' + (f.klasse === k ? ' checked' : '') + '><span>' + KLASSEN[k][0] + (KLASSEN[k][1] ? '<small>' + KLASSEN[k][1] + '</small>' : '') + '</span></label>').join('') + '</div></div>' +
+        '<div id="sp-koffer"' + (spendeKoffer(f.klasse) ? '' : ' hidden') + '><label class="tog"><input type="checkbox" data-f="front"' + (f.front ? ' checked' : '') + '> <span>' + L('abgerundete oder schräge Front', 'rounded or sloping front') + '</span></label></div>' +
+        '<div id="sp-sonst"' + (f.klasse === 'sonstiges' ? '' : ' hidden') + '>' + gruppe('klasseText', L('Was für ein Anhänger?', 'What kind of trailer?'), feld('klasseText', L('z. B. Verkaufsanhänger', 'e.g. catering trailer'))) + '</div>' +
+        wahl('einheit', L('Verbrauch in', 'Consumption in'), [['kwh100', 'kWh/100&nbsp;km'], ['mikwh', 'mi/kWh']]) +
+        gruppe('mit', L('Verbrauch mit Anhänger laut Bordcomputer', 'Consumption with trailer according to the car'), zahlFeld('mit', bsp(L('z. B. 35', 'e.g. 35'), L('z. B. 1,8', 'e.g. 1.8')), e)) +
+        gruppe('ohne', L('Verbrauch ohne Anhänger auf der Autobahn', 'Consumption without trailer on the motorway'), zahlFeld('ohne', bsp(L('z. B. 20', 'e.g. 20'), L('z. B. 3,1', 'e.g. 3.1')), e)) +
+        wahl('tempo', L('Tempo mit Anhänger', 'Speed with trailer'), [[80, mph(80, 50)], [90, mph(90, 56)], [100, mph(100, 62)]]) +
+        wahl('gelaende', L('Gelände', 'Terrain'), Object.entries(GELAENDE)) +
+        gruppe('strecke', L('Gemessene Strecke', 'Measured distance'), zahlFeld('strecke', L('z. B. 320', 'e.g. 320'), 'km'), L('mindestens 50 km', 'at least 50 km (31 miles)')) +
+        '<details class="sp-mehr" id="sp-freiwillig"><summary>' + L('Freiwillige Angaben', 'Optional details') + '</summary>' +
+        gruppe('anhaenger', L('Anhängermodell', 'Trailer model'), feld('anhaenger', L('z. B. Hobby Prestige 720', 'e.g. Hobby Prestige 720'))) +
+        gruppe('geplant', L('Womit hattest du gerechnet?', 'What had you expected?'), zahlFeld('geplant', '', e)) +
+        gruppe('akku', L('Akkugröße netto', 'Usable battery size'), zahlFeld('akku', L('z. B. 77', 'e.g. 77'), 'kWh')) +
+        '<div class="sp-zwei">' + gruppe('gewicht', L('Gewicht des Anhängers', 'Trailer weight'), zahlFeld('gewicht', L('z. B. 1400', 'e.g. 1400'), 'kg')) +
+        gruppe('hoehe', L('Höhe des Anhängers', 'Trailer height'), zahlFeld('hoehe', L('z. B. 2,6', 'e.g. 2.6'), 'm')) +
+        auswahl('wind', 'Wind', Object.entries(WIND)) + gruppe('temperatur', L('Temperatur', 'Temperature'), feld('temperatur', L('z. B. 18', 'e.g. 18'), 'maxlength="5"', '°C')) + '</div>' +
+        auswahl('zielland', L('Zielland', 'Destination country'), LAENDER.map((c) => [c, landName(c)]).sort((a, b) => a[1].localeCompare(b[1], LANG))) + '</details>' +
+        '<label class="sp-ja" data-feld="einwilligung"><input type="checkbox" id="sp-ja"' + (einwilligung ? ' checked' : '') + '><span>' +
+        L('Ich bin einverstanden, dass Gespann-Lader meine Angaben auswertet und daraus Empfehlungen und Übersichten erstellt, auch mit Hilfe von KI-Diensten. Zusammengefasst und ohne Bezug zu meinem Namen oder Konto dürfen die Ergebnisse an Dritte weitergegeben werden, zum Beispiel an Navi-Apps, Automobil- und Anhängerhersteller. Eine solche Weitergabe kann auch gegen Entgelt erfolgen, etwa um zum Erhalt des Projekts beizutragen.',
+          'I agree that Gespann-Lader may analyse my details and use them to create recommendations and overviews, also with the help of AI services. In aggregated form and without reference to my name or account, the results may be passed on to third parties, for example navigation apps and car and trailer manufacturers. This may also be done for a fee, for example to help keep the project going.') + '</span></label>' +
+        '<div class="note">' + L('Gespeichert mit deinem Konto, damit du deine Einträge löschen kannst. Start, Ziel und Route fragen wir nicht ab. Unter „Meine Spenden“ kannst du löschen und damit deine Einwilligung widerrufen. Was schon in Auswertungen oder bei Dritten ist, lässt sich nicht zurückholen.',
+          'Stored with your account so that you can delete your entries. We don’t ask for start, destination or route. Under “My donations” you can delete entries and thereby withdraw your consent. What is already part of analyses or with third parties cannot be taken back.') +
+        ' <a href="/datenschutz.html" data-sp="datenschutz">' + L('Datenschutz', 'Privacy') + '</a></div>' +
+        '<div id="sp-fehler" role="alert"></div><div id="sp-login"></div>' +
+        '<button type="button" class="btn sp-los" id="sp-los" data-sp="senden">' + L('Spenden', 'Donate') + '</button>';
+    }
+    function bindeForm() {
+      $('#body .spende').addEventListener('input', (e) => {
+        if (e.target.id === 'sp-ja') { einwilligung = e.target.checked; return; }
+        const k = e.target.dataset.f;
+        if (!k) return;
+        f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+        if (k === 'klasse') { $('#sp-koffer').hidden = !spendeKoffer(f.klasse); $('#sp-sonst').hidden = f.klasse !== 'sonstiges'; }
+        merkeEntwurf();
+      });
+      zeigeStand();
+    }
+    /** Fehler, Anmeldung und Knopf. Der Rest des Formulars bleibt stehen, damit beim Anmelden nichts verloren geht. */
+    function zeigeStand() {
+      if (!$('#sp-los')) return;
+      $('#sp-fehler').innerHTML = fehler ? '<div class="sp-rot">' + esc(fehler) + '</div>' : '';
+      $('#sp-los').disabled = sendet;
+      $('#sp-los').textContent = sendet ? L('Wird gespeichert …', 'Saving …') : L('Spenden', 'Donate');
+      zeigeLogin(loginNoetig ? L('<b>Zum Spenden bitte anmelden.</b> Ohne Passwort, du bekommst einen Code per E-Mail. Deine Eingaben bleiben erhalten.', '<b>Please sign in to donate.</b> No password, you get a code by email. Your entries are kept.') : '');
+    }
+    function zeigeLogin(text) {
+      const stand = text ? loginStand() : '', box = $('#sp-login');
+      if (!box || (stand === gezeigterLogin && box.innerHTML)) return;
+      gezeigterLogin = stand;
+      box.innerHTML = !text ? '' : user ? '<div class="sp-box">' + L('Du bist angemeldet. Tippe jetzt noch einmal auf „Spenden“.', 'You are signed in. Now tap “Donate” once more.') + '</div>' : '<div class="sp-box">' + text + loginHtml('sp', '') + '</div>';
+      if (text && !user) bindLogin('sp');
+    }
+    function zeigeFeld(k) {
+      if (FREIWILLIG.includes(k)) $('#sp-freiwillig').open = true;
+      const el = $('#body [data-feld="' + k + '"]');
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      const ein = el.querySelector('input,select,button');
+      if (ein) ein.focus({ preventScroll: true });
+    }
+    async function senden() {
+      if (sendet) return;
+      const { daten, fehlt } = spendePruefen(f);
+      fehler = '';
+      if (fehlt) { zeigeStand(); toast(FEHLT[fehlt], 5000); zeigeFeld(fehlt); return; }
+      if (!einwilligung) { zeigeStand(); toast(L('Ohne dein Einverständnis können wir die Daten nicht speichern.', 'We cannot store the data without your consent.'), 5000); zeigeFeld('einwilligung'); return; }
+      if (!user) { loginNoetig = true; merkeEntwurf(); zeigeStand(); $('#sp-login').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+      loginNoetig = false; sendet = true; zeigeStand();
+      let antwort = null;
+      try {
+        const { data, error } = await sb.rpc('verbrauch_spenden', Object.assign({ p_einwilligung: SPENDE_FASSUNG + '-' + LANG }, daten));
+        antwort = error ? null : data;
+      } catch (e) { /* kein Netz */ }
+      sendet = false;
+      if (antwort === 'ok') {
+        vergiss(ENTWURF); vergiss(MERKER);  // nächste Nachfrage erst nach der nächsten Planung
+        f = null; einwilligung = false; liste = null; beendeFrage();
+        if (seite === 'form') { seite = 'danke'; if (!detail && !nearPick && !route) { $('#body').scrollTop = 0; zeichne(); } }
+        else toast(DANKE, 4000);
+        return;
+      }
+      fehler = antwort === 'limit' ? L('Über dein Konto sind heute schon 10 Spenden gekommen. Morgen geht es weiter, deine Eingaben bleiben einen Tag erhalten.', 'Your account has already made 10 donations today. You can continue tomorrow, your entries are kept for one day.')
+        : L('Das Speichern hat nicht geklappt. Deine Eingaben sind noch da, bitte versuch es später noch einmal.', 'Saving didn’t work. Your entries are still here, please try again later.');
+      zeigeStand();
+      if ($('#sp-fehler')) $('#sp-fehler').scrollIntoView({ block: 'center' });
+    }
+    const DANKE = L('Danke! Deine Fahrt hilft dem nächsten Gespann.', 'Thank you! Your trip helps the next rig.');
+
+    // ---------- Meine Spenden ----------
+    const kwh = (x) => DEC(Number(x)) + ' kWh/100 km';
+    const monat = (d) => { const [j, m] = String(d).split('-'); return new Date(+j, m - 1, 1).toLocaleDateString(L('de-DE', 'en-GB'), { month: 'long', year: 'numeric' }); };
+    function spendeHtml(s) {
+      const da = (x, text) => (x == null || x === '' ? null : text), klasse = (KLASSEN[s.klasse] || [s.klasse])[0];
+      const zeilen = [
+        [monat(s.monat), klasse + (s.klasse_text ? ': ' + s.klasse_text : ''), s.front_schraeg ? L('abgerundete oder schräge Front', 'rounded or sloping front') : null, s.anhaenger],
+        [kwh(s.verbrauch_mit) + L(' mit Anhänger', ' with trailer'), kwh(s.verbrauch_ohne) + L(' ohne Anhänger', ' without trailer'), da(s.verbrauch_geplant, L('gerechnet mit ', 'expected ') + kwh(s.verbrauch_geplant))],
+        [s.tempo + ' km/h', GELAENDE[s.gelaende] || s.gelaende, s.strecke_km + ' km', da(s.akku_kwh, L('Akku ', 'battery ') + DEC(Number(s.akku_kwh)) + ' kWh'), da(s.gewicht_kg, s.gewicht_kg + ' kg'), da(s.hoehe_m, DEC(Number(s.hoehe_m)) + L(' m hoch', ' m high')),
+          WIND[s.wind] || s.wind, da(s.temperatur, s.temperatur + ' °C'), da(s.zielland, L('Ziel ', 'to ') + landName(s.zielland))],
+      ];
+      return '<li><div class="t">' + esc(s.auto) + '</div>' + zeilen.map((z) => '<div class="m">' + esc(z.filter(Boolean).join(' · ')) + '</div>').join('') + '<div class="act">' +
+        (frageLoeschen === s.id ? '<span class="m">' + L('Wirklich löschen?', 'Really delete?') + '</span><button type="button" class="btn sp-weg" data-sp="wirklich" data-id="' + esc(s.id) + '">' + L('Löschen', 'Delete') + '</button><button type="button" class="btn ghost" data-sp="behalten">' + L('Behalten', 'Keep') + '</button>'
+          : '<button type="button" class="btn link" data-sp="loeschen" data-id="' + esc(s.id) + '">' + L('Löschen', 'Delete') + '</button>') + '</div></li>';
+    }
+    function meineHtml() {
+      if (!user) return '<div id="sp-login"></div>';
+      const neu = '<button type="button" class="btn sp-los" data-sp="oeffnen">' + L('Verbrauch spenden', 'Donate consumption data') + '</button>';
+      if (liste === false) return '<div class="sp-rot" role="alert">' + L('Deine Spenden konnten nicht geladen werden.', 'Your donations could not be loaded.') + '</div><div class="act"><button type="button" class="btn ghost" data-sp="meine">' + L('Noch einmal versuchen', 'Try again') + '</button></div>';
+      if (!liste) return '<p>' + L('Wird geladen …', 'Loading …') + '</p>';
+      if (!liste.length) return '<p>' + L('Du hast noch nichts gespendet.', 'You haven’t donated anything yet.') + '</p>' + neu;
+      return '<div class="note">' + L('Mit dem Löschen widerrufst du deine Einwilligung für diesen Eintrag. Was schon in Auswertungen oder bei Dritten ist, lässt sich nicht zurückholen.', 'Deleting an entry withdraws your consent for it. What is already part of analyses or with third parties cannot be taken back.') + '</div>' +
+        '<ul class="sp-liste">' + liste.map(spendeHtml).join('') + '</ul>' + neu;
+    }
+    async function ladeListe() {
+      if (!user) return;
+      const von = listeVon = user.id;
+      liste = null;
+      const { data, error } = await sb.from('verbrauchsspenden').select('*').order('monat', { ascending: false }).then((r) => r, (e) => ({ error: e }));
+      if (listeVon !== von) return;  // inzwischen ab- oder umgemeldet
+      liste = error ? false : data;
+      if (seite === 'meine' && $('#body .spende')) zeichne();
+    }
+    async function loesche(id) {
+      const { data, error } = await sb.from('verbrauchsspenden').delete().eq('id', id).select('id').then((r) => r, (e) => ({ error: e }));
+      frageLoeschen = null;
+      if (error || !data.length) toast(L('Löschen hat nicht geklappt. Bitte versuch es später noch einmal.', 'Deleting didn’t work. Please try again later.'), 5000);
+      else { if (liste) liste = liste.filter((s) => s.id !== id); toast(L('Spende gelöscht', 'Donation deleted')); }
+      if (seite === 'meine' && $('#body .spende')) zeichne();
+    }
+
+    // ---------- Anzeige ----------
+    function zeichne() {
+      const head = $('#sheethead'), body = $('#body');
+      delete body.dataset.site;
+      gezeigterLogin = null;
+      head.innerHTML = '<h2 class="sp-kopf">' + (seite === 'meine' ? L('Meine Spenden', 'My donations') : L('Verbrauch spenden', 'Donate consumption data')) + '</h2><button class="backbtn sp-x" data-sp="zu" aria-label="' + L('Schließen', 'Close') + '">✕</button>';
+      body.innerHTML = '<div class="spende">' + (seite === 'form' ? formHtml() : seite === 'meine' ? meineHtml()
+        : '<p class="sp-danke">' + DANKE + '</p><div class="act"><button type="button" class="btn" data-sp="zu">' + L('Fertig', 'Done') + '</button><button type="button" class="btn ghost" data-sp="meine">' + L('Meine Spenden', 'My donations') + '</button></div>') + '</div>';
+      if (seite === 'form') bindeForm();
+      if (seite === 'meine' && !user) zeigeLogin(L('<b>Bitte anmelden,</b> um deine Spenden zu sehen.', '<b>Please sign in</b> to see your donations.'));
+    }
+    function oeffne(was) {
+      $('#imodal').classList.remove('open');
+      nearPick = null;
+      if (route) endRoute();
+      if (detail) closeDetail();
+      if (!seite) groesse = sheetSize() === 'big' ? 'big' : 'mid';
+      seite = was;
+      if (was === 'form') { f = f || neuesFormular(); fehler = ''; loginNoetig = false; } else { frageLoeschen = null; ladeListe(); }
+      $('#body').scrollTop = 0;
+      setSheet('big');
+      zeichne();
+    }
+    function zu() { seite = null; $('#body').scrollTop = 0; setSheet(groesse); renderList(); }
+
+    // ---------- Nachfrage nach der Fahrt ----------
+    /** Als gefragt gilt eine Planung erst, wenn die Zeile 5 Sekunden zu sehen war: Das Widget öffnet die App oft nur kurz. */
+    function beobachteFrage() {
+      let sekunden = 0;
+      clearInterval(uhr);
+      uhr = setInterval(() => {
+        if (!$('#body .sp-frage') || document.visibilityState !== 'visible' || sheetSize() === 'small') return;
+        if (++sekunden >= 5) { clearInterval(uhr); store(REGELN, Object.assign(regeln(), { gefragt: frage })); }
+      }, 1000);
+    }
+    function beendeFrage() {
+      clearInterval(uhr);
+      if (!frage) return;
+      if (frage !== 'weg') store(REGELN, Object.assign(regeln(), { gefragt: frage }));
+      frage = 'weg';
+    }
+    function absage() {
+      store(REGELN, Object.assign(regeln(), { nein: (regeln().nein || 0) + 1 }));
+      beendeFrage();
+      renderList();
+    }
+    // Die App kann über Nacht offen bleiben: beim Zurückkommen neu nachsehen, aber nur, wenn die Liste zu sehen ist
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !frage && !seite && !detail && !route && !nearPick && !(pro && pro.offen()) && spendeFaellig(merker(), regeln(), heute())) renderList();
+    });
+
+    const AKTION = {
+      oeffnen: () => oeffne('form'),
+      eintragen: () => { beendeFrage(); oeffne('form'); },
+      nein: absage,
+      meine: () => oeffne('meine'),
+      zu, senden,
+      wahl: (b) => {
+        const k = b.dataset.k, v = b.dataset.v;
+        if (k === 'einheit') {
+          if (f.einheit === v) return;
+          ['mit', 'ohne', 'geplant'].forEach((x) => {
+            if (!f[x]) return;
+            const alt = f[x], vorher = umgerechnet[x];
+            f[x] = vorher && vorher.neu === alt ? vorher.alt : DEC(spendeWechsel(alt, f.einheit));  // hin und zurück: wieder genau das Eingetippte
+            umgerechnet[x] = { alt, neu: f[x] };
+          });
+          const auf = $('#sp-freiwillig').open, oben = $('#body').scrollTop;
+          f.einheit = v; merkeEntwurf(); zeichne();
+          $('#sp-freiwillig').open = auf; $('#body').scrollTop = oben;
+          return;
+        }
+        f[k] = v; merkeEntwurf();
+        b.parentElement.querySelectorAll('button').forEach((x) => { const an = x === b; x.classList.toggle('on', an); x.setAttribute('aria-pressed', an); });
+      },
+      loeschen: (b) => { frageLoeschen = b.dataset.id; const oben = $('#body').scrollTop; zeichne(); $('#body').scrollTop = oben; },
+      behalten: () => { frageLoeschen = null; const oben = $('#body').scrollTop; zeichne(); $('#body').scrollTop = oben; },
+      wirklich: (b) => { b.disabled = true; loesche(b.dataset.id); },
+      // Die Seite wird verlassen: danach geht das Formular mit dem Entwurf wieder auf
+      datenschutz: () => { merkeEntwurf(); try { sessionStorage.setItem(OFFEN, '1'); } catch (e) { /* egal */ } },
+    };
+    document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-sp]'); if (b && AKTION[b.dataset.sp]) AKTION[b.dataset.sp](b); });
+    try { if (sessionStorage.getItem(OFFEN)) { sessionStorage.removeItem(OFFEN); f = neuesFormular(); seite = 'form'; setSheet('big'); } } catch (e) { /* egal */ }
+    window.addEventListener('pageshow', () => { try { sessionStorage.removeItem(OFFEN); } catch (e) { /* egal */ } });
+
+    return {
+      offen: () => !!seite,
+      schliesse: () => { seite = null; },
+      ebenen: () => (seite ? [zu] : []),
+      /** Statt der Liste zeigen. true = erledigt. Schon Gezeigtes bleibt stehen, damit beim Tippen nichts verloren geht. */
+      zeige() {
+        if (!seite) return false;
+        if (!$('#body .spende')) zeichne();
+        return true;
+      },
+      /** Anmeldung hat sich geändert */
+      konto() {
+        if (listeVon && (!user || user.id !== listeVon)) { liste = null; listeVon = null; }
+        if (!seite || !$('#body .spende')) return;
+        if (seite === 'form') zeigeStand();
+        else if (seite === 'meine') {
+          if (user && !listeVon) { ladeListe(); zeichne(); }
+          else if (!user && (!$('#sp-login') || gezeigterLogin !== loginStand())) zeichne();
+        }
+      },
+      /** Zeile über der Liste, höchstens einmal je Planung */
+      frage() {
+        if (!frage && spendeFaellig(merker(), regeln(), heute())) { frage = merker().datum; beobachteFrage(); }
+        if (!frage || frage === 'weg') return '';
+        return '<div class="sp-frage"><button type="button" class="sp-x" data-sp="nein" aria-label="' + L('Schließen', 'Close') + '">✕</button><span>' + L('Unterwegs gewesen? Wie viel hat dein Gespann wirklich gebraucht?', 'Been on the road? How much did your rig really use?') + '</span>' +
+          '<div><button type="button" class="btn" data-sp="eintragen">' + L('Eintragen', 'Enter') + '</button><button type="button" class="btn ghost" data-sp="nein">' + L('Nicht jetzt', 'Not now') + '</button></div></div>';
+      },
+      /** Zeile unter dem fertigen Routenplan (pro.js) */
+      hinweis: () => ((regeln().nein || 0) >= 2 ? '' : '<div class="note">' + L('Nach der Fahrt kannst du deinen echten Verbrauch spenden. Das hilft dem nächsten Gespann.', 'After the trip you can donate your real consumption. It helps the next rig.') + ' <button type="button" class="sp-link" data-sp="oeffnen">' + L('Mehr dazu', 'Learn more') + '</button></div>'),
+      menue: () => '<div class="act sp-menue"><button type="button" class="btn ghost" data-sp="oeffnen">' + L('Verbrauch spenden', 'Donate consumption data') + '</button><button type="button" class="btn ghost" data-sp="meine">' + L('Meine Spenden', 'My donations') + '</button></div>',
+      /** Planung fertig: nur Datum, angenommener Verbrauch und Akkugröße, nur auf diesem Gerät */
+      geplant(anfrage) {
+        const v = anfrage.verbrauch;
+        store(MERKER, { datum: heute(), verbrauch: Math.round((v.einheit === 'mikwh' ? spendeUm(v.wert) : v.wert) * 10) / 10, akku: anfrage.kapazitaetKwh });
+      },
+    };
+  }
+  if (spendeSichtbar(SPENDE_AN, navigator.userAgent, store('gl-spende-test')) && CFG.supabaseUrl) spende = startSpende();
+
   // ---------- Zurück-Taste der Android-App ----------
   // <zurueck>
   // Die App geht bei „Zurück“ einen Eintrag im Verlauf zurück und schließt sich erst, wenn es keinen mehr gibt (MainActivity,
@@ -1724,6 +2140,7 @@
     if (sugg.style.display === 'block') offen.push(() => { sugg.style.display = 'none'; q.blur(); });
     if (detail) offen.push(closeDetail);
     if (nearPick) offen.push(() => { nearPick = null; renderList(); });
+    if (spende) offen.push(...spende.ebenen());
     if (pro) offen.push(...pro.ebenen());
     if (route) offen.push(endRoute);
     return offen;
@@ -1764,7 +2181,7 @@
   // ---------- Routenplanung (Gespann-Lader Pro) ----------
   // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
   // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
-  const PRO_V = '?v=20261231a';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  const PRO_V = '?v=20270102a';  // bei jeder Änderung an pro.js oder pro.css erhöhen
   function startPro() {
     window.GL_PRO = {
       L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
@@ -1772,9 +2189,9 @@
       anmelden: (p) => { pro = p; },
       karte: () => (mapReady ? map : null),
       angemeldet: () => backend === 'supabase' && !!user,
-      loginStand: () => (user ? 'an' : loginSent ? 'code' + loginSent.at : loginPw ? 'pw' : 'aus'),
+      loginStand, spende,
       zugang: async () => { const { data } = await sb.auth.getSession(); return data && data.session ? data.session.access_token : null; },
-      autobahnZu: () => { nearPick = null; if (route) endRoute(); if (detail) closeDetail(); },
+      autobahnZu: () => { nearPick = null; if (spende) spende.schliesse(); if (route) endRoute(); if (detail) closeDetail(); },
       // Von den Kartenfiltern gelten nur die, die auch der Planer kennt
       filter: () => ({ minKw: F.minKw, maxPreis: F.maxPrice, preisUnbekanntAus: F.hideUnknown, rangierenOk: RANG_OK, tarife: { adac: F.adac, motion: F.motion, enbwm: F.enbwm } }),
       filterOeffnen: () => $('#fbtn').click(),

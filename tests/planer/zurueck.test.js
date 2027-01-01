@@ -27,13 +27,13 @@ function seite(kennung = 'Chrome GespannLaderApp/3.0') {
   const navigation = { get currentEntry() { return { index: stelle }; }, entries: () => eintraege.map(() => ({ sameDocument: true })) };
   const fenster = () => { const k = new Set(); return { classList: { contains: (x) => k.has(x), add: (x) => k.add(x), remove: (x) => k.delete(x) } }; };
   const el = { '#dmodal': fenster(), '#imodal': fenster(), '#fmodal': fenster(), '#sheethead': {} };
-  const s = { detail: null, nearPick: null, route: null, planer: null };
+  const s = { detail: null, nearPick: null, route: null, planer: null, spendeOffen: false };
   const zuEingaben = () => { s.planer = 'form'; }, zuMachen = () => { s.planer = null; };
   const pro = { ebenen: () => (s.planer === 'plan' || s.planer === 'rang' ? [zuEingaben, zuMachen] : s.planer ? [zuMachen] : []) };
   const sugg = { style: { display: 'none' } };
   const umgebung = {
     window: { navigation, addEventListener: (art, f) => { horcher[art] = f; } }, navigator: { userAgent: kennung }, history, sugg, q: { blur: () => {} },
-    $: (x) => el[x], MutationObserver: function (f) { beobachter = f; this.observe = () => {}; }, pro,
+    $: (x) => el[x], MutationObserver: function (f) { beobachter = f; this.observe = () => {}; }, pro, spende: { ebenen: () => (s.spendeOffen ? [() => { s.spendeOffen = false; }] : []) },
     closeDetail: () => { s.detail = null; }, renderList: () => {}, endRoute: () => { s.route = null; }, applyHash: () => angewendet.push(location.hash),
     setHash: (h) => history.replaceState(history.state, '', h ? '#' + h : '/'),
   };
@@ -74,6 +74,17 @@ test('Planer: Station → Plan → Eingaben → Karte, ein Schritt je Druck', ()
   assert.equal(a.s.planer, null);
   assert.equal(a.zurueck(), false);
   assert.equal(a.angelegt.beimZurueck, 0); // solche Einträge überspringt die WebView, dann schlösse sich die App
+});
+
+test('Verbrauch spenden, aus dem Plan geöffnet: Zurück führt wieder zum Plan', () => {
+  const a = seite();
+  a.tue(() => { a.s.planer = 'form'; });
+  a.tue(() => { a.s.planer = 'plan'; });
+  a.tue(() => { a.s.spendeOffen = true; });
+  a.zurueck();
+  assert.deepEqual([a.s.spendeOffen, a.s.planer], [false, 'plan']);
+  a.zurueck();
+  assert.equal(a.s.planer, 'form');
 });
 
 test('Bevorzugte Anbieter: Zurück schließt zuerst die Liste, dann das Formular', () => {

@@ -1,0 +1,73 @@
+# Verbrauch spenden
+
+Freiwillige Datenspende: Nach der Fahrt tragen Nutzer der App ein, wie viel ihr Gespann wirklich gebraucht hat. Später soll die
+Routenplanung damit Neulingen sagen können, ob ihr angenommener Verbrauch realistisch ist. **Auswertung und Empfehlungen gibt es noch nicht.**
+
+Stand: gebaut, **Schalter aus**, SQL noch nicht in Supabase ausgeführt.
+
+## Aufbau
+- `app.js`, `startSpende()`: Formular, „Meine Spenden“, Nachfrage, Einträge in „Konto & Info“. `pro.js`: Zeile unter dem Plan, Merker nach der Planung.
+- Sichtbar nur mit `SPENDE_AN = true` **und** der Kennung `GespannLaderApp/`. Das blendet nur aus, es ist kein Schutz. Geprüft wird in der Datenbank.
+- `supabase/verbrauch-spenden.sql`: Tabelle `verbrauchsspenden`, Funktion `verbrauch_spenden` (einziger Weg zum Speichern; Konto, Grenzen,
+  höchstens 10 je Konto und Tag). Jeder sieht und löscht nur eigene Einträge. Ändern = löschen und neu eintragen. Mit dem Konto verschwinden die Spenden.
+- Der Zeitpunkt steht nur als Monat in der Spende. Für das Tageslimit zählt `verbrauchsspenden_zaehler` Konto, Tag und Anzahl;
+  ältere Tage werden bei der nächsten Spende gelöscht.
+
+## Nachfrage
+- Ab dem Tag nach der Planung, höchstens 30 Tage, je Planung einmal, höchstens einmal je Sitzung. Nach zweimal „Nicht jetzt“ oder ✕ nie wieder;
+  dann entfällt auch die Zeile unter dem Plan. Nach einer Spende erst wieder nach der nächsten Planung.
+- Als gefragt gilt eine Planung, wenn die Zeile 5 Sekunden zu sehen war oder angetippt wurde. Das Widget öffnet die App oft nur kurz.
+- Kein Merker bei einem Plan mit Lücke.
+
+Auf dem Gerät (localStorage), nichts davon wird gesendet, außer man schickt das Formular ab:
+
+- `gl-spende-merker`: Datum, angenommener Verbrauch (kWh/100 km), Akkugröße. Weg nach der Spende oder nach 30 Tagen.
+- `gl-spende-regeln`: Zahl der Absagen, Datum der zuletzt nachgefragten Planung.
+- `gl-spende-entwurf`: angefangenes Formular, falls Android die App beim Holen des Anmeldecodes beendet. Weg nach der Spende oder nach einem Tag
+  (gelöscht wird beim nächsten Öffnen der App). Die Einwilligung steht nie darin.
+
+## Einwilligung
+Jede Spende enthält die Fassung (`SPENDE_FASSUNG` und Sprache). Bei jeder Änderung am Text die Fassung erhöhen und den alten Text hier stehen lassen.
+
+### Fassung `2027-01-de`
+> Ich bin einverstanden, dass Gespann-Lader meine Angaben auswertet und daraus Empfehlungen und Übersichten erstellt, auch mit Hilfe von KI-Diensten. Zusammengefasst und ohne Bezug zu meinem Namen oder Konto dürfen die Ergebnisse an Dritte weitergegeben werden, zum Beispiel an Navi-Apps, Automobil- und Anhängerhersteller. Eine solche Weitergabe kann auch gegen Entgelt erfolgen, etwa um zum Erhalt des Projekts beizutragen.
+
+> Gespeichert mit deinem Konto, damit du deine Einträge löschen kannst. Start, Ziel und Route fragen wir nicht ab. Unter „Meine Spenden“ kannst du löschen und damit deine Einwilligung widerrufen. Was schon in Auswertungen oder bei Dritten ist, lässt sich nicht zurückholen.
+
+### Fassung `2027-01-en`
+> I agree that Gespann-Lader may analyse my details and use them to create recommendations and overviews, also with the help of AI services. In aggregated form and without reference to my name or account, the results may be passed on to third parties, for example navigation apps and car and trailer manufacturers. This may also be done for a fee, for example to help keep the project going.
+
+> Stored with your account so that you can delete your entries. We don’t ask for start, destination or route. Under “My donations” you can delete entries and thereby withdraw your consent. What is already part of analyses or with third parties cannot be taken back.
+
+## Vor dem Einschalten
+1. Einwilligung prüfen lassen. Offen: Ein Häkchen deckt Auswertung **und** Weitergabe gegen Entgelt ab; möglicherweise braucht es zwei.
+   Bei den KI-Diensten klären, welche es sind und ob sie Angaben mit Kontobezug sehen (besser nicht).
+2. Datenschutzerklärung ergänzen (Entwurf unten) und „Datensicherheit“ in der Play Console anpassen.
+3. SQL in Supabase ausführen, mit der Test-App eine Spende speichern, ansehen und löschen.
+4. `SPENDE_AN = true`, Versionsnummer von `app.js` in `index.html` erhöhen.
+
+### Entwurf für die Datenschutzerklärung (ungeprüft)
+Abschnitt 5, neuer Punkt:
+
+> **Verbrauch spenden (nur Android-App, freiwillig):** Wenn du uns deinen Verbrauch spendest, speichern wir die Angaben aus dem Formular (Auto, Anhänger, Verbrauch, Tempo, Gelände, Strecke in Kilometern und deine freiwilligen Angaben) mit deiner Nutzerkennung, dem Monat und der Fassung des Einwilligungstexts. Start, Ziel und Route fragen wir nicht ab. Wir werten die Angaben aus und erstellen daraus Empfehlungen und Übersichten, auch mit Hilfe von KI-Diensten [Anbieter nennen]. Zusammengefasste Ergebnisse ohne Bezug zu deinem Namen oder Konto können wir an Dritte weitergeben, auch gegen Entgelt. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du kannst sie jederzeit widerrufen, indem du den Eintrag unter „Meine Spenden“ löschst; die bis dahin erfolgte Verarbeitung bleibt rechtmäßig. Die Spenden bleiben gespeichert, bis du sie oder dein Konto löschst. Um höchstens 10 Spenden am Tag zuzulassen, zählen wir außerdem Nutzerkennung, Tag und Anzahl; ältere Tage werden bei der nächsten Spende eines beliebigen Nutzers gelöscht.
+
+Abschnitt 6, Ergänzung:
+
+> Nach einer Routenplanung merkt sich die App auf deinem Gerät Datum, angenommenen Verbrauch und Akkugröße, höchstens 30 Tage, um einmal nach deinem echten Verbrauch zu fragen, außerdem, ob du schon gefragt wurdest und wie oft du abgelehnt hast. Ein angefangenes Spendenformular bleibt bis zum Absenden, höchstens einen Tag, auf deinem Gerät.
+
+Auch der Satz „Ein Konto brauchst du nur zum Bewerten“ (Abschnitt 2) stimmt dann nicht mehr.
+
+## Testen mit der Test-App (Debug)
+Die Test-App nimmt `app.js`, `pro.js` und `style.css` aus dem Repo. Handy per USB anschließen, App öffnen, in Chrome am PC `chrome://inspect`
+→ „Gespann-Lader (Test)“ → inspect → Console:
+
+```js
+localStorage.setItem('gl-spende-test', 'true'); location.reload();       // einschalten, nur auf diesem Gerät
+localStorage.removeItem('gl-spende-test'); location.reload();            // wieder ausschalten
+
+// Nachfrage sofort statt am Folgetag: erst eine Route planen, dann die Planung um einen Tag zurückdatieren
+m = JSON.parse(localStorage['gl-spende-merker']); d = new Date(Date.parse(m.datum) - 864e5);
+m.datum = d.toISOString().slice(0, 10); localStorage['gl-spende-merker'] = JSON.stringify(m); location.reload();
+
+localStorage.removeItem('gl-spende-regeln'); location.reload();          // Absagen und „schon gefragt“ vergessen
+```
