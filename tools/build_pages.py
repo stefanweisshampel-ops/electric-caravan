@@ -712,9 +712,9 @@ def build_app():
         p = P[lang]
         write(p['app'], page(
             t(lang, 'Gespann-Lader als App – Android und iPhone', 'Gespann-Lader as an app – Android and iPhone'),
-            t(lang, 'Gespann-Lader als App: kostenlose Android-App zum Herunterladen oder als Web-App auf dem iPhone. '
+            t(lang, 'Gespann-Lader als App: kostenlose Android-App über den Test bei Google Play oder als Web-App auf dem iPhone. '
                     'Mit „Ich bin an einem Lader“ in Sekunden bewerten.',
-              'Gespann-Lader as an app: free Android app to download, or as a web app on the iPhone. Rate a charger for trailers in seconds.'),
+              'Gespann-Lader as an app: free Android app through the Google Play test, or as a web app on the iPhone. Rate a charger for trailers in seconds.'),
             p['app'], template('app', lang), [(p['start'], p['home']), ('App', p['app'])], None, lang, P[t(lang, 'en', 'de')]['app']))
 
 
