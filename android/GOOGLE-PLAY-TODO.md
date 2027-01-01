@@ -90,6 +90,11 @@ Danach:
 ## Neue Funktionen
 
 - [ ] Ansicht für Android Auto entwickeln (nächster großer Schritt von Pro). Die FAQ (`tools/faq.html`, Frage 24) kündigt sie als „in Arbeit“ an; im Code gibt es dazu noch nichts. Welche Lader sie zeigt, regelt `android/CLAUDE.md` (Bewertungsstufen und „bevorzugte“ Lader).
+- [ ] Verbrauch spenden (freiwillig, nur App): gebaut, aber ausgeschaltet. Was vor dem Einschalten nötig ist, steht in `docs/verbrauch-spenden.md`
+      (Einwilligung prüfen, Datenschutzerklärung). Die Tabelle in Supabase gibt es schon.
+  - Datensicherheit in der Play Console: am 01.01.2027 geprüft, die Angaben passen schon (Bedingungen in der Doku).
+  - Später: Auswertung und Vorschlag im Planer. Als Spanne und erst ab einer Mindestzahl ähnlicher Gespanne, Ausreißer aussortieren. Bis dahin
+    vorsichtige Richtwerte je Anhängerart. Andere sehen nur zusammengefasste Werte, nie einzelne Spenden.
 
 ## Technik (optional)
 

@@ -297,7 +297,8 @@
     const ortFeld = (id, name, ph) => '<div class="fgroup pro-ort"><label class="lbl" for="p' + id + '">' + name + '</label><div class="pro-zeile"><input class="txt" id="p' + id + '" type="search" autocomplete="off" enterkeyhint="done" placeholder="' + ph + '" value="' + esc(text[id]) + '">' +
       (id === 'start' ? '<button type="button" class="btn ghost" id="phier" aria-label="' + L('Mein Standort', 'My location') + '">📍</button>' : '') + '</div><div class="pro-sugg" id="p' + id + 'liste" hidden></div></div>';
     const wert = (id, name, einheit, v, ph) => '<div class="fgroup"><label class="lbl" for="p' + id + '">' + name + '</label><div class="pro-wert"><input class="txt" id="p' + id + '" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="' + ph + '" value="' + esc(v) + '"><span>' + einheit + '</span></div></div>';
-    return (letzter ? '<button type="button" class="pro-letzter" id="pletzter"><b>' + L('Letzter Plan: ', 'Last plan: ') + esc(titel(letzter)) + '</b><span>' + esc(wann(letzter.zeit)) + L(' · öffnen', ' · open') + '</span></button>' : '') +
+    return (G.spende && !laeuft ? G.spende.frage() : '') +
+      (letzter ? '<button type="button" class="pro-letzter" id="pletzter"><b>' + L('Letzter Plan: ', 'Last plan: ') + esc(titel(letzter)) + '</b><span>' + esc(wann(letzter.zeit)) + L(' · öffnen', ' · open') + '</span></button>' : '') +
       ortFeld('start', L('Start', 'Start'), L('Ort oder Ladestation', 'Place or charging station')) +
       ortFeld('ziel', L('Ziel', 'Destination'), L('Ort oder Ladestation', 'Place or charging station')) +
       '<div class="pro-zwei">' + wert('startSoc', L('Ladestand beim Losfahren', 'Charge at departure'), '%', f.startSoc, '100') + wert('akku', L('Akku, nutzbar', 'Usable battery'), 'kWh', f.akku, L('z. B. 77', 'e.g. 77')) + '</div>' +
@@ -463,6 +464,7 @@
     if (plan) {
       letzter = Object.assign({ zeit: Date.now() }, von, { plan });
       wahl = null; merkePlan();
+      if (G.spende && !plan.luecke) G.spende.geplant(anfrage);
       G.bewertungenNeu();  // der Server rechnet mit neueren Bewertungen als eine schon länger offene App
       const imForm = seite === 'form' && sichtbar(), imPlan = seite === 'plan';
       if (imForm || (imPlan && sichtbar())) zeigePlan();
@@ -592,6 +594,7 @@
       '<ol class="pro-liste"><li class="pro-ende"><span class="pro-nr rand">A</span><div><div class="t">' + esc(letzter.start) + '</div><div class="m">' + L('Abfahrt mit ', 'departure with ') + pct(letzter.startSoc) + '</div></div></li>' +
       a.stopps.map((s, i) => stoppHtml(s, i, weg)).join('') +
       '<li class="pro-ende"><span class="pro-nr rand">B</span><div><div class="t">' + esc(letzter.ziel) + '</div><div class="m">' + (a.ziel ? 'km ' + Math.round(p.route.km) + L(' · Ankunft mit ', ' · arrive with ') + pct(a.ziel.ankunftSoc) : L('mit diesen Einstellungen nicht erreichbar', 'not reachable with these settings')) + '</div></div></li></ol>' +
+      (G.spende && !a.luecke ? G.spende.hinweis() : '') +
       sonst.map((h) => '<div class="note">' + esc(hinweisText(h)) + '</div>').join('') +
       '<div class="note"><b>' + L('Quellen: ', 'Sources: ') + '</b>' + p.quellen.map((q) => esc(quelleText(q))).join(' · ') + '</div>' +
       '<div class="act"><span class="m">' + L('Geplant: ', 'Planned: ') + esc(wann(letzter.zeit)) + '</span><button type="button" class="btn link" id="ploesch">' + L('Plan löschen', 'Delete plan') + '</button></div>';
@@ -622,6 +625,7 @@
     alle('[data-zurueck]', () => setze(null));
     alle('[data-neuplanen]', neuPlanen);
     alle('#ploesch', loeschePlan);
+    alle('[data-sp]', () => { scroll = body.scrollTop; });  // app.js öffnet „Verbrauch spenden“ über dem Plan
   }
   function zeigePlan() { seite = 'plan'; fehler = null; scroll = $('#body').scrollTop = 0; G.setSheet('mid'); zeichne(); zeigeKarte(true); }
 
@@ -695,9 +699,9 @@
   function pruefeStopps() {
     merkeOffline(ungeeignete());
     const fehlt = ansicht(letzter.plan, wahl).stopps.flatMap((s) => [s.station].concat(s.alternativen || [], ersatz(letzter.plan, s.station).slice(0, 6))).map((s) => s.key).filter((k) => !G.geladen(k));
-    if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && fehlt.every(G.geladen)) zeichne(); });
+    if (fehlt.length) G.laden(fehlt).then(() => { if (seite === 'plan' && sichtbar() && fehlt.every(G.geladen)) zeichne(); });
   }
-  function schliesse() { if (seite) { seite = null; scroll = 0; raeumeKarte(); } }
+  function schliesse() { if (seite) { if (G.spende) G.spende.frageZu(); seite = null; scroll = 0; raeumeKarte(); } }
   const sichtbar = () => !!$('#body .pro');
   function zuEingaben() { seite = 'form'; scroll = 0; raeumeKarte(); $('#body').scrollTop = 0; G.setSheet('big'); zeichne(); }
   function zuMachen() { schliesse(); G.setSheet('mid'); G.renderList(); }

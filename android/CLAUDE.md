@@ -65,6 +65,8 @@ und vor größeren Änderungen nachfragen.
 - Routenplanung (Gespann-Lader Pro, `docs/gespann-lader-pro.md`): Oberfläche in `pro.js`/`pro.css` der Website, gerechnet wird in der
   Edge Function `route-planen`. Die App hängt dafür nur `GespannLaderPro/1` an den User-Agent (`BuildConfig.PRO`): in Debug an, im
   Play-AAB mit Häkchen „Pro“ im Workflow, nie in der GitHub-APK. Ohne die Kennung zeigt die Website nichts davon.
+- Verbrauch spenden (`docs/verbrauch-spenden.md`): `startSpende` in app.js, nur mit der Kennung `GespannLaderApp/`, hinter dem Schalter `SPENDE_AN` (aus,
+  bis Datenschutz und Einwilligung geprüft sind). Nichts davon in Kotlin. Texte der Einwilligung nur mit neuer `SPENDE_FASSUNG` ändern.
 - Nur Debug-Version: `app.js`, `index.html` (Startseite), `style.css`, `pro.js` und `pro.css` aus dem Repo ersetzen die Live-Fassung (assets/webtest), damit Website-Änderungen vor
   dem Veröffentlichen getestet werden können. `adb shell am start -a de.gespannlader.app.PIN_WIDGET
   -n de.gespannlader.app.debug/de.gespannlader.app.MainActivity` bietet das Widget zum Hinzufügen an.

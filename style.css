@@ -208,3 +208,47 @@ button[data-resend]:disabled{opacity:.55;cursor:default}
 
 /* Sprachknopf: klein, schwebt rechts unten über der Karte */
 #langbtn{position:fixed;right:12px;bottom:24px;z-index:1000;min-width:38px;height:30px;padding:0 9px;border:0;border-radius:15px;background:var(--accent);color:#fff;font:600 12.5px/30px system-ui,-apple-system,sans-serif;letter-spacing:.04em;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer;transition:bottom .22s ease}
+
+/* Verbrauch spenden (nur App, startSpende in app.js) */
+#sheethead .sp-kopf{flex:1;min-width:0}
+#sheethead .sp-x{padding:4px 6px;margin:-4px -6px -4px 0;font-size:17px}
+.spende{padding:14px 16px 28px;font-size:14px;line-height:1.5}
+.spende p{margin:0 0 10px;color:var(--ink2)}
+.sp-titel{font-size:16px;font-weight:650;line-height:1.35;margin-bottom:8px}
+.spende label.lbl{display:block}
+.sp-hinweis{display:block;color:var(--ink3);font-size:12.5px;margin-top:4px}
+.sp-mehr{margin-bottom:16px}
+.sp-mehr summary{font-weight:600;color:var(--accent);padding:6px 0;cursor:pointer}
+.sp-mehr>.fgroup:first-of-type{margin-top:8px}
+.sp-wert{position:relative}
+.sp-wert span{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:13.5px;color:var(--ink3);pointer-events:none}
+.spende select.txt{font:inherit;font-size:15px;color:inherit;background:var(--bg)}
+.sp-klassen{border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.sp-klassen label{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.3}
+.sp-klassen label:last-child{border-bottom:0}
+.sp-klassen input,.sp-ja input{width:20px;height:20px;flex:0 0 20px;margin:0;accent-color:var(--accent)}
+.sp-klassen small{display:block;color:var(--ink3);font-size:12.5px;margin-top:1px}
+#sp-koffer{margin:-8px 0 16px}
+.spende .txt{height:46px}
+.sp-zwei{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.sp-ja{display:flex;gap:10px;align-items:flex-start;background:var(--paper);border-radius:12px;padding:12px;font-size:13.5px;line-height:1.45}
+.spende .note{margin-top:10px}
+.spende .note a{color:var(--accent)}
+.sp-box{background:var(--paper);border-radius:12px;padding:12px;margin-top:12px}
+.sp-rot{background:#fbeaea;border-left:4px solid var(--no);color:#7c1f1f;border-radius:8px;padding:9px 12px;margin-top:12px}
+.spende .sp-los{display:block;width:100%;padding:14px;font-size:16px;margin-top:16px}
+.spende .sp-danke{font-size:17px;font-weight:600;color:var(--ink);margin:10px 0 16px}
+.sp-liste{list-style:none;margin:12px 0 0;padding:0}
+.sp-liste li{border:1px solid var(--line);border-radius:12px;padding:10px 12px 6px;margin-bottom:10px}
+.sp-liste .t{font-weight:600;font-size:15px}
+.sp-liste .m{font-size:13px;color:var(--ink2);line-height:1.45}
+.sp-liste .act{margin-top:2px}
+.sp-weg{background:var(--no)}
+.sp-menue{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.sp-link{border:0;background:none;padding:4px 2px;color:var(--accent);text-decoration:underline;font-size:inherit}
+.sp-frage{position:relative;margin:0 0 14px;padding:9px 12px;background:var(--accent-soft);border-radius:12px;font-size:13.5px;line-height:1.4}
+.sp-frage>span{display:block;padding-right:30px}
+.sp-frage>div{display:flex;gap:8px;margin-top:8px}
+.sp-frage .btn{padding:7px 14px;font-size:13.5px}
+.sp-frage .btn.ghost{background:var(--bg)}
+.sp-frage .sp-x{position:absolute;right:2px;top:0;border:0;background:none;color:var(--ink3);width:40px;height:38px;font-size:15px}
