@@ -2,7 +2,8 @@
 """Autobahnen: Verläufe aus OpenStreetMap (ODbL) und Zuordnung der Ladestandorte.
 
   python3 tools/autobahn.py import osm.json   Overpass-Antwort (overpass_autobahn.sh) → data/DE/autobahnen.json
-  python3 tools/autobahn.py zuordnen          Entfernung und Autobahnnummern in data/DE/sites.json und data/mw.json neu berechnen
+  python3 tools/autobahn.py zuordnen          Entfernung und Autobahnnummern in data/DE/sites.json und data/DE/zusatz.json
+                                              sowie data/mw.json neu berechnen
 
 build_de.py nutzt dieselben Funktionen beim wöchentlichen Registerlauf.
 """
@@ -144,6 +145,12 @@ if __name__ == '__main__':
         for r, (r[11], r[12]) in zip(d['sites'], werte):
             pass
         json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+        f = os.path.join(ROOT, 'data/DE/zusatz.json')  # von Hand gepflegte Ladeparks außerhalb des Registers
+        d = json.load(open(f, encoding='utf-8'))
+        for r, (r[11], r[12]) in zip(d['sites'], zuordnen([(r[0], r[1]) for r in d['sites']])[0]):
+            pass
+        with open(f, 'w', encoding='utf-8') as h:
+            h.write(json.dumps(d, ensure_ascii=False, indent=1) + '\n')
         schreibe_mw()
     else:
         sys.exit(__doc__)
