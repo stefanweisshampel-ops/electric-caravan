@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: '41 4 5 1,4,7,10 *'
   workflow_dispatch:
-  push:
-    branches: [autobahnen-osm]
-    paths: ['tools/autobahn.py']
 
 permissions:
   contents: write

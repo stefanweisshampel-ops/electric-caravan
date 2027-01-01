@@ -2,16 +2,13 @@
 
 Eingabe:  lad.json.gz  – Ladesäulenregister der Bundesnetzagentur (CC BY 4.0),
                          erzeugt von bnetza_register.py (Format wie https://github.com/ratopi/ladesaeule)
-          ne/*.geojson – Natural Earth 10m (gemeinfrei): roads, admin_0_countries
+          ../data/DE/autobahnen.json – Autobahnverläufe aus OpenStreetMap (ODbL), siehe autobahn.py
 Ausgabe:  ../data/DE/sites.json, ../data/mw.json
 
 Aufruf:   cd tools && python3 build_de.py
 Benötigt: pip install shapely
 """
 import gzip, json, math, re, collections, os
-from shapely.geometry import shape, Point, LineString, MultiLineString, mapping
-from shapely.ops import linemerge, unary_union
-from shapely.strtree import STRtree
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
 os.makedirs(os.path.join(OUT, 'DE'), exist_ok=True)
@@ -227,148 +224,11 @@ for s in sites:
                 if km(s['lat'], s['lon'], t['lat'], t['lon']) <= 0.4:
                     s['tnear'] = True
 
-# ---- motorways (Natural Earth), clipped to Germany (+ ~3 km)
-cs = json.load(open('ne/ne_10m_admin_0_countries.geojson'))
-DE = shape([f for f in cs['features'] if f['properties'].get('ADM0_A3') == 'DEU'][0]['geometry'])
-DEb = DE.buffer(0.04)
-roads = json.load(open('ne/ne_10m_roads.geojson'))
-segs = []
-for f in roads['features']:
-    p = f['properties']
-    if p['type'] != 'Major Highway':
-        continue
-    g = shape(f['geometry'])
-    if not g.intersects(DEb):
-        continue
-    g = g.intersection(DEb)
-    if g.is_empty: continue
-    lab = ' '.join(str(p.get(k) or '') for k in ('routeraw', 'label', 'label2', 'name', 'namealt'))
-    A = set(re.findall(r'\bA\d+\b', lab))
-    E = set(re.findall(r'\bE\d+\b', lab))
-    lines = [g] if g.geom_type == 'LineString' else [l for l in getattr(g, 'geoms', []) if l.geom_type == 'LineString']
-    for l in lines:
-        if l.length > 0:
-            segs.append({'g': l, 'A': set(A), 'E': E})
-
-# Natural Earth often only carries the European route number (E51 ...).
-# Map E routes to German A numbers where that is clear, split by region where an
-# E route uses several Autobahnen. x = lon, y = lat of the segment midpoint.
-def e_to_a(E, x, y):
-    if 'E51' in E: return {'A9'}
-    if 'E45' in E:
-        if y < 48.15: return {'A93'} if y < 47.86 else {'A8'}
-        if y < 49.35: return {'A9'}
-        if x > 9.9 and y < 49.9: return {'A3'}
-        return {'A7'}
-    if 'E52' in E: return {'A8'}
-    if 'E49' in E:
-        if 50.4 < y < 51.45 and 11.5 < x < 12.3: return {'A9'}
-        if y >= 51.45: return {'A14'}
-        return set()
-    if 'E56' in E: return {'A3'}
-    if 'E50' in E: return {'A6'}
-    if 'E37' in E: return {'A1'}
-    if 'E47' in E: return {'A1'}
-    if 'E34' in E: return {'A2'}
-    if 'E26' in E: return {'A24'}
-    if 'E28' in E: return {'A11'}
-    if 'E48' in E: return {'A70'}
-    if 'E53' in E: return {'A92'}
-    if 'E441' in E: return {'A72'}
-    if 'E451' in E: return {'A5'}
-    if 'E533' in E: return {'A95'}
-    if 'E35' in E: return {'A3'} if y > 50.1 else {'A5'}
-    if 'E30' in E:
-        if x < 8.6: return {'A30'}
-        if x < 13.6: return {'A2'}
-        return {'A12'}
-    if 'E22' in E:
-        if x < 8.8: return {'A28'}
-        if x < 10.95: return {'A1'}
-        return {'A20'}
-    if 'E55' in E:
-        if y > 53.0: return {'A19'}
-        if y > 52.6: return {'A24'}
-        if y > 51.2: return {'A13'}
-        return {'A17'}
-    if 'E36' in E: return {'A13'} if y > 51.95 else {'A15'}
-    if 'E43' in E: return {'A7'} if y > 47.8 else {'A96'}
-    if 'E31' in E: return {'A61'} if x < 8.3 else {'A65'}
-    if 'E40' in E:
-        if 50.3 < y < 50.95 and 8.0 < x < 9.6: return set()
-        return {'A4'}
-    return set()
-
-for s in segs:
-    if not s['A'] and s['E']:
-        c = s['g'].interpolate(0.5, normalized=True)
-        if DE.buffer(0.01).contains(c):
-            s['A'] = e_to_a(s['E'], c.x, c.y)
-
-# propagate A labels along connected segments that share an E route
-def ends(l):
-    c = list(l.coords)
-    return [c[0], c[-1]]
-def close(p, q):
-    return abs(p[0] - q[0]) < 0.02 and abs(p[1] - q[1]) < 0.02
-changed = True
-it = 0
-while changed and it < 50:
-    changed = False
-    it += 1
-    for s in segs:
-        if s['A'] or not s['E']: continue
-        for t in segs:
-            if not t['A'] or not (s['E'] & t['E']): continue
-            if any(close(p, q) for p in ends(s['g']) for q in ends(t['g'])):
-                # inherit only the A numbers that run on the shared E route
-                s['A'] = set(t['A'])
-                changed = True
-                break
-covered = sum(s['g'].length for s in segs if s['A']) / sum(s['g'].length for s in segs)
-print('motorway segments', len(segs), 'share with A label after propagation', round(covered, 3))
-
-tree = STRtree([s['g'] for s in segs])
-# along-axis ordering per motorway: principal axis of its coordinates
-byA = collections.defaultdict(list)
-for s in segs:
-    for a in s['A']:
-        byA[a].append(s['g'])
-axes = {}
-for a, ls in byA.items():
-    pts = [(x * KX, y * KY) for l in ls for (x, y) in l.coords]
-    mx = sum(p[0] for p in pts) / len(pts); my = sum(p[1] for p in pts) / len(pts)
-    sxx = sum((p[0] - mx) ** 2 for p in pts); syy = sum((p[1] - my) ** 2 for p in pts); sxy = sum((p[0] - mx) * (p[1] - my) for p in pts)
-    ang = 0.5 * math.atan2(2 * sxy, sxx - syy)
-    ux, uy = math.cos(ang), math.sin(ang)
-    # orient so that positive direction points north (or east if mostly E-W)
-    if abs(uy) >= abs(ux):
-        if uy < 0: ux, uy = -ux, -uy
-    else:
-        if ux < 0: ux, uy = -ux, -uy
-    axes[a] = (mx, my, ux, uy, 'ns' if abs(uy) >= abs(ux) else 'ew')
-
-NEAR = 3.0  # km
-for s in sites:
-    p = Point(s['lon'], s['lat'])
-    idx = tree.query(p.buffer(0.06))
-    best = 99.0
-    A = {}
-    for i in idx:
-        seg = segs[i]
-        q = seg['g'].interpolate(seg['g'].project(p))
-        d = km(s['lat'], s['lon'], q.y, q.x)
-        best = min(best, d)
-        if d <= NEAR:
-            for a in seg['A']:
-                if a not in A or d < A[a]:
-                    A[a] = d
-    s['mw'] = round(best, 1) if best < 99 else None
-    s['A'] = sorted(A, key=lambda a: int(a[1:]))
-    s['pos'] = {}
-    for a in s['A']:
-        mx, my, ux, uy, _ = axes[a]
-        s['pos'][a] = round(((s['lon'] * KX - mx) * ux + (s['lat'] * KY - my) * uy), 1)
+# ---- Entfernung zur Autobahn und Autobahnnummern (Verläufe aus OpenStreetMap, siehe autobahn.py)
+import autobahn
+werte, axes = autobahn.zuordnen([(s['lat'], s['lon']) for s in sites])
+for s, (s['mw'], s['A']) in zip(sites, werte):
+    pass
 
 # ---- compact encoding
 ops = sorted(set(s['op'] for s in sites))
@@ -380,7 +240,7 @@ for s in sorted(sites, key=lambda s: (s['lat'], s['lon'])):
     flags = (1 if s['ccs'] else 0) | (2 if s['cha'] else 0) | (4 if s['mcs'] else 0) | (8 if s['term'] else 0) \
         | (16 if s['h24'] else 0) | (32 if s['truck'] else 0) | (64 if s['rest'] else 0) | (128 if s['tnear'] else 0)
     out_rows.append([s['lat'], s['lon'], opi[s['op']], s['name'], s['addr'], s['extra'], s['kw'], s['n'], flags,
-                     s['hours'], s['since'], s['mw'], [[a, s['pos'][a]] for a in s['A']]])
+                     s['hours'], s['since'], s['mw'], s['A']])
 
 # gazetteer from the whole register (all stations); places without a charger are added from GeoNames below
 # Schreibweisen, die sich nur in Groß-/Kleinschreibung (oder ß/ss) unterscheiden, zählen als ein Ort
@@ -438,7 +298,7 @@ places = ergaenze(places)
 
 import prices as PR
 data = {'stand': STAND, 'fields': FIELDS, 'ops': ops, 'sites': out_rows, 'places': [],
-        'axes': {a: axes[a][4] for a in axes},
+        'axes': axes,
         'prices': PR.export(), 'adac': PR.ADAC, 'motion': PR.MOTION, 'enbwm': PR.ENBW_M, 'opPrice': [PR.price_index(o) for o in ops],
         'priceStand': PR.PRICE_STAND}
 data['country'] = 'DE'
@@ -446,19 +306,7 @@ json.dump(data, open(os.path.join(OUT, 'DE', 'sites.json'), 'w'), ensure_ascii=F
 # Ortsverzeichnis getrennt in orte.json: die App lädt es erst, wenn jemand die Suche benutzt.
 json.dump(places, open(os.path.join(OUT, 'DE', 'orte.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 
-# ---- Autobahnlinien zum Hervorheben einer gewählten Autobahn
-def coords_lines(g):
-    if g.is_empty: return []
-    if g.geom_type == 'LineString': return [[[round(x, 4), round(y, 4)] for x, y in g.coords]]
-    out = []
-    for gg in getattr(g, 'geoms', []): out += coords_lines(gg)
-    return out
-mw = []
-for s in segs:
-    if not s['A']: continue
-    for l in coords_lines(s['g'].simplify(0.002, preserve_topology=True)):
-        mw.append([sorted(s['A'], key=lambda a: int(a[1:])), l])
-json.dump(mw, open(os.path.join(OUT, 'mw.json'), 'w'), separators=(',', ':'))
+autobahn.schreibe_mw()
 
 print('stand', STAND)
 print('sites total', len(sites), 'truck sites', len(truck_sites), 'car sites', len(sites) - len(truck_sites))

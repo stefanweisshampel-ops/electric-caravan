@@ -63,8 +63,9 @@ def importieren(osm):
                 puffer = [x.buffer(0.0013, cap_style='flat') for x in neu]
                 belegt = unary_union(puffer + ([belegt] if belegt is not None else []))
         fertig = verbinde(fertig)
-        if sum(l.length for l in fertig) < 0.01:  # Stummel ausländischer Autobahnen an der Grenze (A77 bei Goch)
-            continue
+        # Stummel ausländischer Autobahnen an der Grenze (A2 bei Basel, A77 bei Goch)
+        lang = [l for l in fertig if l.length > 0.015]
+        fertig = [l for l in fertig if l.length > 0.015 or any(l.distance(g) < 0.2 for g in lang)]
         for l in fertig:
             linien.append([a, [[round(x, 5), round(y, 5)] for x, y in l.simplify(0.0002).coords]])
     alt = json.load(open(LINIEN, encoding='utf-8'))['linien'] if os.path.exists(LINIEN) else []
@@ -95,13 +96,20 @@ def zuordnen(punkte):
         if (uy if ns else ux) < 0:
             ux, uy = -ux, -uy
         achsen[a] = 'ns' if ns else 'ew'
-        # Kilometer entlang der Strecke: Abschnitte ausrichten und der Reihe nach am nächsten schon gesetzten anschließen
+        # Kilometer entlang der Strecke: längsten Abschnitt zuerst setzen, dann immer den nächstgelegenen vorn oder hinten anschließen
         lage = lambda c: c[0] * ux + c[1] * uy
-        gs = [g if lage(g.coords[0]) <= lage(g.coords[-1]) else g.reverse() for g in gs]
-        kette[a] = []
-        for g in sorted(gs, key=lambda g: lage(g.coords[0])):
-            p = Point(g.coords[0])
-            kette[a].append((min(((h.distance(p), h.distance(p) + ab + h.project(p)) for ab, h in kette[a]), default=(0, 0))[1], g))
+        offen = sorted(gs, key=lambda g: g.length)
+        g = offen.pop()
+        kette[a] = [(0, g if lage(g.coords[0]) <= lage(g.coords[-1]) else g.reverse())]
+        while offen:
+            d, i, ende, k = min((h.distance(Point(g.coords[e])), i, e, k) for i, g in enumerate(offen) for e in (0, -1)
+                                for k, (_, h) in enumerate(kette[a]))
+            g, (ab, h) = offen.pop(i), kette[a][k]
+            km = h.project(Point(g.coords[ende]))
+            vorn = km < h.length / 2
+            if vorn == (ende == 0):  # der Anschluss liegt vorn am Ende, hinten am Anfang des neuen Abschnitts
+                g = g.reverse()
+            kette[a].append((ab + km - d - g.length if vorn else ab + km + d, g))
     out = []
     for lat, lon in punkte:
         x, y = lon * KX, lat * KY
