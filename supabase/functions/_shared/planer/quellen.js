@@ -17,6 +17,7 @@ export const SRC_QUELLE = {
   ecomovement: 'Nationaler Zugangspunkt Belgien (transportdata.be), über Eco-Movement',
   fintraffic: 'Nationaler Zugangspunkt Finnland (Fintraffic/Digitraffic, CC BY 4.0)',
   myfah: 'Register M.Y.F.A.H., griechisches Verkehrsministerium (data.gov.gr, CC BY 4.0)',
+  tii: 'Transport Infrastructure Ireland (TII), Data Exchange Platform (CC BY 4.0)',
   ocm: 'Open Charge Map (openchargemap.org, CC BY 4.0)',
   pcpr: 'Betreiberdaten nach den Public Charge Point Regulations 2023 (Open Government Licence v3.0)',
 };
