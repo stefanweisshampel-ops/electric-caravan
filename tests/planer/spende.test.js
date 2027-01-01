@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const lies = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const app = lies('app.js'), sql = lies('supabase/verbrauch-spenden.sql'), doku = lies('docs/verbrauch-spenden.md');
 const block = /\/\/ <spende-rein>[^\n]*\n([\s\S]*?)\/\/ <\/spende-rein>/.exec(app)[1];
-const r = new Function(block + '\nreturn { spendeSichtbar, spendeTag, spendeFaellig, spendeKwh, spendeWechsel, spendePruefen, spendeGespann, SPENDE_KLASSEN };')();
+const r = new Function(block + '\nreturn { spendeSichtbar, spendeTag, spendeFaellig, spendeKwh, spendeWechsel, spendePruefen, spendeGespann, spendeWeg, SPENDE_KLASSEN };')();
 
 const APP = 'Mozilla/5.0 (Linux; Android 17; Pixel 9) Chrome/143 Mobile Safari/537.36 GespannLaderApp/3.0';
 const plan = (datum) => ({ datum, verbrauch: 35, akku: 77 });
@@ -78,6 +78,17 @@ test('Vorausfüllen: Auto und Anhänger bleiben, Angaben zur Fahrt nicht', () =>
   assert.deepEqual(r.spendeGespann(voll(fahrt)), { einheit: 'kwh100', auto: ' Tesla  Model Y ', klasse: 'wohnwagen-gross', ohne: '19', anhaenger: 'Hobby Prestige 720', hoehe: '2,6' });
   assert.equal(r.spendeGespann(voll({ klasse: 'koffer-hoch', front: true })).front, true);
   assert.equal(r.spendeGespann(voll({ klasse: 'sonstiges', klasseText: 'Verkaufsanhänger' })).klasseText, 'Verkaufsanhänger');
+});
+
+test('Vorlage und Entwurf sind weg, wenn die Anmeldung endet oder wechselt', () => {
+  const weg = (...a) => { const w = r.spendeWeg(...a); return [w.gespann, w.entwurf]; };
+  assert.deepEqual(weg(null, 'a', { konto: true }), [true, true]);     // Sitzung endet, auch ohne Abmeldeknopf
+  assert.deepEqual(weg(null, 'a', null), [true, true]);
+  assert.deepEqual(weg(null, null, { konto: true }), [true, true]);    // Sitzung endete, während die App zu war
+  assert.deepEqual(weg(null, null, { konto: false }), [true, false]);  // noch nie angemeldet, holt gerade den Code
+  assert.deepEqual(weg('a', null, { konto: false }), [false, false]);  // gerade angemeldet
+  assert.deepEqual(weg('a', 'a', { konto: true }), [false, false]);
+  assert.deepEqual(weg('b', 'a', { konto: true }), [true, true]);      // anderes Konto
 });
 
 test('App und Datenbank kennen dieselben Felder und Anhängerklassen; kein Ort dabei', () => {
