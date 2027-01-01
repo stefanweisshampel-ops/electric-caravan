@@ -910,7 +910,7 @@ def build_autobahn(car, stand, pstand, axes, urls):
 <p class="lead">{t(lang, f'Für jede Autobahn alle Pkw-Schnelllader ab {MIN_KW} kW in höchstens drei Kilometern Entfernung – mit Preisen ohne Abo und der Einschätzung anderer Gespannfahrer, ob man mit Anhänger oder Wohnwagen ohne Abkoppeln laden kann. Bisher sind {total_rated} Standorte bewertet.',
                          f'All fast chargers for cars from {MIN_KW} kW within three kilometres of each German motorway – with prices without a subscription and ratings by people towing trailers on whether you can charge without unhitching. So far {total_rated} sites have been rated.')}</p>
 <ul class="alist">{items}</ul>
-<p class="hint">{t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}.', f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}.')}</p>'''
+<p class="hint">{t(lang, f'Stationsdaten: Ladesäulenregister der Bundesnetzagentur, Stand {E(stand)}. Autobahnen: © OpenStreetMap-Mitwirkende (ODbL).', f'Station data: charging register of the German Federal Network Agency, as of {E(stand)}. Motorways: © OpenStreetMap contributors (ODbL).')}</p>'''
         write(p['autobahn'], page(
             t(lang, 'Autobahn: Schnelllader mit Anhänger oder Wohnwagen', 'German motorways: fast chargers with a trailer or caravan'),
             t(lang, 'Ladestationen an allen deutschen Autobahnen für E-Auto mit Anhänger oder Wohnwagen: Wo ist Durchfahrt ohne Abkoppeln möglich? Mit Preisen ohne Abo.',

@@ -111,6 +111,6 @@ Die Stationsdaten stammen aus dem Ladesäulenregister der Bundesnetzagentur. Neu
 
 - Ladestationen: Ladesäulenregister der Bundesnetzagentur, CC BY 4.0 (direkt von der Bundesnetzagentur; Rückfall: ratopi/ladesaeule)
 - Hintergrundkarte: OpenFreeMap, Kartendaten © OpenStreetMap-Mitwirkende (ODbL)
-- Autobahnachsen: Natural Earth (gemeinfrei)
+- Autobahnen in Deutschland: © OpenStreetMap-Mitwirkende (ODbL), `data/DE/autobahnen.json`; übrige Länder: Natural Earth (gemeinfrei)
 - MapLibre GL JS (BSD-3-Clause), supabase-js (MIT) – Lizenztexte in `vendor/`
 - Preise: eigene Recherche (Ladechef/AFIR-Meldungen der Betreiber, Betreiber-Websites), ohne Gewähr
