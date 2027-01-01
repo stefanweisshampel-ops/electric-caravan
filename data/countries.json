@@ -373,5 +373,20 @@
     "n": 1742,
     "stand": "2026-12-06",
     "src": "osm"
+  },
+  {
+    "code": "RS",
+    "name": "Serbien",
+    "file": "data/RS/sites.json",
+    "lazy": true,
+    "bbox": [
+      18.99,
+      42.34,
+      22.94,
+      46.33
+    ],
+    "n": 36,
+    "stand": "2027-01-01",
+    "src": "osm"
   }
 ]
