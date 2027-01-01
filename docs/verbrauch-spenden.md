@@ -3,7 +3,7 @@
 Freiwillige Datenspende: Nach der Fahrt tragen Nutzer der App ein, wie viel ihr Gespann wirklich gebraucht hat. Später soll die
 Routenplanung damit Neulingen sagen können, ob ihr angenommener Verbrauch realistisch ist. **Auswertung und Empfehlungen gibt es noch nicht.**
 
-Stand: gebaut, **Schalter aus**, SQL noch nicht in Supabase ausgeführt.
+Stand: gebaut, **Schalter aus**. Das SQL ist seit 01.01.2027 in Supabase ausgeführt; Speichern, Ansehen und Löschen sind mit der Test-App geprüft.
 
 ## Aufbau
 - `app.js`, `startSpende()`: Formular, „Meine Spenden“, Nachfrage, Einträge in „Konto & Info“. `pro.js`: Zeile unter dem Plan, Merker nach der Planung.
@@ -14,14 +14,14 @@ Stand: gebaut, **Schalter aus**, SQL noch nicht in Supabase ausgeführt.
   ältere Tage werden bei der nächsten Spende gelöscht.
 
 ## Nachfrage
-- Ab dem Tag nach der Planung, höchstens 30 Tage, je Planung einmal, höchstens einmal je Sitzung. Nach zweimal „Nicht jetzt“ oder ✕ nie wieder;
-  dann entfällt auch die Zeile unter dem Plan. Nach einer Spende erst wieder nach der nächsten Planung.
-- Als gefragt gilt eine Planung, wenn die Zeile 5 Sekunden zu sehen war oder angetippt wurde. Das Widget öffnet die App oft nur kurz.
+- Oben im Formular „Route planen“, sobald man an einem anderen Tag als zuletzt wieder plant, egal wie viel später. Mehrere Planungen an einem
+  Tag zählen als eine. Je Planung wird einmal gefragt: Wer die Routenplanung schließt oder neu plant, sieht die Frage zu dieser Fahrt nicht wieder.
+- Nach zweimal „Nicht jetzt“ oder ✕ nie wieder; dann entfällt auch die Zeile unter dem Plan. Nach einer Spende erst wieder nach der nächsten Planung.
 - Kein Merker bei einem Plan mit Lücke.
 
 Auf dem Gerät (localStorage), nichts davon wird gesendet, außer man schickt das Formular ab:
 
-- `gl-spende-merker`: Datum, angenommener Verbrauch (kWh/100 km), Akkugröße. Weg nach der Spende oder nach 30 Tagen.
+- `gl-spende-merker`: Datum, angenommener Verbrauch (kWh/100 km), Akkugröße. Weg nach der Spende, sonst ersetzt ihn die nächste Planung.
 - `gl-spende-regeln`: Zahl der Absagen, Datum der zuletzt nachgefragten Planung.
 - `gl-spende-entwurf`: angefangenes Formular, falls Android die App beim Holen des Anmeldecodes beendet. Weg nach der Spende oder nach einem Tag
   (gelöscht wird beim nächsten Öffnen der App). Die Einwilligung steht nie darin.
@@ -43,8 +43,7 @@ Jede Spende enthält die Fassung (`SPENDE_FASSUNG` und Sprache). Bei jeder Ände
 1. Einwilligung prüfen lassen. Offen: Ein Häkchen deckt Auswertung **und** Weitergabe gegen Entgelt ab; möglicherweise braucht es zwei.
    Bei den KI-Diensten klären, welche es sind und ob sie Angaben mit Kontobezug sehen (besser nicht).
 2. Datenschutzerklärung ergänzen (Entwurf unten) und „Datensicherheit“ in der Play Console anpassen.
-3. SQL in Supabase ausführen, mit der Test-App eine Spende speichern, ansehen und löschen.
-4. `SPENDE_AN = true`, Versionsnummer von `app.js` in `index.html` erhöhen.
+3. `SPENDE_AN = true`, Versionsnummer von `app.js` in `index.html` erhöhen.
 
 ### Entwurf für die Datenschutzerklärung (ungeprüft)
 Abschnitt 5, neuer Punkt:
@@ -53,7 +52,7 @@ Abschnitt 5, neuer Punkt:
 
 Abschnitt 6, Ergänzung:
 
-> Nach einer Routenplanung merkt sich die App auf deinem Gerät Datum, angenommenen Verbrauch und Akkugröße, höchstens 30 Tage, um einmal nach deinem echten Verbrauch zu fragen, außerdem, ob du schon gefragt wurdest und wie oft du abgelehnt hast. Ein angefangenes Spendenformular bleibt bis zum Absenden, höchstens einen Tag, auf deinem Gerät.
+> Nach einer Routenplanung merkt sich die App auf deinem Gerät Datum, angenommenen Verbrauch und Akkugröße, um dich bei der nächsten Planung einmal nach deinem echten Verbrauch zu fragen. Die nächste Planung ersetzt diese Angaben, eine Spende löscht sie. Außerdem merkt sie sich, ob du schon gefragt wurdest und wie oft du abgelehnt hast. Ein angefangenes Spendenformular bleibt bis zum Absenden, höchstens einen Tag, auf deinem Gerät.
 
 Auch der Satz „Ein Konto brauchst du nur zum Bewerten“ (Abschnitt 2) stimmt dann nicht mehr.
 
@@ -65,7 +64,8 @@ Die Test-App nimmt `app.js`, `pro.js` und `style.css` aus dem Repo. Handy per US
 localStorage.setItem('gl-spende-test', 'true'); location.reload();       // einschalten, nur auf diesem Gerät
 localStorage.removeItem('gl-spende-test'); location.reload();            // wieder ausschalten
 
-// Nachfrage sofort statt am Folgetag: erst eine Route planen, dann die Planung um einen Tag zurückdatieren
+// Nachfrage sofort statt an einem anderen Tag: erst eine Route planen, dann die Planung um einen Tag zurückdatieren,
+// danach in der App „Route planen“ öffnen
 m = JSON.parse(localStorage['gl-spende-merker']); d = new Date(Date.parse(m.datum) - 864e5);
 m.datum = d.toISOString().slice(0, 10); localStorage['gl-spende-merker'] = JSON.stringify(m); location.reload();
 

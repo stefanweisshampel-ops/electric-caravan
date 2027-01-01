@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Verbrauch spenden: freiwillige Angaben zum Verbrauch mit Anhänger
--- NOCH NICHT AUSGEFÜHRT. Erst nach ausdrücklichem OK im SQL-Editor von Supabase ausführen (docs/verbrauch-spenden.md).
+-- Ausgeführt am 01.01.2027 in Supabase (Migration verbrauch_spenden). Die Oberfläche ist noch ausgeschaltet (docs/verbrauch-spenden.md).
 --
 -- Gespeichert wird mit Konto, damit man eigene Spenden sehen und löschen kann. Der Zeitpunkt steht nur als Monat in der
 -- Spende. Start, Ziel und Route gibt es hier nicht. Geschrieben wird nur über die Funktion verbrauch_spenden.
@@ -9,7 +9,7 @@
 begin;
 
 create table if not exists public.verbrauchsspenden (
-  id                uuid primary key,  -- vergibt die App: Dieselbe Spende noch einmal geschickt (kein Netz) zählt nur einmal
+  id                uuid not null,  -- vergibt die App: Dieselbe Spende noch einmal geschickt (kein Netz) zählt nur einmal
   user_id           uuid not null references auth.users (id) on delete cascade,
   monat             date not null check (extract(day from monat) = 1),
   einwilligung      text not null check (einwilligung ~ '^[0-9]{4}-[0-9]{2}[a-z]?-(de|en)$'),  -- Fassung des Einwilligungstexts
@@ -33,10 +33,10 @@ create table if not exists public.verbrauchsspenden (
   wind              text check (wind in ('wenig', 'gegenwind', 'rueckenwind', 'seitenwind')),
   temperatur        smallint check (temperatur between -30 and 50),
   zielland          text check (zielland ~ '^[A-Z]{2}$'),
+  primary key (user_id, id),
   constraint verbrauchsspenden_sonstiges check ((klasse = 'sonstiges') = (klasse_text is not null)),
   constraint verbrauchsspenden_koffer check ((klasse in ('koffer-flach', 'koffer-hoch')) = (front_schraeg is not null))
 );
-create index if not exists verbrauchsspenden_konto_idx on public.verbrauchsspenden (user_id);
 
 -- Zähler für das Tageslimit. Nötig, weil die Spende selbst nur den Monat kennt. Ältere Tage werden bei der nächsten
 -- Spende gelöscht, egal von wem. Wer löscht und neu spendet, umgeht das Limit damit nicht.
@@ -74,19 +74,28 @@ declare
   v_heute date := (now() at time zone 'Europe/Berlin')::date;
 begin
   if v_konto is null then raise exception 'Nicht angemeldet' using errcode = '42501'; end if;
-  if exists (select 1 from public.verbrauchsspenden where id = p_id and user_id = v_konto) then return 'ok'; end if;
-
-  delete from public.verbrauchsspenden_zaehler where tag < v_heute;
-  insert into public.verbrauchsspenden_zaehler as z (user_id, tag) values (v_konto, v_heute)
-    on conflict (user_id, tag) do update set anzahl = z.anzahl + 1 where z.anzahl < 10;
-  if not found then return 'limit'; end if;
+  -- Noch einmal geschickt (Antwort verloren): zählt nicht neu, inzwischen Korrigiertes wird unten übernommen
+  if not exists (select 1 from public.verbrauchsspenden where id = p_id and user_id = v_konto) then
+    delete from public.verbrauchsspenden_zaehler where tag < v_heute;
+    insert into public.verbrauchsspenden_zaehler as z (user_id, tag) values (v_konto, v_heute)
+      on conflict (user_id, tag) do update set anzahl = z.anzahl + 1 where z.anzahl < 10;
+    if not found then return 'limit'; end if;
+  end if;
 
   insert into public.verbrauchsspenden (id, user_id, monat, einwilligung, auto, klasse, klasse_text, front_schraeg,
     verbrauch_mit, verbrauch_ohne, tempo, gelaende, strecke_km, anhaenger, verbrauch_geplant, akku_kwh, gewicht_kg,
     hoehe_m, wind, temperatur, zielland)
   values (p_id, v_konto, pg_catalog.date_trunc('month', v_heute::timestamp)::date, p_einwilligung, btrim(p_auto), p_klasse,
     btrim(p_klasse_text), p_front_schraeg, p_verbrauch_mit, p_verbrauch_ohne, p_tempo, p_gelaende, p_strecke_km,
-    btrim(p_anhaenger), p_verbrauch_geplant, p_akku_kwh, p_gewicht_kg, p_hoehe_m, p_wind, p_temperatur, p_zielland);
+    btrim(p_anhaenger), p_verbrauch_geplant, p_akku_kwh, p_gewicht_kg, p_hoehe_m, p_wind, p_temperatur, p_zielland)
+  on conflict (user_id, id) do update set
+    einwilligung = excluded.einwilligung, auto = excluded.auto, klasse = excluded.klasse,
+    klasse_text = excluded.klasse_text, front_schraeg = excluded.front_schraeg,
+    verbrauch_mit = excluded.verbrauch_mit, verbrauch_ohne = excluded.verbrauch_ohne, tempo = excluded.tempo,
+    gelaende = excluded.gelaende, strecke_km = excluded.strecke_km, anhaenger = excluded.anhaenger,
+    verbrauch_geplant = excluded.verbrauch_geplant, akku_kwh = excluded.akku_kwh,
+    gewicht_kg = excluded.gewicht_kg, hoehe_m = excluded.hoehe_m, wind = excluded.wind,
+    temperatur = excluded.temperatur, zielland = excluded.zielland;
   return 'ok';
 end $$;
 

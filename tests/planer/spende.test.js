@@ -20,13 +20,11 @@ test('Schalter ist aus; sichtbar nur in der App, zum Testen nur mit Merker auf d
   assert.equal(r.spendeSichtbar(true, 'Mozilla/5.0 Chrome/143', true), false);
 });
 
-test('Nachfrage ab dem Folgetag, höchstens 30 Tage', () => {
+test('Nachfrage bei der nächsten Planung, egal wann; am selben Tag noch nicht', () => {
   assert.equal(r.spendeFaellig(null, {}, '2027-01-02'), false);
   assert.equal(r.spendeFaellig(plan('2027-01-02'), {}, '2027-01-02'), false);
   assert.equal(r.spendeFaellig(plan('2027-01-01'), {}, '2027-01-02'), true);
-  assert.equal(r.spendeFaellig(plan('2027-01-01'), {}, '2027-01-31'), true);
-  assert.equal(r.spendeFaellig(plan('2027-01-01'), {}, '2027-02-01'), false);
-  assert.equal(r.spendeFaellig(plan('2027-03-27'), {}, '2027-03-28'), true); // Zeitumstellung
+  assert.equal(r.spendeFaellig(plan('2027-01-01'), {}, '2027-08-15'), true);
   assert.equal(r.spendeTag(new Date(2027, 0, 1, 23, 59).getTime()), '2027-01-01');
   assert.equal(r.spendeTag(new Date(2027, 0, 2, 0, 1).getTime()), '2027-01-02');
 });

@@ -246,7 +246,7 @@ button[data-resend]:disabled{opacity:.55;cursor:default}
 .sp-weg{background:var(--no)}
 .sp-menue{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .sp-link{border:0;background:none;padding:4px 2px;color:var(--accent);text-decoration:underline;font-size:inherit}
-.sp-frage{position:relative;margin:10px 12px 0;padding:9px 12px;background:var(--accent-soft);border-radius:12px;font-size:13.5px;line-height:1.4}
+.sp-frage{position:relative;margin:0 0 14px;padding:9px 12px;background:var(--accent-soft);border-radius:12px;font-size:13.5px;line-height:1.4}
 .sp-frage>span{display:block;padding-right:30px}
 .sp-frage>div{display:flex;gap:8px;margin-top:8px}
 .sp-frage .btn{padding:7px 14px;font-size:13.5px}

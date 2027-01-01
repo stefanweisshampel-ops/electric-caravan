@@ -1131,7 +1131,7 @@
     const inView = sites.filter((s) => passes(s) && b.contains([s.lon, s.lat]));
     head.innerHTML = '<h2>' + L('Schnelllader', 'Fast chargers') + '</h2><span class="sub">' + inView.length.toLocaleString(L('de-DE', 'en-GB')) + L(' im Ausschnitt', ' in view') + (backend === 'demo' ? ' · Demo' : '') + '</span>';
     if (z < 8 && inView.length > 150) {
-      body.innerHTML = (spende ? spende.frage() : '') + hereBtn + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
+      body.innerHTML = hereBtn + '<div class="empty">' + L('Suche oben einen <b>Ort</b> oder eine <b>Autobahn</b> (z. B. „A9“), nutze die Standort-Taste oder zoome in die Karte.<br><br>' +
         'Tippe einen Standort an, prüfe ihn per Luftbild und bewerte ihn: <b>Durchfahrt</b>, <b>nur wenn wenig los</b>, <b>abkoppeln</b> oder <b>ungeeignet</b>. ' +
         'Bisher bewertet: <b>' + ratedSites.size.toLocaleString('de-DE') + '</b> Standort' + (ratedSites.size === 1 ? '' : 'e') + (mineSites.size ? ', davon <b>' + mineSites.size + '</b> von dir' : '') + '.',
         'Search above for a <b>place</b> or a <b>German motorway</b> (e.g. “A9”), use the location button or zoom into the map.<br><br>' +
@@ -1142,7 +1142,7 @@
     inView.forEach((s) => { s._d = dist(c.lat, c.lng, s.lat, s.lon); });
     inView.sort((a, b2) => a._d - b2._d);
     const shown = inView.slice(0, 120);
-    body.innerHTML = (spende ? spende.frage() : '') + hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
+    body.innerHTML = hereBtn + (shown.length ? shown.map((s) => rowHtml(s)).join('') +
       (inView.length > shown.length ? '<div class="empty">' + L('Die ' + shown.length + ' nächsten zur Kartenmitte. Zoome hinein für mehr.', 'The ' + shown.length + ' closest to the map centre. Zoom in for more.') + '</div>' : '')
       : '<div class="empty">' + L('Keine Schnelllader mit diesen Filtern im Ausschnitt.', 'No fast chargers with these filters in view.') + '</div>') + legalHtml;
     bindRows();
@@ -1724,12 +1724,10 @@
   const spendeSichtbar = (an, kennung, test) => (an || test === true) && /GespannLaderApp\//.test(kennung);
   /** Kalendertag auf dem Gerät, „2027-01-31“ */
   const spendeTag = (t) => { const d = new Date(t), zwei = (x) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + zwei(d.getMonth() + 1) + '-' + zwei(d.getDate()); };
-  const spendeAlter = (datum, heute) => Math.round((Date.parse(heute) - Date.parse(datum)) / 864e5);
-  /** merker = { datum, verbrauch, akku } der letzten Planung, regeln = { nein: Zahl der Absagen, gefragt: Datum der zuletzt nachgefragten Planung } */
+  /** Bei der nächsten Planung nach der letzten Fahrt fragen, egal wann. merker = { datum, verbrauch, akku } der letzten Planung, regeln = { nein: Zahl der Absagen, gefragt: Datum der zuletzt nachgefragten Planung } */
   function spendeFaellig(merker, regeln, heute) {
     if (!merker || (regeln.nein || 0) >= 2 || regeln.gefragt === merker.datum) return false;
-    const tage = spendeAlter(merker.datum, heute);
-    return tage >= 1 && tage <= 30;
+    return Date.parse(heute) > Date.parse(merker.datum);  // mehrere Planungen an einem Tag zählen als eine
   }
   /** kWh/100 km ↔ mi/kWh, in beide Richtungen gleich (Faktor wie in supabase/functions/_shared/planer/einheiten.js) */
   const spendeUm = (x) => 62.14 / x;
@@ -1831,17 +1829,16 @@
 
     let seite = null;            // null (zu) | 'form' | 'danke' | 'meine'
     let f = null, einwilligung = false, loginNoetig = false, sendet = false, fehler = '', gezeigterLogin = null;
-    let frage = null, uhr = null;  // Nachfrage in dieser Sitzung: null | Datum der Planung (wird gezeigt) | 'weg'
+    let frage = false;           // Nachfrage steht gerade im Formular der Routenplanung
     let groesse = 'mid';           // Listenbereich vor dem Öffnen
-    const umgerechnet = {};        // zuletzt umgerechnete Felder: { alt, neu }
+    let umgerechnet = {};          // zuletzt umgerechnete Felder: { alt, neu }
     let liste = null, listeVon = null, frageLoeschen = null;  // „Meine Spenden“: null = lädt, false = Fehler
 
-    // Aufräumen: Merker nach 30 Tagen, Entwurf nach einem Tag
-    { const m = store(MERKER), e = store(ENTWURF);
-      if (m && !(m.datum && spendeAlter(m.datum, heute()) <= 30)) vergiss(MERKER);
-      if (e && !(Date.now() - e.zeit < 864e5)) vergiss(ENTWURF); }
+    // Aufräumen: Entwurf nach einem Tag
+    { const e = store(ENTWURF); if (e && !(Date.now() - e.zeit < 864e5)) vergiss(ENTWURF); }
 
     function neuesFormular() {
+      umgerechnet = {};
       const e = store(ENTWURF);
       if (e && e.f && Date.now() - e.zeit < 864e5) return e.f;
       const m = merker(), einheit = (store('gl-pro-form') || {}).einheit === 'mikwh' ? 'mikwh' : 'kwh100';
@@ -1913,7 +1910,7 @@
     function zeigeStand() {
       if (!$('#sp-los')) return;
       $('#sp-fehler').innerHTML = fehler ? '<div class="sp-rot">' + esc(fehler) + '</div>' : '';
-      $('#sp-los').disabled = sendet;
+      $('#body .spende').querySelectorAll('input,select,button').forEach((x) => { x.disabled = sendet; });  // sonst ginge eine Änderung während des Sendens verloren
       $('#sp-los').textContent = sendet ? L('Wird gespeichert …', 'Saving …') : L('Spenden', 'Donate');
       zeigeLogin(loginNoetig ? L('<b>Zum Spenden bitte anmelden.</b> Ohne Passwort, du bekommst einen Code per E-Mail. Deine Eingaben bleiben erhalten.', '<b>Please sign in to donate.</b> No password, you get a code by email. Your entries are kept.') : '');
     }
@@ -1941,16 +1938,18 @@
       if (!user) { loginNoetig = true; merkeEntwurf(); zeigeStand(); $('#sp-login').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
       loginNoetig = false; sendet = true; zeigeStand();
       let antwort = null;
+      const planung = localStorage.getItem(MERKER);
       try {
         const { data, error } = await sb.rpc('verbrauch_spenden', Object.assign({ p_einwilligung: SPENDE_FASSUNG + '-' + LANG }, daten));
         antwort = error ? null : data;
       } catch (e) { /* kein Netz */ }
       sendet = false;
       if (antwort === 'ok') {
-        vergiss(ENTWURF); vergiss(MERKER);  // nächste Nachfrage erst nach der nächsten Planung
-        f = null; einwilligung = false; liste = null; beendeFrage();
+        vergiss(ENTWURF);
+        if (localStorage.getItem(MERKER) === planung) vergiss(MERKER);  // nicht den einer neuen Planung während des Sendens
+        f = null; einwilligung = false; liste = null; frage = false;
         if (seite === 'form') { seite = 'danke'; if (!detail && !nearPick && !route) { $('#body').scrollTop = 0; zeichne(); } }
-        else toast(DANKE, 4000);
+        else { toast(DANKE, 4000); if (seite === 'meine') ladeListe(); }
         return;
       }
       fehler = antwort === 'limit' ? L('Über dein Konto sind heute schon 10 Spenden gekommen. Morgen geht es weiter, deine Eingaben bleiben einen Tag erhalten.', 'Your account has already made 10 donations today. You can continue tomorrow, your entries are kept for one day.')
@@ -2027,34 +2026,15 @@
     function zu() { seite = null; $('#body').scrollTop = 0; setSheet(groesse); renderList(); }
 
     // ---------- Nachfrage nach der Fahrt ----------
-    /** Als gefragt gilt eine Planung erst, wenn die Zeile 5 Sekunden zu sehen war: Das Widget öffnet die App oft nur kurz. */
-    function beobachteFrage() {
-      let sekunden = 0;
-      clearInterval(uhr);
-      uhr = setInterval(() => {
-        if (!$('#body .sp-frage') || document.visibilityState !== 'visible' || sheetSize() === 'small') return;
-        if (++sekunden >= 5) { clearInterval(uhr); store(REGELN, Object.assign(regeln(), { gefragt: frage })); }
-      }, 1000);
-    }
-    function beendeFrage() {
-      clearInterval(uhr);
-      if (!frage) return;
-      if (frage !== 'weg') store(REGELN, Object.assign(regeln(), { gefragt: frage }));
-      frage = 'weg';
-    }
     function absage() {
       store(REGELN, Object.assign(regeln(), { nein: (regeln().nein || 0) + 1 }));
-      beendeFrage();
-      renderList();
+      frage = false;
+      document.querySelectorAll('.sp-frage').forEach((x) => x.remove());
     }
-    // Die App kann über Nacht offen bleiben: beim Zurückkommen neu nachsehen, aber nur, wenn die Liste zu sehen ist
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && !frage && !seite && !detail && !route && !nearPick && !(pro && pro.offen()) && spendeFaellig(merker(), regeln(), heute())) renderList();
-    });
 
     const AKTION = {
       oeffnen: () => oeffne('form'),
-      eintragen: () => { beendeFrage(); oeffne('form'); },
+      eintragen: () => { frage = false; oeffne('form'); },
       nein: absage,
       meine: () => oeffne('meine'),
       zu, senden,
@@ -2093,6 +2073,7 @@
       /** Statt der Liste zeigen. true = erledigt. Schon Gezeigtes bleibt stehen, damit beim Tippen nichts verloren geht. */
       zeige() {
         if (!seite) return false;
+        if (seite === 'meine' && user && !listeVon) ladeListe();  // Konto gewechselt, während etwas anderes zu sehen war
         if (!$('#body .spende')) zeichne();
         return true;
       },
@@ -2106,19 +2087,23 @@
           else if (!user && (!$('#sp-login') || gezeigterLogin !== loginStand())) zeichne();
         }
       },
-      /** Zeile über der Liste, höchstens einmal je Planung */
+      /** Zeile oben im Formular der Routenplanung (pro.js): bei der nächsten Planung an einem anderen Tag, je Planung nur einmal */
       frage() {
-        if (!frage && spendeFaellig(merker(), regeln(), heute())) { frage = merker().datum; beobachteFrage(); }
-        if (!frage || frage === 'weg') return '';
+        const m = merker();
+        if (!frage && spendeFaellig(m, regeln(), heute())) { frage = true; store(REGELN, Object.assign(regeln(), { gefragt: m.datum })); }
+        if (!frage) return '';
         return '<div class="sp-frage"><button type="button" class="sp-x" data-sp="nein" aria-label="' + L('Schließen', 'Close') + '">✕</button><span>' + L('Unterwegs gewesen? Wie viel hat dein Gespann wirklich gebraucht?', 'Been on the road? How much did your rig really use?') + '</span>' +
           '<div><button type="button" class="btn" data-sp="eintragen">' + L('Eintragen', 'Enter') + '</button><button type="button" class="btn ghost" data-sp="nein">' + L('Nicht jetzt', 'Not now') + '</button></div></div>';
       },
+      /** Routenplanung geschlossen: in dieser Sitzung nicht noch einmal fragen */
+      frageZu() { frage = false; },
       /** Zeile unter dem fertigen Routenplan (pro.js) */
       hinweis: () => ((regeln().nein || 0) >= 2 ? '' : '<div class="note">' + L('Nach der Fahrt kannst du deinen echten Verbrauch spenden. Das hilft dem nächsten Gespann.', 'After the trip you can donate your real consumption. It helps the next rig.') + ' <button type="button" class="sp-link" data-sp="oeffnen">' + L('Mehr dazu', 'Learn more') + '</button></div>'),
       menue: () => '<div class="act sp-menue"><button type="button" class="btn ghost" data-sp="oeffnen">' + L('Verbrauch spenden', 'Donate consumption data') + '</button><button type="button" class="btn ghost" data-sp="meine">' + L('Meine Spenden', 'My donations') + '</button></div>',
       /** Planung fertig: nur Datum, angenommener Verbrauch und Akkugröße, nur auf diesem Gerät */
       geplant(anfrage) {
         const v = anfrage.verbrauch;
+        frage = false;
         store(MERKER, { datum: heute(), verbrauch: Math.round((v.einheit === 'mikwh' ? spendeUm(v.wert) : v.wert) * 10) / 10, akku: anfrage.kapazitaetKwh });
       },
     };
@@ -2181,7 +2166,7 @@
   // ---------- Routenplanung (Gespann-Lader Pro) ----------
   // Nur in der App mit der Kennung „GespannLaderPro/1“ (Bauschalter PRO, android/app/build.gradle). Im Browser und in der
   // APK von GitHub wird nichts geladen und nichts angezeigt. Das blendet nur aus, es ist kein Schutz (docs/gespann-lader-pro.md).
-  const PRO_V = '?v=20270102a';  // bei jeder Änderung an pro.js oder pro.css erhöhen
+  const PRO_V = '?v=20270102b';  // bei jeder Änderung an pro.js oder pro.css erhöhen
   function startPro() {
     window.GL_PRO = {
       L, esc, toast, store, norm, fmtKm, fmtEur, DEC, COLORS, STATUS_TXT, dotHtml, CFG, navUrl, getPos, setSheet, sheetSize, fitBox,
