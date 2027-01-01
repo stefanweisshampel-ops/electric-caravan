@@ -388,5 +388,20 @@
     "n": 36,
     "stand": "2027-01-01",
     "src": "osm"
+  },
+  {
+    "code": "BA",
+    "name": "Bosnien und Herzegowina",
+    "file": "data/BA/sites.json",
+    "lazy": true,
+    "bbox": [
+      15.83,
+      43.64,
+      19.05,
+      45.19
+    ],
+    "n": 9,
+    "stand": "2027-01-01",
+    "src": "osm"
   }
 ]
