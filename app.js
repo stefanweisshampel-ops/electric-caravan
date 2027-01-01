@@ -822,11 +822,15 @@
     if (STAND.DK) osm.unshift({ code: 'DK', name: 'Dänemark', stand: STAND.DK });
     if (osm.length) {
       const st = osm.map((c) => c.stand || '').sort().pop();
-      const ocm = osm.filter((c) => c.ocm).map((c) => esc(cname(c))).sort((a, b) => a.localeCompare(b, L('de', 'en'))).join(', ');
+      const namen = (liste) => liste.map((c) => esc(cname(c))).sort((a, b) => a.localeCompare(b, L('de', 'en'))).join(', ');
+      const nurOcm = (c) => c.ocm >= c.n; // noch kein Schnelllader in OpenStreetMap (Albanien, Montenegro, Kosovo)
+      const ocm = namen(osm.filter((c) => c.ocm && !nurOcm(c))), allein = namen(osm.filter(nurOcm));
       lines.push('<b>' + L('Aus OpenStreetMap', 'From OpenStreetMap') + '</b> (© OpenStreetMap-' + L('Mitwirkende', 'contributors') + ', ODbL): ' +
-        osm.map((c) => esc(cname(c))).sort((a, b) => a.localeCompare(b, L('de', 'en'))).join(', ') +
+        namen(osm.filter((c) => !nurOcm(c))) +
         L('. Die Einträge stammen von Freiwilligen, Preise fehlen noch. Monatlich aktualisiert, zuletzt am ', '. Entries come from volunteers, prices are still missing. Updated monthly, last on ') + d(st) + '.' +
         (ocm ? L(' Ergänzt aus ', ' Supplemented from ') + '<a href="https://openchargemap.org/" target="_blank" rel="noopener">Open Charge Map</a> (CC BY 4.0): ' + ocm + '.' : ''));
+      if (allein) lines.push('<b>' + L('Aus Open Charge Map', 'From Open Charge Map') + '</b> (<a href="https://openchargemap.org/" target="_blank" rel="noopener">openchargemap.org</a>, CC BY 4.0): ' + allein +
+        L('. Auch diese Einträge stammen von Freiwilligen, ohne Preise.', '. These entries also come from volunteers, without prices.'));
     }
     $('#istand').innerHTML = lines.join('<br>');
   }

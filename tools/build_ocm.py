@@ -55,6 +55,9 @@ def fetch(cc, ziel):
             f.write(b)
     with concurrent.futures.ThreadPoolExecutor(12) as ex:
         list(ex.map(eine, ['referencedata.json'] + namen))
+    for f in glob.glob(os.path.join(ziel, cc + '_*.json')):   # Ordner wiederverwendet: inzwischen entfernte Standorte
+        if os.path.basename(f)[len(cc) + 1:] not in namen:
+            os.remove(f)
     print('Open Charge Map', cc, len(namen), 'Dateien')
 
 

@@ -47,7 +47,7 @@ Für ein neues Land eine `data/XX/sites.json` im selben Format erzeugen (Felder 
 ## Neues Land einbinden – Checkliste
 
 1. **Ohne amtliche offene Daten:** Ländercode in `LAENDER` von `.github/workflows/osm-europa.yml` und in `ISO3` von `tools/build_osm.py` (plus Name in `tools/update_countries.py`) eintragen – fertig. Der monatliche Lauf baut `data/XX/sites.json` + `orte.json` und trägt das Land als nachgeladenes Land in `data/countries.json` ein.
-   Sind die OSM-Daten sehr dünn: Land zusätzlich in `ISO3` von `tools/build_ocm.py` und in `OCM` von `osm-europa.yml` eintragen (ergänzt aus Open Charge Map, ohne Anmeldung).
+   Sind die OSM-Daten sehr dünn: Land zusätzlich in `ISO3` von `tools/build_ocm.py` und in `OCM` von `osm-europa.yml` eintragen (ergänzt aus Open Charge Map, ohne Anmeldung). Hat OpenStreetMap dort weniger als fünf Schnelllader, auch in `OSM_LEER`, sonst bricht der Abruf ab.
    **Mit amtlichen Daten:** eigenes `tools/build_xx.py` (Vorlage `build_nl.py` für OCPI). In OCPI das Land über `country` (Standort, alpha-3) prüfen, nicht über `country_code` (Betreiber).
 2. **Ortsverzeichnis für die Suche** (Deutschland: Register plus `geonames-de.tsv`, siehe `orte_de.py`) als `data/XX/orte.json` neben `sites.json` (GeoNames `XX.zip`, wie NL/DK), in `sites.json` bleibt `places` leer – die App lädt die Orte erst, wenn jemand die Suche benutzt. `register_update.py` bricht ab, wenn es fehlt.
 3. Ländergrenze für die Autobahnentfernung (Natural Earth, `ADM0_A3`).
