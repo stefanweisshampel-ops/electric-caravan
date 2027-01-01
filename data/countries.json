@@ -35,14 +35,15 @@
     "file": "data/SI/sites.json",
     "lazy": true,
     "bbox": [
-      13.54,
+      13.52,
       45.33,
-      16.65,
-      46.81
+      16.72,
+      47.0
     ],
-    "n": 47,
+    "n": 64,
     "stand": "2026-12-06",
-    "src": "osm"
+    "src": "osm",
+    "ocm": 17
   },
   {
     "code": "BE",
@@ -70,9 +71,10 @@
       28.74,
       44.31
     ],
-    "n": 451,
+    "n": 466,
     "stand": "2026-12-06",
-    "src": "osm"
+    "src": "osm",
+    "ocm": 16
   },
   {
     "code": "CH",
@@ -175,9 +177,9 @@
       28.44,
       41.7
     ],
-    "n": 854,
-    "stand": "2026-12-06",
-    "src": "osm"
+    "n": 924,
+    "stand": "2027-01-01",
+    "src": "myfah"
   },
   {
     "code": "HR",
@@ -186,13 +188,14 @@
     "lazy": true,
     "bbox": [
       13.4,
-      42.74,
-      18.26,
+      42.44,
+      19.17,
       46.59
     ],
-    "n": 89,
+    "n": 135,
     "stand": "2026-12-06",
-    "src": "osm"
+    "src": "osm",
+    "ocm": 46
   },
   {
     "code": "HU",
@@ -305,14 +308,15 @@
     "file": "data/RO/sites.json",
     "lazy": true,
     "bbox": [
-      20.56,
-      43.7,
-      28.83,
-      48.0
+      20.27,
+      43.61,
+      28.98,
+      48.15
     ],
-    "n": 82,
+    "n": 298,
     "stand": "2026-12-06",
-    "src": "osm"
+    "src": "osm",
+    "ocm": 217
   },
   {
     "code": "SE",
@@ -380,14 +384,15 @@
     "file": "data/RS/sites.json",
     "lazy": true,
     "bbox": [
-      18.99,
+      18.92,
       42.34,
-      22.94,
+      23.02,
       46.33
     ],
-    "n": 36,
+    "n": 63,
     "stand": "2027-01-01",
-    "src": "osm"
+    "src": "osm",
+    "ocm": 27
   },
   {
     "code": "BA",
@@ -396,12 +401,77 @@
     "lazy": true,
     "bbox": [
       15.83,
-      43.64,
-      19.05,
+      43.11,
+      19.41,
       45.19
     ],
-    "n": 9,
+    "n": 16,
     "stand": "2027-01-01",
-    "src": "osm"
+    "src": "osm",
+    "ocm": 7
+  },
+  {
+    "code": "AL",
+    "name": "Albanien",
+    "file": "data/AL/sites.json",
+    "lazy": true,
+    "bbox": [
+      19.32,
+      40.43,
+      21.18,
+      42.22
+    ],
+    "n": 7,
+    "stand": "2027-01-01",
+    "src": "osm",
+    "ocm": 7
+  },
+  {
+    "code": "ME",
+    "name": "Montenegro",
+    "file": "data/ME/sites.json",
+    "lazy": true,
+    "bbox": [
+      18.89,
+      41.89,
+      19.97,
+      43.24
+    ],
+    "n": 6,
+    "stand": "2027-01-01",
+    "src": "osm",
+    "ocm": 6
+  },
+  {
+    "code": "MK",
+    "name": "Nordmazedonien",
+    "file": "data/MK/sites.json",
+    "lazy": true,
+    "bbox": [
+      20.61,
+      40.91,
+      22.74,
+      42.33
+    ],
+    "n": 6,
+    "stand": "2027-01-01",
+    "src": "osm",
+    "ocm": 3
+  },
+  {
+    "code": "XK",
+    "name": "Kosovo",
+    "file": "data/XK/sites.json",
+    "lazy": true,
+    "bbox": [
+      20.09,
+      42.05,
+      21.68,
+      43.09
+    ],
+    "n": 14,
+    "stand": "2027-01-01",
+    "src": "osm",
+    "ocm": 14
   }
 ]

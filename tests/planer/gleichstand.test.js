@@ -98,3 +98,9 @@ test('Ohne Bewertungen werden keine Stationen gebaut', () => {
 test('Jedes Land hat eine Quellenangabe', () => {
   json('data/countries.json').forEach((l) => assert.ok(LAND_QUELLE[l.code] || SRC_QUELLE[l.src], l.code));
 });
+
+test('Griechenland und Balkan: jede Quelle einer Station ist dem Planer bekannt', () => {
+  for (const cc of ['GR', 'RO', 'BG', 'HR', 'SI', 'RS', 'BA', 'ME', 'MK', 'AL', 'XK']) {
+    new Set(json('data/' + cc + '/sites.json').sites.map((r) => r[14])).forEach((q) => assert.ok(SRC_QUELLE[q], cc + ': ' + q));
+  }
+});

@@ -14,7 +14,7 @@ from shapely.strtree import STRtree
 import sys
 
 CC = sys.argv[1].upper()
-ISO3 = {'DK':'DNK','PL':'POL','CZ':'CZE','SK':'SVK','HU':'HUN','SI':'SVN','HR':'HRV','BE':'BEL','LU':'LUX','IT':'ITA','ES':'ESP','PT':'PRT','SE':'SWE','NO':'NOR','FI':'FIN','IE':'IRL','GB':'GBR','RO':'ROU','BG':'BGR','GR':'GRC','EE':'EST','LV':'LVA','LT':'LTU','CH':'CHE','FR':'FRA','LI':'LIE','RS':'SRB','BA':'BIH','ME':'MNE','MK':'MKD','AL':'ALB'}[CC]
+ISO3 = {'DK':'DNK','PL':'POL','CZ':'CZE','SK':'SVK','HU':'HUN','SI':'SVN','HR':'HRV','BE':'BEL','LU':'LUX','IT':'ITA','ES':'ESP','PT':'PRT','SE':'SWE','NO':'NOR','FI':'FIN','IE':'IRL','GB':'GBR','RO':'ROU','BG':'BGR','GR':'GRC','EE':'EST','LV':'LVA','LT':'LTU','CH':'CHE','FR':'FRA','LI':'LIE','RS':'SRB','BA':'BIH','ME':'MNE','MK':'MKD','AL':'ALB','XK':'KOS'}[CC]
 LAZY = CC != 'DK'  # große Länder: Kleinstorte weglassen, Karte lädt nach Ausschnitt
 
 HERE = os.path.dirname(os.path.abspath(__file__))

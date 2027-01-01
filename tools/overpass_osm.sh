@@ -9,7 +9,7 @@ Q="[out:json][timeout:400];area[\"ISO3166-1\"=\"$CC\"][admin_level=2]->.a;nwr[\"
 for try in 1 2 3; do  # höchstens 3 Runden, damit ein hängendes Land nicht den ganzen Lauf aufhält
   for u in https://overpass-api.de/api/interpreter https://overpass.private.coffee/api/interpreter https://overpass.kumi.systems/api/interpreter; do
     if curl -sS --fail --max-time 420 -A "$UA" --data-urlencode "data=$Q" "$u" -o "$OUT.tmp" &&
-       python3 -c "import json,sys;n=len(json.load(open(sys.argv[1]))['elements']);print('$CC',n);sys.exit(0 if n>=int(sys.argv[2]) else 1)" "$OUT.tmp" "$MIN"; then
+       python3 -c "import json,sys;d=json.load(open(sys.argv[1]));n=len(d['elements']);print('$CC',n,d.get('remark',''));sys.exit(0 if n>=int(sys.argv[2]) and not d.get('remark') else 1)" "$OUT.tmp" "$MIN"; then
       mv "$OUT.tmp" "$OUT"; exit 0
     fi
   done
