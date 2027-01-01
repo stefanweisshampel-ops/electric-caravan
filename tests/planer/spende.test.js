@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const lies = (p) => readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const app = lies('app.js'), sql = lies('supabase/verbrauch-spenden.sql'), doku = lies('docs/verbrauch-spenden.md');
 const block = /\/\/ <spende-rein>[^\n]*\n([\s\S]*?)\/\/ <\/spende-rein>/.exec(app)[1];
-const r = new Function(block + '\nreturn { spendeSichtbar, spendeTag, spendeFaellig, spendeKwh, spendeWechsel, spendePruefen, SPENDE_KLASSEN };')();
+const r = new Function(block + '\nreturn { spendeSichtbar, spendeTag, spendeFaellig, spendeKwh, spendeWechsel, spendePruefen, spendeGespann, SPENDE_KLASSEN };')();
 
 const APP = 'Mozilla/5.0 (Linux; Android 17; Pixel 9) Chrome/143 Mobile Safari/537.36 GespannLaderApp/3.0';
 const plan = (datum) => ({ datum, verbrauch: 35, akku: 77 });
@@ -71,6 +71,13 @@ test('Freiwillige Felder: leer ist in Ordnung, Unsinn nicht', () => {
   const d = r.spendePruefen(voll({ temperatur: '−5', hoehe: '2,6', gewicht: '1400' })).daten;
   assert.deepEqual([d.p_temperatur, d.p_hoehe_m, d.p_gewicht_kg, d.p_akku_kwh, d.p_anhaenger, d.p_wind], [-5, 2.6, 1400, null, null, null]);
   assert.equal(r.spendePruefen(voll({ hoehe: '260' })).fehlt, 'hoehe');
+});
+
+test('Vorausfüllen: Auto und Anhänger bleiben, Angaben zur Fahrt nicht', () => {
+  const fahrt = { anhaenger: 'Hobby Prestige 720', hoehe: '2,6', gewicht: '1400', geplant: '35', wind: 'gegenwind', temperatur: '5', zielland: 'DK', front: true, klasseText: 'Rest' };
+  assert.deepEqual(r.spendeGespann(voll(fahrt)), { einheit: 'kwh100', auto: ' Tesla  Model Y ', klasse: 'wohnwagen-gross', ohne: '19', anhaenger: 'Hobby Prestige 720', hoehe: '2,6' });
+  assert.equal(r.spendeGespann(voll({ klasse: 'koffer-hoch', front: true })).front, true);
+  assert.equal(r.spendeGespann(voll({ klasse: 'sonstiges', klasseText: 'Verkaufsanhänger' })).klasseText, 'Verkaufsanhänger');
 });
 
 test('App und Datenbank kennen dieselben Felder und Anhängerklassen; kein Ort dabei', () => {

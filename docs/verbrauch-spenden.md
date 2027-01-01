@@ -13,6 +13,10 @@ Stand: gebaut, **Schalter aus**. Das SQL ist seit 01.01.2027 in Supabase ausgef�
 - Der Zeitpunkt steht nur als Monat in der Spende. Für das Tageslimit zählt `verbrauchsspenden_zaehler` Konto, Tag und Anzahl;
   ältere Tage werden bei der nächsten Spende gelöscht.
 
+## Mehrere Touren
+Jede Tour ist eine eigene Spende, auch mit anderem Auto oder Anhänger. Für die spätere Auswertung heißt das: Die Mindestzahl je Gruppe muss
+verschiedene Konten zählen, nicht Einträge. Gespeichert ist der Monat der Spende, nicht der Monat der Fahrt.
+
 ## Nachfrage
 - Oben im Formular „Route planen“, sobald man an einem anderen Tag als zuletzt wieder plant, egal wie viel später. Mehrere Planungen an einem
   Tag zählen als eine. Je Planung wird einmal gefragt: Wer die Routenplanung schließt oder neu plant, sieht die Frage zu dieser Fahrt nicht wieder.
@@ -25,6 +29,8 @@ Auf dem Gerät (localStorage), nichts davon wird gesendet, außer man schickt da
 - `gl-spende-regeln`: Zahl der Absagen, Datum der zuletzt nachgefragten Planung.
 - `gl-spende-entwurf`: angefangenes Formular, falls Android die App beim Holen des Anmeldecodes beendet. Weg nach der Spende oder nach einem Tag
   (gelöscht wird beim nächsten Öffnen der App). Die Einwilligung steht nie darin.
+- `gl-spende-gespann`: Auto, Anhänger (ohne Gewicht), Verbrauch ohne Anhänger, Akkugröße und Einheit der letzten Spende, zum Vorausfüllen der nächsten.
+  Weg beim Abmelden und wenn die letzte eigene Spende gelöscht ist.
 
 ## Einwilligung
 Jede Spende enthält die Fassung (`SPENDE_FASSUNG` und Sprache). Bei jeder Änderung am Text die Fassung erhöhen und den alten Text hier stehen lassen.
@@ -63,7 +69,7 @@ Abschnitt 5, neuer Punkt:
 
 Abschnitt 6, Ergänzung:
 
-> Nach einer Routenplanung merkt sich die App auf deinem Gerät Datum, angenommenen Verbrauch und Akkugröße, um dich bei der nächsten Planung einmal nach deinem echten Verbrauch zu fragen. Die nächste Planung ersetzt diese Angaben, eine Spende löscht sie. Außerdem merkt sie sich, ob du schon gefragt wurdest und wie oft du abgelehnt hast. Ein angefangenes Spendenformular bleibt bis zum Absenden, höchstens einen Tag, auf deinem Gerät.
+> Nach einer Routenplanung merkt sich die App auf deinem Gerät Datum, angenommenen Verbrauch und Akkugröße, um dich bei der nächsten Planung einmal nach deinem echten Verbrauch zu fragen. Die nächste Planung ersetzt diese Angaben, eine Spende löscht sie. Außerdem merkt sie sich, ob du schon gefragt wurdest und wie oft du abgelehnt hast. Ein angefangenes Spendenformular bleibt bis zum Absenden, höchstens einen Tag, auf deinem Gerät. Nach einer Spende bleiben die Angaben zu Auto und Anhänger dort gespeichert, um das nächste Formular vorauszufüllen, bis du dich abmeldest oder deine letzte Spende löschst.
 
 Auch der Satz „Ein Konto brauchst du nur zum Bewerten“ (Abschnitt 2) stimmt dann nicht mehr.
 

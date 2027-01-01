@@ -493,7 +493,7 @@
     if (el('email')) el('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendLogin(el('email').value); } });
   }
   function rerenderLogin() { renderAcct(); if (detail) renderDetail(); updateResend(); }
-  async function logout() { if (sb) await sb.auth.signOut(); toast(L('Abgemeldet', 'Signed out')); }
+  async function logout() { if (sb) await sb.auth.signOut(); if (spende) spende.abgemeldet(); toast(L('Abgemeldet', 'Signed out')); }
 
   // backend: demo (nur dieser Browser)
   function demoStore(v) { return v === undefined ? (store('gl-demo-ratings') || {}) : store('gl-demo-ratings', v); }
@@ -1784,11 +1784,19 @@
     d.p_zielland = f.zielland || null;
     return { daten: d };
   }
+  /** Was bei der nächsten Spende gleich bleibt: Auto, Anhänger und Verbrauch ohne Anhänger. Nicht das Gewicht, das hängt an der Ladung. */
+  function spendeGespann(f) {
+    const g = {};
+    for (const k of ['einheit', 'auto', 'klasse', 'klasseText', 'front', 'ohne', 'anhaenger', 'akku', 'hoehe']) if (f[k]) g[k] = f[k];
+    if (g.klasse !== 'sonstiges') delete g.klasseText;
+    if (!spendeKoffer(g.klasse)) delete g.front;
+    return g;
+  }
   // </spende-rein>
   const loginStand = () => (user ? 'an' : loginSent ? 'code' + loginSent.at : loginPw ? 'pw' : 'aus');
 
   function startSpende() {
-    const MERKER = 'gl-spende-merker', REGELN = 'gl-spende-regeln', ENTWURF = 'gl-spende-entwurf', OFFEN = 'gl-spende-offen';
+    const MERKER = 'gl-spende-merker', REGELN = 'gl-spende-regeln', ENTWURF = 'gl-spende-entwurf', GESPANN = 'gl-spende-gespann', OFFEN = 'gl-spende-offen';
     const KLASSEN = {
       offen: [L('Offen / flach beladen', 'Open / low load'), L('ohne Aufbau, Ladung unterhalb des Autodachs', 'no superstructure, load below the car’s roof')],
       'koffer-flach': [L('Koffer flach', 'Box, low'), L('nicht höher als das Auto', 'not higher than the car')],
@@ -1841,10 +1849,10 @@
       umgerechnet = {};
       const e = store(ENTWURF);
       if (e && e.f && Date.now() - e.zeit < 864e5) return e.f;
-      const m = merker(), einheit = (store('gl-pro-form') || {}).einheit === 'mikwh' ? 'mikwh' : 'kwh100';
+      const g = store(GESPANN) || {}, m = merker(), einheit = (g.einheit || (store('gl-pro-form') || {}).einheit) === 'mikwh' ? 'mikwh' : 'kwh100';
       const schreibe = (x) => (x == null ? '' : DEC(x));
-      return { id: crypto.randomUUID(), einheit, akku: schreibe(m && m.akku),
-        geplant: schreibe(m && m.verbrauch ? (einheit === 'mikwh' ? Math.round(spendeUm(m.verbrauch) * 100) / 100 : m.verbrauch) : null) };
+      return Object.assign({}, g, { id: crypto.randomUUID(), einheit, vorlage: !!g.auto, akku: schreibe(m && m.akku) || g.akku || '',
+        geplant: schreibe(m && m.verbrauch ? (einheit === 'mikwh' ? Math.round(spendeUm(m.verbrauch) * 100) / 100 : m.verbrauch) : null) });
     }
     const merkeEntwurf = () => store(ENTWURF, { zeit: Date.now(), f });
 
@@ -1867,7 +1875,8 @@
           'With data from real trips with different trailers, the route planner can tell them whether the consumption they assume is realistic. My own trips with my small Tomplan TF 5SP don’t let me advise anyone setting off with a Hobby Prestige 720, a good 9 metres long.') + '</p><p>' +
         L('Alles bleibt wie versprochen ohne Tracking. Deshalb setze ich auf Freiwilligkeit und darauf, dass ich E-Motoristen immer als hilfsbereit erlebt habe. Wenn du deine Erfahrung teilst, freue ich mich riesig. Wenn nicht, nehme ich es dir nicht übel.',
           'As promised, everything stays free of tracking. That’s why I rely on people volunteering, and on my experience that EV drivers have always been helpful. If you share your experience, I’ll be delighted. If not, no hard feelings.') + '</p></details>' +
-        gruppe('auto', L('Automodell', 'Car model'), feld('auto', L('z. B. Tesla Model Y Long Range', 'e.g. Tesla Model Y Long Range'))) +
+        gruppe('auto', L('Automodell', 'Car model'), feld('auto', L('z. B. Tesla Model Y Long Range', 'e.g. Tesla Model Y Long Range')),
+          f.vorlage ? L('Auto und Anhänger sind aus deiner letzten Spende übernommen. Bitte kurz prüfen.', 'Car and trailer are taken from your last donation. Please check them briefly.') : '') +
         '<div class="fgroup" data-feld="klasse"><div class="lbl" id="sp-klasse-l">' + L('Anhängerklasse', 'Trailer class') + '</div><div class="sp-klassen" role="radiogroup" aria-labelledby="sp-klasse-l">' +
         SPENDE_KLASSEN.map((k) => '<label><input type="radio" name="spklasse" data-f="klasse" value="' + k + '"' + (f.klasse === k ? ' checked' : '') + '><span>' + KLASSEN[k][0] + (KLASSEN[k][1] ? '<small>' + KLASSEN[k][1] + '</small>' : '') + '</span></label>').join('') + '</div></div>' +
         '<div id="sp-koffer"' + (spendeKoffer(f.klasse) ? '' : ' hidden') + '><label class="tog"><input type="checkbox" data-f="front"' + (f.front ? ' checked' : '') + '> <span>' + L('abgerundete oder schräge Front', 'rounded or sloping front') + '</span></label></div>' +
@@ -1945,7 +1954,7 @@
       } catch (e) { /* kein Netz */ }
       sendet = false;
       if (antwort === 'ok') {
-        vergiss(ENTWURF);
+        vergiss(ENTWURF); if (f && user) store(GESPANN, spendeGespann(f));  // nicht, wenn inzwischen abgemeldet
         if (localStorage.getItem(MERKER) === planung) vergiss(MERKER);  // nicht den einer neuen Planung während des Sendens
         f = null; einwilligung = false; liste = null; frage = false;
         if (seite === 'form') { seite = 'danke'; if (!detail && !nearPick && !route) { $('#body').scrollTop = 0; zeichne(); } }
@@ -1996,7 +2005,7 @@
       const { data, error } = await sb.from('verbrauchsspenden').delete().eq('id', id).select('id').then((r) => r, (e) => ({ error: e }));
       frageLoeschen = null;
       if (error || !data.length) toast(L('Löschen hat nicht geklappt. Bitte versuch es später noch einmal.', 'Deleting didn’t work. Please try again later.'), 5000);
-      else { if (liste) liste = liste.filter((s) => s.id !== id); toast(L('Spende gelöscht', 'Donation deleted')); }
+      else { if (liste) { liste = liste.filter((s) => s.id !== id); if (!liste.length) vergiss(GESPANN); } toast(L('Spende gelöscht', 'Donation deleted')); }
       if (seite === 'meine' && $('#body .spende')) zeichne();
     }
 
@@ -2095,6 +2104,8 @@
         return '<div class="sp-frage"><button type="button" class="sp-x" data-sp="nein" aria-label="' + L('Schließen', 'Close') + '">✕</button><span>' + L('Unterwegs gewesen? Wie viel hat dein Gespann wirklich gebraucht?', 'Been on the road? How much did your rig really use?') + '</span>' +
           '<div><button type="button" class="btn" data-sp="eintragen">' + L('Eintragen', 'Enter') + '</button><button type="button" class="btn ghost" data-sp="nein">' + L('Nicht jetzt', 'Not now') + '</button></div></div>';
       },
+      /** Abgemeldet: Vorlage und Entwurf gehören zum bisherigen Konto */
+      abgemeldet() { vergiss(GESPANN); vergiss(ENTWURF); f = null; einwilligung = false; if (seite === 'form') zu(); },
       /** Routenplanung geschlossen: in dieser Sitzung nicht noch einmal fragen */
       frageZu() { frage = false; },
       /** Zeile unter dem fertigen Routenplan (pro.js) */
