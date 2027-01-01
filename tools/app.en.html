@@ -4,6 +4,23 @@
 <img class="appicon" src="/icons/icon-192.png" alt="">
 <h1>Gespann-Lader as an app</h1>
 <p class="lead">You’re at a fast charger – with or without a trailer – and can see whether you could drive through? Open the app, tap <b>“I’m at a charger”</b>, choose a colour, send. Done.</p>
+<p><button type="button" class="btn" id="appshare" style="border:0;font:inherit;font-weight:600;cursor:pointer"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-right:8px"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Share the app</span></button></p>
+<script>
+(function () {
+  var b = document.getElementById('appshare'), url = 'https://gespann-lader.de/en/app/', text = 'Gespann-Lader: fast chargers for electric cars with trailers';
+  var inApp = /GespannLaderApp\//.test(navigator.userAgent || '') || /[?&]app=1/.test(location.search) || document.referrer.indexOf('android-app://') === 0;
+  b.onclick = function () {
+    if (navigator.share) {
+      // In der App steht der Link im Text, sonst hängt sie einen Google-Link an
+      navigator.share(inApp ? { title: 'Gespann-Lader', text: text + '\n' + url } : { title: 'Gespann-Lader', text: text, url: url }).catch(function () {});
+      return;
+    }
+    var copy = function () { prompt('Copy link:', url); };
+    if (!navigator.clipboard) { copy(); return; }
+    navigator.clipboard.writeText(url).then(function () { b.querySelector('span').textContent = 'Link copied'; }, copy);
+  };
+})();
+</script>
 <p>The app shows the same map as the website, just without the browser bar and with its own icon on your home screen. New features arrive automatically, without an app update.</p>
 
 <!-- Test bei Google Play: nur auf Android und am Computer, nie auf iPhone/iPad und nie in der App (Skript unten) -->
