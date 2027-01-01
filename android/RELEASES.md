@@ -41,6 +41,8 @@ Ab 11.0 gibt es noch keinen Namen: vorher hier und im Workflow ergänzen.
 ## Bisherige Versionen
 | Version | Datum | Inhalt |
 |---|---|---|
+| 3.0.1 | 29.12.2026 | Stations-Link öffnet die Station auch, wenn Android die App im Hintergrund beendet hatte (vorher nur die Übersichtskarte); sonst wie 3.0 |
+| 3.0 „Deichsel“ | 29.12.2026 | Routenplanung (Pro) mit Wahl der Navi-App und Führung Stopp für Stopp, nur im Play-AAB; die APK ist im Funktionsumfang wie 2.5.5 |
 | 2.5.5 | 24.12.2026 | Neubau für Google Play mit höherem `VERSION_CODE`, App-Code wie 2.5.4 (Einreichen von 2.5.4 scheiterte mit Fehler 400) |
 | 2.5.4 | 23.12.2026 | „Fahrt starten“ und „Aktualisieren“ nur noch vom eigenen Widget auslösbar, nicht mehr von anderen Apps |
 | 2.5.3 | 21.12.2026 | Eigene Auswahl „Navigieren mit“, „Andere App …“ teilt nur Koordinaten, keine Navi-Apps unter „Station teilen“; Testmenü für Navi-Formate nur im Play-AAB |
