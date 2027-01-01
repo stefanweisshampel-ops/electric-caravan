@@ -20,7 +20,8 @@
  "ops": [
   "Nanuq",
   "NEW Energie",
-  "ChargePool GmbH"
+  "ChargePool GmbH",
+  "Shell Deutschland GmbH"
  ],
  "meta": [
   {
@@ -50,6 +51,13 @@
    ],
    "quelle": "Ladesäulenregister der Bundesnetzagentur, Stand 08.12.2026 (ChargePool GmbH, 2 Ladeeinrichtungen mit je 2 Ladepunkten bis 400 kW, in Betrieb seit 07.11.2026); Ad-hoc-Preis und Stellplätze laut GoingElectric (Stand 11.12.2026)",
    "url": "https://www.goingelectric.de/stromtankstellen/Deutschland/Schweitenkirchen/tankpool24-Tankstelle-Otto-Hahn-Ring-5/113446/"
+  },
+  {
+   "betreiber": [
+    "shell"
+   ],
+   "quelle": "Shell Stationsfinder (abgerufen am 01.01.2027): 4 Ladepunkte mit CCS bis 360 kW; Koordinaten und Inbetriebnahme aus dem Ladesäulenregister, Stand 12.11.2026. Seit dem Registerstand vom 08.12.2026 fehlt der Standort dort",
+   "url": "https://find.shell.com/de/fuel/10027004-dambeck-robeler-chaussee-3/de_AT"
   }
  ],
  "sites": [
@@ -117,6 +125,28 @@
     ]
    ],
    0.49,
+   "zusatz"
+  ],
+  [
+   53.36125,
+   12.49683,
+   3,
+   "Shell-Tankstelle Dambeck",
+   "Röbeler Chaussee 3, 17209 Bütow",
+   "",
+   360,
+   4,
+   9,
+   "",
+   "2023-08-25",
+   1.8,
+   [
+    [
+     "A19",
+     26.8
+    ]
+   ],
+   null,
    "zusatz"
   ]
  ]
