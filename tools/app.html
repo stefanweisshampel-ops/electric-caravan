@@ -56,6 +56,8 @@
 })();
 </script>
 
+<!-- APK-Download: in der App ausgeblendet (Google Play will keine Downloads am Store vorbei) -->
+<div id="apk">
 <h2>Android</h2>
 <p><a class="btn" href="https://github.com/stefanweisshampel-ops/electric-caravan/releases/latest">Android-App herunterladen</a></p>
 <ol>
@@ -65,6 +67,12 @@
 </ol>
 <p class="hint">Für automatische Updates kannst du die App stattdessen mit der App <a href="https://obtainium.imranr.dev/" target="_blank" rel="noopener">Obtainium</a> installieren: dort „App hinzufügen“ und als Quelle <code>github.com/stefanweisshampel-ops/electric-caravan</code> eintragen.</p>
 <p class="hint">Lieber ohne Download? In Chrome die Karte öffnen, Menü (⋮) → „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.</p>
+</div>
+<script>
+(function () {
+  if (/GespannLaderApp\//.test(navigator.userAgent || '') || /[?&]app=1/.test(location.search) || document.referrer.indexOf('android-app://') === 0) document.getElementById('apk').hidden = true;
+})();
+</script>
 
 <h2>iPhone und iPad</h2>
 <ol>
