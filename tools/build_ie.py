@@ -28,8 +28,11 @@ UEBERZIEHEN_AB = 45 * 60    # Zeitpreise erst ab dieser Dauer sind Standgebühre
 MWST = {'IE-ESB': 9, 'IE-LDL': 9, 'IE-IOY': 9, 'IE-APG': 9, 'IE-911': 0}
 NAMEN = {'IE-ESB': 'ESB ecars', 'IE-LDL': 'Lidl', 'IE-CKE': 'Circle K', 'IE-APG': 'Applegreen Electric', 'IE-IOY': 'IONITY',
          'IE-TSL': 'Tesla', 'IE-ICP': 'InstaVolt', 'IE-911': 'Porsche', 'IE-QPA': 'Q-Park', 'IE-BLK': 'Blink'}
-# Betreiber am Anfang des Stationsnamens („Circle K Circle K Artane“), teils doppelt
-VORNE = re.compile(r'^(?:(?:ESB(?: ecars)?(?= )|ePower(?: EV Charging)?|Circle K|Applegreen Fast Charge|IONITY(?: GmbH)?|Porsche Sales & Marketplace)\s+)+(?=\S)', re.I)
+# Eigener Betreiber am Anfang des Stationsnamens, teils doppelt („Circle K Circle K Artane“). Andere Marken bleiben stehen:
+# „ESB ecars Circle K Service Station“ ist eine ESB-Säule an einer Tankstelle von Circle K.
+VORNE = {k: re.compile(r'^(?:(?:%s)\s+)+(?=\S)' % v, re.I) for k, v in {
+    'IE-ESB': r'ESB(?: ecars)?', 'IE-EPO': r'ePower(?: EV Charging)?', 'IE-CKE': 'Circle K', 'IE-APG': 'Applegreen Fast Charge',
+    'IE-IOY': r'IONITY(?: GmbH)?', 'IE-911': 'Porsche Sales & Marketplace'}.items()}
 EIRCODE = re.compile(r'\b(?:[AC-FHKNPRTV-Y]\d{2}|D6W)\s?[0-9AC-FHKNPRTV-Y]{4}\b,?\s*')
 INTERN = re.compile(r'\s*\bIE\d{4}\b')   # EZO: Kennung im Adressfeld
 STRASSE = re.compile(r'\b(road|rd|street|st|avenue|ave|lane|drive|quay|square|terrace|row|way|hill)\b\.?$', re.I)
@@ -91,13 +94,13 @@ def leistung(c):
     return min((num(c.get('max_voltage')) or 0) * (num(c.get('max_amperage')) or 0) / 1000, OHNE_ANGABE_MAX)
 
 
-def text(l):
+def text(l, cid):
     """(Name, Adresse ohne Ort, Ort) – ohne Betreiber, Postcode und Land"""
     ort = clean(l.get('city'))
     strasse = re.sub(r'\s*,[\s,]*', ', ', INTERN.sub('', EIRCODE.sub('', clean(l.get('address'))))).strip(' ,')
     strasse = re.sub(r'^(?:0|[0-9A-Z]{4}\+[0-9A-Z]{2,3}), *', '', strasse)   # Tesla: Hausnummer 0 oder Plus Code
     roh = clean(l.get('name'))
-    name = re.sub(r',?\s*Ireland\b', '', VORNE.sub('', roh)).strip(' ,-')
+    name = re.sub(r',?\s*Ireland\b', '', (VORNE[cid].sub('', roh) if cid in VORNE else roh)).strip(' ,-')
     if roh.startswith('ESB '):      # „ESB ecars Lakepoint Retail Park, Delvin Rd, Mullingar, Westmeath“; Adressfeld oft abgeschnitten
         teile = [x for x in (x.strip() for x in name.split(',')) if x]
         if len(teile) > 1:
@@ -158,7 +161,7 @@ for cpo in cpos:
         if not n:
             continue
         stat['mit Preis' if prices else 'ohne Preis', op] += 1
-        name, strasse, ort = text(l)
+        name, strasse, ort = text(l, cid)
         if name.lower() in (op.lower(), ort.lower()):
             name = ''
         ot = l.get('opening_times') or {}
