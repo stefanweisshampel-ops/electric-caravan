@@ -17,8 +17,8 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 - Bei „aus“ fehlen Code, Manifest-Einträge, Texte und die Bibliothek `androidx.car.app` ganz im Paket.
   Ausnahme sind Abruf und Speichern der Liste in `MainActivity` und `WidgetStore`: Sie hängen an `BuildConfig.AUTO`, R8 entfernt sie bei „aus“.
   Code außerhalb von `src/auto` darf nichts aus `src/auto` oder `androidx.car.app` benutzen, sonst baut Release nicht mehr.
-- Der GitHub-Workflow setzt `AUTO` nicht. **Bis Schritt 4 dort nichts mit Auto bauen:** Jeder Handstart legt ein
-  GitHub-Release an, mit Versionshinweisen geht die AAB außerdem in den Alpha-Test.
+- Im Workflow „Android-App bauen“ gibt es das Häkchen „Android Auto“ (Standard aus). Dann entsteht nur die AAB als Artifact:
+  kein GitHub-Release, kein Upload in den Alpha-Test (mit Versionshinweisen bricht der Lauf vorher ab). Siehe „Interner Test“.
 
 ## Technik (geprüft am 31.12.2026)
 - `androidx.car.app` 1.8.0 (Apache 2.0, braucht Android 6). Die Bibliothek bringt ihre R8-Regeln selbst mit.
@@ -65,7 +65,7 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
 | 1 | Daten und Sortierlogik, mit Tests, ohne Oberfläche | gebaut, Tests und Pixel 9 geprüft (31.12.2026) |
 | 2 | Liste „In der Nähe“ | gebaut, in der Desktop Head Unit und als Beifahrer auf der Autobahn geprüft (31.12.2026), im Autodisplay noch nicht |
 | 3 | Stationsseite, Notiz, Navigieren | offen |
-| 4 | Workflow für den internen Test, Fahrt im MG | offen |
+| 4 | Workflow für den internen Test, Fahrt im MG | Workflow gebaut (02.01.2027), Installation und Fahrt offen |
 | 5 | Ansicht „Laderoute“ | offen |
 | 6 | Plan B (Ausweichlader) | offen |
 | 7 | Prüfung und Freigabe | offen |
@@ -86,3 +86,14 @@ Jedes Mal:
 5. Im simulierten Display die App-Übersicht öffnen und „Gespann-Lader (Test)“ antippen.
 
 Ein Test in der Desktop Head Unit ist kein Test im Auto.
+
+## Interner Test (Schritt 4)
+1. GitHub → Actions → „Android-App bauen“ → „Run workflow“: Versionsnummer eintragen, Häkchen „Android Auto“ setzen,
+   Versionshinweise leer lassen. Am fertigen Lauf unter „Artifacts“ die Datei `…-android-auto` laden und entpacken.
+2. Play Console → Testen und veröffentlichen → Tests → Interner Test: unter „Tester“ eine Liste nur mit dem eigenen Konto,
+   dann neues Release mit der AAB anlegen und einführen. Im internen Test prüft Google den Auto-Teil nicht.
+3. Den Link „Im Web teilnehmen“ am Handy öffnen, annehmen, die App aus Google Play aktualisieren, einmal öffnen und die Karte
+   laden lassen. Dann mit dem Auto verbinden.
+- Wer im internen Test ist, bekommt keine Alpha-Versionen mehr (zurück: internen Test verlassen, der Alpha neu beitreten).
+  Ob das eigene Konto zu den 12 Alpha-Testern zählt, vorher in der Play Console prüfen
+  ([Google-Hilfe](https://support.google.com/googleplay/android-developer/answer/9845334)).

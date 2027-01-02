@@ -30,6 +30,10 @@ on:
         description: 'Routenplanung (Pro) ins AAB für Google Play einbauen (die APK auf GitHub hat sie nie)'
         type: boolean
         default: false
+      auto:
+        description: 'Android Auto ins AAB einbauen: nur für den internen Test. Kein GitHub-Release, kein Upload in den Alpha-Test, Pro ist dann immer dabei'
+        type: boolean
+        default: false
       play_hinweise:
         description: 'Versionshinweise für Google Play (Deutsch, max. 500 Zeichen): lädt die AAB in den Alpha-Test. Leer = nur GitHub'
         required: false
@@ -43,6 +47,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Android Auto nie in den Alpha-Test   # Abbruch vor dem Bauen
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.auto == 'true' && github.event.inputs.play_hinweise != ''
+        run: |
+          echo "::error::Mit Android Auto bleiben die Versionshinweise leer: Die AAB wird von Hand in den internen Test hochgeladen (android/AUTO.md)."
+          exit 1
+
       - name: Angaben für Google Play prüfen   # vor dem Bauen, damit kein halbes Release entsteht
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != ''
         env:
@@ -86,16 +96,28 @@ jobs:
           VERSION_NAME: ${{ github.event.inputs.version || '0.0-probe' }}
           TESTMENUE: ${{ github.event.inputs.testmenue || 'false' }}
           MIT_PRO: ${{ github.event.inputs.pro || 'false' }}
+          MIT_AUTO: ${{ github.event.inputs.auto || 'false' }}
         run: |
           chmod +x android/gradlew
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            # Zwei Läufe: Testmenü und Routenplanung (Pro) kommen höchstens ins AAB (Play Store), nie in die APK (GitHub).
-            TEST_MENU=false PRO=false ./android/gradlew -p android assembleRelease --no-daemon
-            TEST_MENU="$TESTMENUE" PRO="$MIT_PRO" ./android/gradlew -p android bundleRelease --no-daemon
+            # Zwei Läufe: Testmenü, Routenplanung (Pro) und Android Auto kommen höchstens ins AAB (Play Store), nie in die APK (GitHub).
+            # Android Auto braucht Pro (siehe app/build.gradle).
+            [ "$MIT_AUTO" = "true" ] && MIT_PRO=true
+            TEST_MENU=false PRO=false AUTO=false ./android/gradlew -p android assembleRelease --no-daemon
+            TEST_MENU="$TESTMENUE" PRO="$MIT_PRO" AUTO="$MIT_AUTO" ./android/gradlew -p android bundleRelease --no-daemon
           else
             ./android/gradlew -p android assembleRelease bundleRelease assembleDebug --no-daemon
           fi
           ls -la android/app/build/outputs/apk/*/ android/app/build/outputs/bundle/release/
+
+      # Release mit Android Auto (R8) mitprüfen, ohne etwas zu veröffentlichen. Und: ohne den Schalter darf nichts vom Auto im Paket sein.
+      - name: Probebau mit Android Auto
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          M=android/app/build/intermediates/merged_manifests/release
+          ! grep -rq 'androidx.car.app' $M || { echo "::error::Android Auto steckt im Release ohne AUTO."; exit 1; }
+          AUTO=true PRO=true VERSION_CODE=1 VERSION_NAME=0.0-probe ./android/gradlew -p android bundleRelease --no-daemon
+          grep -rq 'androidx.car.app' $M || { echo "::error::Android Auto fehlt im Release mit AUTO=true."; exit 1; }
 
       - name: Schlüsseldatei löschen
         if: always()
@@ -113,12 +135,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: gespann-lader-${{ github.event.inputs.version }}-aab${{ github.event.inputs.testmenue == 'true' && '-mit-testmenue' || '' }}
+          name: gespann-lader-${{ github.event.inputs.version }}-aab${{ github.event.inputs.testmenue == 'true' && '-mit-testmenue' || '' }}${{ github.event.inputs.auto == 'true' && '-android-auto' || '' }}
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
 
       - name: Veröffentlichen
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.auto != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ github.event.inputs.version }}
@@ -152,7 +174,7 @@ jobs:
   # ohne neu zu bauen oder ein zweites GitHub-Release anzulegen.
   play:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != ''
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != '' && github.event.inputs.auto != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
