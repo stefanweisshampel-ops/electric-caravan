@@ -12,7 +12,8 @@ bleibt bei Google Play alles, wie es war.
 import json, os, sys
 
 PAKET = 'de.gespannlader.app'
-TRACK = 'alpha'
+# „internal“ (interner Test) nur für den Build mit Android Auto, sonst immer „alpha“. Etwas anderes ist nicht erlaubt.
+TRACK = 'internal' if os.environ.get('PLAY_TRACK') == 'internal' else 'alpha'
 API = 'https://androidpublisher.googleapis.com'
 APP = f'/androidpublisher/v3/applications/{PAKET}/edits'
 MAX_NOTES = 500
@@ -66,7 +67,8 @@ def main(aab, version):
     cred = service_account.Credentials.from_service_account_info(
         key, scopes=['https://www.googleapis.com/auth/androidpublisher'])
     code = hochladen(AuthorizedSession(cred), aab, version, notes)
-    print(f'Version {version} (Versionscode {code}) liegt im geschlossenen Test „Alpha“ und ist zur Überprüfung eingereicht.')
+    ziel = 'im internen Test' if TRACK == 'internal' else 'im geschlossenen Test „Alpha“ und ist zur Überprüfung eingereicht'
+    print(f'Version {version} (Versionscode {code}) liegt {ziel}.')
 
 
 if __name__ == '__main__':

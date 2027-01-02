@@ -31,7 +31,7 @@ on:
         type: boolean
         default: false
       auto:
-        description: 'Android Auto ins AAB einbauen: nur für den internen Test. Kein GitHub-Release, kein Upload in den Alpha-Test, Pro ist dann immer dabei'
+        description: 'Android Auto ins AAB einbauen: nur für den internen Test. Kein GitHub-Release, nie in den Alpha-Test; mit Versionshinweisen Upload in den internen Test. Pro ist dann immer dabei'
         type: boolean
         default: false
       play_hinweise:
@@ -47,12 +47,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Android Auto nie in den Alpha-Test   # Abbruch vor dem Bauen
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.auto == 'true' && github.event.inputs.play_hinweise != ''
-        run: |
-          echo "::error::Mit Android Auto bleiben die Versionshinweise leer: Die AAB wird von Hand in den internen Test hochgeladen (android/AUTO.md)."
-          exit 1
-
       - name: Angaben für Google Play prüfen   # vor dem Bauen, damit kein halbes Release entsteht
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != ''
         env:
@@ -174,7 +168,7 @@ jobs:
   # ohne neu zu bauen oder ein zweites GitHub-Release anzulegen.
   play:
     needs: build
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != '' && github.event.inputs.auto != 'true'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.play_hinweise != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -189,8 +183,9 @@ jobs:
         with:
           name: gespann-lader-${{ github.event.inputs.version }}-aab${{ github.event.inputs.testmenue == 'true' && '-mit-testmenue' || '' }}
           path: aab
-      - name: In den Alpha-Test hochladen und einreichen
+      - name: Bei Google Play hochladen (Alpha-Test, mit Android Auto nur interner Test)
         env:
+          PLAY_TRACK: ${{ github.event.inputs.auto == 'true' && 'internal' || 'alpha' }}
           PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           PLAY_NOTES: ${{ github.event.inputs.play_hinweise }}
           V: ${{ github.event.inputs.version }}

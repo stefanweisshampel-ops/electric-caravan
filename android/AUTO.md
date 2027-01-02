@@ -18,7 +18,7 @@ die Anweisungen dazu stehen in `android/auto-prompts/`. Allgemeine Regeln der Ap
   Ausnahme sind Abruf und Speichern der Liste in `MainActivity` und `WidgetStore`: Sie hängen an `BuildConfig.AUTO`, R8 entfernt sie bei „aus“.
   Code außerhalb von `src/auto` darf nichts aus `src/auto` oder `androidx.car.app` benutzen, sonst baut Release nicht mehr.
 - Im Workflow „Android-App bauen“ gibt es das Häkchen „Android Auto“ (Standard aus). Dann entsteht nur die AAB als Artifact:
-  kein GitHub-Release, kein Upload in den Alpha-Test (mit Versionshinweisen bricht der Lauf vorher ab). Siehe „Interner Test“.
+  kein GitHub-Release, nie in den Alpha-Test. Mit Versionshinweisen lädt der Workflow die AAB in den internen Test. Siehe „Interner Test“.
 
 ## Technik (geprüft am 31.12.2026)
 - `androidx.car.app` 1.8.0 (Apache 2.0, braucht Android 6). Die Bibliothek bringt ihre R8-Regeln selbst mit.
@@ -89,7 +89,7 @@ Ein Test in der Desktop Head Unit ist kein Test im Auto.
 
 ## Interner Test (Schritt 4)
 1. GitHub → Actions → „Android-App bauen“ → „Run workflow“: Versionsnummer eintragen, Häkchen „Android Auto“ setzen,
-   Versionshinweise leer lassen. Am fertigen Lauf unter „Artifacts“ die Datei `…-android-auto` laden und entpacken.
+   Mit Versionshinweisen landet die AAB direkt im internen Test, ohne sie liegt sie nur unter „Artifacts“.
 2. Play Console → Testen und veröffentlichen → Tests → Interner Test: unter „Tester“ eine Liste nur mit dem eigenen Konto,
    dann neues Release mit der AAB anlegen und einführen. Im internen Test prüft Google den Auto-Teil nicht.
 3. Den Link „Im Web teilnehmen“ am Handy öffnen, annehmen, die App aus Google Play aktualisieren, einmal öffnen und die Karte
